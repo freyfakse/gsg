@@ -1,0 +1,37 @@
+{
+	"start_year": 312,
+	"worlds": [
+		{"id": "halveth", "name": "Halveth", "culture": "hive", "x": 170, "y": 300, "population": 4200, "recruiting": true},
+		{"id": "kessaly", "name": "Kessaly", "culture": "agri", "x": 320, "y": 150, "population": 900, "recruiting": true},
+		{"id": "durn", "name": "Durn", "culture": "industrial", "x": 330, "y": 460, "population": 1500, "recruiting": false},
+		{"id": "vey", "name": "Vey", "culture": "void", "x": 500, "y": 300, "population": 60, "recruiting": true},
+		{"id": "mareth", "name": "Mareth Deep", "culture": "ocean", "x": 520, "y": 100, "population": 700, "recruiting": false},
+		{"id": "ilken", "name": "Ilken", "culture": "frontier", "x": 560, "y": 510, "population": 120, "recruiting": true},
+		{"id": "sorrowgate", "name": "Sorrowgate", "culture": "void", "x": 690, "y": 260, "population": 30, "recruiting": false},
+		{"id": "tamsin", "name": "Tamsin's Hold", "culture": "frontier", "x": 760, "y": 450, "population": 200, "recruiting": false},
+		{"id": "brasshollow", "name": "Brasshollow", "culture": "industrial", "x": 840, "y": 140, "population": 2600, "recruiting": false},
+		{"id": "ostra", "name": "Ostra", "culture": "agri", "x": 900, "y": 330, "population": 800, "recruiting": false}
+	],
+	"lanes": [
+		["halveth", "kessaly", "gate"],
+		["halveth", "durn", "gate"],
+		["halveth", "vey", "drive"],
+		["kessaly", "mareth", "drive"],
+		["kessaly", "vey", "gate"],
+		["durn", "ilken", "drive"],
+		["durn", "vey", "drive"],
+		["vey", "sorrowgate", "gate"],
+		["vey", "ilken", "gate"],
+		["mareth", "sorrowgate", "drive"],
+		["sorrowgate", "brasshollow", "gate"],
+		["sorrowgate", "tamsin", "drive"],
+		["ilken", "tamsin", "drive"],
+		["brasshollow", "ostra", "drive"],
+		["tamsin", "ostra", "gate"]
+	],
+	"starting_threats": [
+		{"world": "ostra", "kind": "bloom", "threat": 35},
+		{"world": "ilken", "kind": "raiders", "threat": 20},
+		{"world": "mareth", "kind": "vashari", "threat": 15}
+	]
+}
