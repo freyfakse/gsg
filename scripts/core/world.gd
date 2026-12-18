@@ -53,3 +53,19 @@ func threat_label() -> String:
 func clear_threat() -> void:
 	threat = 0.0
 	threat_kind = THREAT_NONE
+
+
+## Only the parts that change during play; the rest comes from the sector data file.
+func state_to_dict() -> Dictionary:
+	return {
+		"loyalty": loyalty, "threat": threat, "threat_kind": threat_kind,
+		"in_bloom": in_bloom, "recruiting": recruiting,
+	}
+
+
+func load_state(d: Dictionary) -> void:
+	loyalty = float(d["loyalty"])
+	threat = float(d["threat"])
+	threat_kind = d["threat_kind"]
+	in_bloom = bool(d["in_bloom"])
+	recruiting = bool(d["recruiting"])

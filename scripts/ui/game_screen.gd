@@ -1,33 +1,38 @@
 class_name GameScreen
-extends HBoxContainer
-## The main game view: the sector map on the left, the order's panels on the right.
+extends Control
+## The main game view: the sector map fills the screen, a banner along the top
+## shows the order's state and opens management pages on the left, a card on
+## the right describes the selected world.
 
-signal new_campaign_requested
+const PAGES := ["HQ", "Army", "Recruitment", "Charter", "Chronicle"]
+const PAGE_TITLES := {
+	"HQ": "Headquarters",
+	"Army": "Army overview",
+	"Recruitment": "Recruitment",
+	"Charter": "The Charter of Arms",
+	"Chronicle": "Chronicle",
+}
+const BAD := "#e06c5a"
+const GOOD := "#8fbf7f"
+const WARN := "#e0b05a"
 
 var state: GameState
+var open_page: String = ""
 
 var _map: SectorMap
-var _header: RichTextLabel
-var _tabs: TabContainer
-var _end_turn: Button
-
-# Order tab
-var _cohort_list: ItemList
-var _cohort_detail: RichTextLabel
-var _send_button: Button
-var _promote_button: Button
-var _raise_button: Button
-# Recruitment tab
-var _recruit_info: RichTextLabel
-var _trials: OptionButton
-var _bond_count: SpinBox
-var _bond_button: Button
-# World tab
-var _world_info: RichTextLabel
-# Chronicle tab
-var _chronicle: RichTextLabel
+var _crest: ColorRect
+var _title: Label
+var _date: Label
+var _stats: Dictionary = {}  # key -> Label
+var _page_buttons: Dictionary = {}  # page -> Button
+var _page_panel: PanelContainer
+var _page_title: Label
+var _page_body: VBoxContainer
+var _world_card: RichTextLabel
+var _world_send: Button
 
 var _selected_cohort: int = 1
+var _bond_count: int = 5
 
 
 func setup(game_state: GameState) -> void:
@@ -38,218 +43,320 @@ func setup(game_state: GameState) -> void:
 	_refresh()
 
 
-func _build() -> void:
-	add_theme_constant_override("separation", 0)
+## Closes the open page. Returns false if no page was open.
+func close_page() -> bool:
+	if open_page == "":
+		return false
+	_open(open_page)
+	return true
 
+
+# --- Layout ------------------------------------------------------------------
+
+func _build() -> void:
 	_map = SectorMap.new()
 	_map.state = state
-	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map.world_selected.connect(_on_world_selected)
+	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_map.offset_top = 64
+	_map.offset_right = -356
+	_map.world_selected.connect(func(_id): _refresh())
 	add_child(_map)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460, 0)
-	add_child(panel)
+	_build_banner()
+	_build_page_panel()
+	_build_world_card()
+
+	var end_turn := Button.new()
+	end_turn.text = "End month  (Space)"
+	end_turn.custom_minimum_size = Vector2(340, 48)
+	end_turn.add_theme_font_size_override("font_size", 18)
+	end_turn.pressed.connect(func(): state.end_turn())
+	add_child(end_turn)
+	end_turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	end_turn.offset_left = -352
+	end_turn.offset_top = -60
+	end_turn.offset_right = -12
+	end_turn.offset_bottom = -12
+
+	var hint := Label.new()
+	hint.text = "Esc: menu"
+	hint.modulate = Color(1, 1, 1, 0.45)
+	add_child(hint)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.offset_left = 12
+	hint.offset_top = -30
+
+
+func _build_banner() -> void:
+	var bar := PanelContainer.new()
+	add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_bottom = 64
+	bar.add_theme_stylebox_override("panel", _panel_style(true))
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	bar.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	margin.add_child(row)
+
+	_crest = ColorRect.new()
+	_crest.custom_minimum_size = Vector2(34, 34)
+	_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_crest)
+	var name_box := VBoxContainer.new()
+	name_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_box.add_theme_constant_override("separation", 0)
+	row.add_child(name_box)
+	_title = Label.new()
+	_title.add_theme_font_size_override("font_size", 18)
+	name_box.add_child(_title)
+	_date = Label.new()
+	_date.modulate = Color(1, 1, 1, 0.65)
+	name_box.add_child(_date)
+
+	row.add_child(VSeparator.new())
+	for key in ["warriors", "vael", "credits", "materiel", "renown", "standing"]:
+		var l := Label.new()
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+		_stats[key] = l
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+
+	for page in PAGES:
+		var b := Button.new()
+		b.text = page
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(0, 42)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(_open.bind(page))
+		row.add_child(b)
+		_page_buttons[page] = b
+
+
+func _build_page_panel() -> void:
+	_page_panel = PanelContainer.new()
+	add_child(_page_panel)
+	_page_panel.anchor_top = 0.0
+	_page_panel.anchor_bottom = 1.0
+	_page_panel.offset_left = 12
+	_page_panel.offset_top = 76
+	_page_panel.offset_right = 532
+	_page_panel.offset_bottom = -40
+	_page_panel.visible = false
+	_page_panel.add_theme_stylebox_override("panel", _panel_style())
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 12)
-	panel.add_child(margin)
+		margin.add_theme_constant_override("margin_" + side, 14)
+	_page_panel.add_child(margin)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	margin.add_child(col)
-
-	_header = _rich(0)
-	_header.fit_content = true
-	_header.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	col.add_child(_header)
-
-	_tabs = TabContainer.new()
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(_tabs)
-	_tabs.add_child(_build_order_tab())
-	_tabs.add_child(_build_recruitment_tab())
-	_tabs.add_child(_build_world_tab())
-	_tabs.add_child(_build_chronicle_tab())
-
-	var bottom := HBoxContainer.new()
-	col.add_child(bottom)
-	var restart := Button.new()
-	restart.text = "New campaign"
-	restart.pressed.connect(func(): new_campaign_requested.emit())
-	bottom.add_child(restart)
-	_end_turn = Button.new()
-	_end_turn.text = "End month"
-	_end_turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_end_turn.custom_minimum_size = Vector2(0, 40)
-	_end_turn.pressed.connect(_on_end_turn)
-	bottom.add_child(_end_turn)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_page_title = Label.new()
+	_page_title.add_theme_font_size_override("font_size", 22)
+	_page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_page_title)
+	var close := Button.new()
+	close.text = "×"
+	close.custom_minimum_size = Vector2(36, 36)
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(close_page)
+	head.add_child(close)
+	_page_body = VBoxContainer.new()
+	_page_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_body.add_theme_constant_override("separation", 8)
+	col.add_child(_page_body)
 
 
-func _rich(min_height: float) -> RichTextLabel:
+func _build_world_card() -> void:
+	var card := PanelContainer.new()
+	add_child(card)
+	card.anchor_left = 1.0
+	card.anchor_right = 1.0
+	card.anchor_top = 0.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -352
+	card.offset_right = -12
+	card.offset_top = 76
+	card.offset_bottom = -72
+	card.add_theme_stylebox_override("panel", _panel_style())
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	card.add_child(margin)
+	var col := VBoxContainer.new()
+	margin.add_child(col)
+	_world_card = _rich()
+	col.add_child(_world_card)
+	_world_send = Button.new()
+	_world_send.focus_mode = Control.FOCUS_NONE
+	_world_send.pressed.connect(_send_selected_cohort)
+	col.add_child(_world_send)
+
+
+static func _panel_style(bottom_border := false) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.11, 0.12, 0.15)
+	sb.border_color = Color(0.3, 0.33, 0.4)
+	if bottom_border:
+		sb.border_width_bottom = 1
+	else:
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(4)
+	return sb
+
+
+func _rich() -> RichTextLabel:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
-	r.fit_content = false
-	r.custom_minimum_size = Vector2(0, min_height)
 	r.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return r
 
 
-func _build_order_tab() -> Control:
-	var box := VBoxContainer.new()
-	box.name = "Order"
-	_cohort_list = ItemList.new()
-	_cohort_list.custom_minimum_size = Vector2(0, 220)
-	_cohort_list.item_selected.connect(_on_cohort_selected)
-	box.add_child(_cohort_list)
-
-	var actions := HBoxContainer.new()
-	box.add_child(actions)
-	_send_button = Button.new()
-	_send_button.pressed.connect(_on_send)
-	actions.add_child(_send_button)
-	_promote_button = Button.new()
-	_promote_button.text = "Promote veterans"
-	_promote_button.tooltip_text = "Move this cohort's veterans into the First Cohort (same world only)."
-	_promote_button.pressed.connect(_on_promote)
-	actions.add_child(_promote_button)
-
-	_cohort_detail = _rich(120)
-	box.add_child(_cohort_detail)
-
-	_raise_button = Button.new()
-	_raise_button.text = "Raise a new cohort (%d credits)" % GameState.RAISE_COHORT_COST
-	_raise_button.tooltip_text = "The Charter allows %d cohorts. More is possible, but costs standing every month." % GameState.SIZE_CAP_COHORTS
-	_raise_button.pressed.connect(func(): state.raise_cohort())
-	box.add_child(_raise_button)
-	return box
+func _button(text: String, action: Callable, disabled := false, tooltip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.tooltip_text = tooltip
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(action)
+	return b
 
 
-func _build_recruitment_tab() -> Control:
-	var box := VBoxContainer.new()
-	box.name = "Recruitment"
-	_recruit_info = _rich(200)
-	box.add_child(_recruit_info)
-
-	var trials_row := HBoxContainer.new()
-	box.add_child(trials_row)
-	var tl := Label.new()
-	tl.text = "Trials"
-	trials_row.add_child(tl)
-	_trials = OptionButton.new()
-	for t in Order.TRIAL_NAMES:
-		_trials.add_item(t)
-	_trials.tooltip_text = "Harsher trials give fewer candidates, but they survive bonding more often."
-	_trials.item_selected.connect(func(i): state.set_trials(i as Order.Trials))
-	trials_row.add_child(_trials)
-
-	var bond_row := HBoxContainer.new()
-	box.add_child(bond_row)
-	_bond_count = SpinBox.new()
-	_bond_count.min_value = 1
-	_bond_count.max_value = 60
-	_bond_count.value = 5
-	bond_row.add_child(_bond_count)
-	_bond_button = Button.new()
-	_bond_button.text = "Bond candidates"
-	_bond_button.tooltip_text = "Each bonding uses one Vael culture. Some candidates do not survive."
-	_bond_button.pressed.connect(func(): state.bond_candidates(int(_bond_count.value)))
-	bond_row.add_child(_bond_button)
-	return box
-
-
-func _build_world_tab() -> Control:
-	_world_info = _rich(200)
-	_world_info.name = "World"
-	return _world_info
-
-
-func _build_chronicle_tab() -> Control:
-	_chronicle = _rich(200)
-	_chronicle.name = "Chronicle"
-	return _chronicle
+func _open(page: String) -> void:
+	open_page = "" if open_page == page else page
+	_refresh()
 
 
 # --- Refresh -----------------------------------------------------------------
 
 func _refresh() -> void:
-	_refresh_header()
-	_refresh_order()
-	_refresh_recruitment()
-	_refresh_world()
-	_refresh_chronicle()
+	_refresh_banner()
+	_refresh_page()
+	_refresh_world_card()
 	_map.selected_cohort = _selected_cohort
 	_map.queue_redraw()
 
 
-func _refresh_header() -> void:
+func _refresh_banner() -> void:
 	var o := state.order
-	var t := "[font_size=22][color=#%s]■[/color] %s[/font_size]\n" % [o.colour.to_html(false), o.name]
-	t += "%s\n" % state.date_string()
-	t += "Warriors [b]%d[/b] · Novices %d · Candidates %d\n" % [o.total_warriors(), o.novices.size(), o.candidates.size()]
-	t += "Vael cultures [b]%d[/b] (%s) · Credits [b]%d[/b] · Materiel %d · Renown %d\n" % [
-		o.vael_cultures, o.strain_name(), o.credits, o.materiel, o.renown]
-	t += "Charter standing [b]%d[/b]" % roundi(o.charter_standing)
-	for clause in state.charter_clauses():
-		if clause["status"] != "kept":
-			t += "  [color=#e06c5a]%s: %s[/color]" % [clause["name"], clause["status"]]
-	if o.total_warriors() < GameState.HARMLESS_BELOW:
-		t += "\n[color=#8fbf7f]The order looks harmless; the Assembly warms to it.[/color]"
-	if o.oathbreaker:
-		t += "\n[color=#e06c5a][b]Charter revoked. The order is Oathbreaker.[/b][/color]"
-	_header.text = t
+	_crest.color = o.colour
+	_title.text = o.name
+	_date.text = state.date_string()
+	_stats["warriors"].text = "Warriors %d" % o.total_warriors()
+	_stats["warriors"].tooltip_text = "%d novices, %d candidates waiting" % [o.novices.size(), o.candidates.size()]
+	_stats["vael"].text = "Vael %d" % o.vael_cultures
+	_stats["vael"].tooltip_text = "Vael cultures (%s strain), about %.1f grown per year" % [o.strain_name(), state.vael_per_year()]
+	var net := state.monthly_tithe() - state.monthly_upkeep()
+	_stats["credits"].text = "Credits %d (%+d)" % [o.credits, net]
+	_stats["credits"].tooltip_text = "Tithe %d, upkeep %d per month" % [state.monthly_tithe(), state.monthly_upkeep()]
+	_stats["materiel"].text = "Materiel %d" % o.materiel
+	_stats["renown"].text = "Renown %d" % o.renown
+	_stats["standing"].text = "Standing %d" % roundi(o.charter_standing)
+	_stats["standing"].tooltip_text = "Charter standing. Sets the Assembly's tithe; at 0 the order becomes Oathbreaker."
+	_stats["standing"].modulate = Color(BAD) if o.charter_standing < 25.0 or o.oathbreaker else Color.WHITE
+	for page in PAGES:
+		_page_buttons[page].button_pressed = page == open_page
 
 
-func _refresh_order() -> void:
-	_cohort_list.clear()
+func _refresh_page() -> void:
+	_page_panel.visible = open_page != ""
+	for child in _page_body.get_children():
+		_page_body.remove_child(child)
+		child.queue_free()
+	if open_page == "":
+		return
+	_page_title.text = PAGE_TITLES[open_page]
+	match open_page:
+		"HQ": _page_hq()
+		"Army": _page_army()
+		"Recruitment": _page_recruitment()
+		"Charter": _page_charter()
+		"Chronicle": _page_chronicle()
+
+
+func _page_hq() -> void:
+	var o := state.order
+	var home := state.sector.get_world(o.home_world).name
+	var t := ""
+	if o.base == CampaignSettings.Base.FLEET:
+		t += "Fleet-based. The fortress-ship lies at anchor over [b]%s[/b].\n\n" % home
+	else:
+		t += "Homeworld: [b]%s[/b].\n\n" % home
+	t += "[b]Monthly ledger[/b]\n"
+	t += "Assembly tithe  +%d\n" % state.monthly_tithe()
+	t += "Upkeep  -%d\n" % state.monthly_upkeep()
+	t += "Net  [b]%+d[/b] credits · Materiel %+d\n\n" % [state.monthly_tithe() - state.monthly_upkeep(), state.monthly_materiel()]
+	t += "[b]Vael[/b]\n%d cultures in store, %s strain, about %.1f grown per year by %d Strainkeepers.\n\n" % [
+		o.vael_cultures, o.strain_name().to_lower(), state.vael_per_year(), o.count_role(Warrior.Role.STRAINKEEPER)]
+	t += "[b]Strength[/b]\n%d warriors in %d cohorts · %d novices · %d candidates\n" % [
+		o.total_warriors(), o.cohorts.size(), o.novices.size(), o.candidates.size()]
+	for c in o.cohorts:
+		var filled := roundi(20.0 * c.strength() / c.capacity)
+		t += "[code]%-4s %s%s[/code] %d/%d\n" % [str(c.number), "█".repeat(filled), "░".repeat(20 - filled), c.strength(), c.capacity]
+	var info := _rich()
+	info.text = t
+	_page_body.add_child(info)
+	_page_body.add_child(_button("Raise a new cohort (%d credits)" % GameState.RAISE_COHORT_COST,
+		func(): state.raise_cohort(), o.credits < GameState.RAISE_COHORT_COST,
+		"The Charter allows %d cohorts. More is possible, but costs standing every month." % GameState.SIZE_CAP_COHORTS))
+
+
+func _page_army() -> void:
+	var list := ItemList.new()
+	list.custom_minimum_size = Vector2(0, 250)
+	list.focus_mode = Control.FOCUS_NONE
 	for c in state.order.cohorts:
 		var where := state.sector.get_world(c.location).name
 		if c.is_travelling():
 			where = "to %s, %d mo" % [state.sector.get_world(c.destination).name, c.months_to_arrive]
-		_cohort_list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, where])
-	var idx := _selected_cohort - 1
-	if idx >= 0 and idx < _cohort_list.item_count:
-		_cohort_list.select(idx)
+		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, where])
+	if _selected_cohort - 1 < list.item_count:
+		list.select(_selected_cohort - 1)
+	list.item_selected.connect(func(i):
+		_selected_cohort = i + 1
+		_refresh())
+	_page_body.add_child(list)
 
 	var c := state.order.cohort(_selected_cohort)
 	if c == null:
 		return
+	var actions := HBoxContainer.new()
+	_page_body.add_child(actions)
 	var target := state.sector.get_world(_map.selected_world)
-	_send_button.text = "Send to %s" % (target.name if target else "...")
-	_send_button.disabled = c.is_travelling() or target == null or target.id == c.location or c.strength() == 0
-	_promote_button.disabled = c.number == 1
-	_raise_button.disabled = state.order.credits < GameState.RAISE_COHORT_COST
+	actions.add_child(_button("Send to %s" % target.name, _send_selected_cohort, not _can_send(c, target)))
+	actions.add_child(_button("Promote veterans", func(): state.promote_veterans(c), c.number == 1,
+		"Move this cohort's veterans into the First Cohort (both must be at the same world)."))
 
-	var t := "[b]%s[/b] · %d fit of %d · %d veterans\n" % [c.display_name(), c.fit_strength(), c.strength(), _veterans(c)]
-	var shown := 0
-	for w in c.warriors:
-		t += w.summary() + "\n"
-		shown += 1
-		if shown >= 150:
-			t += "..."
-			break
-	if c.strength() == 0:
-		t += "[i]This cohort exists only on the rolls. Novices will fill it.[/i]"
-	_cohort_detail.text = t
-
-
-func _veterans(c: Cohort) -> int:
-	var n := 0
+	var veterans := 0
 	for w in c.warriors:
 		if w.is_veteran():
-			n += 1
-	return n
+			veterans += 1
+	var t := "[b]%s[/b] · %d fit of %d · %d veterans\n" % [c.display_name(), c.fit_strength(), c.strength(), veterans]
+	if c.strength() == 0:
+		t += "[i]This cohort exists only on the rolls. Novices will fill it.[/i]"
+	for i in mini(c.warriors.size(), 150):
+		t += c.warriors[i].summary() + "\n"
+	var detail := _rich()
+	detail.text = t
+	_page_body.add_child(detail)
 
 
-func _refresh_recruitment() -> void:
+func _page_recruitment() -> void:
 	var o := state.order
-	_trials.selected = o.trials
 	var barren := o.strain == CampaignSettings.Strain.BARREN
-	_bond_button.disabled = barren or o.candidates.is_empty() or o.vael_cultures == 0
 	var t := "[b]Vael strain:[/b] %s\n" % o.strain_name()
 	if barren:
-		t += "[color=#e06c5a]The line is barren. No candidate can be bonded; every death is final.[/color]\n"
-	t += "[b]Vael cultures:[/b] %d (%d Strainkeepers tending them)\n" % [o.vael_cultures, o.count_role(Warrior.Role.STRAINKEEPER)]
+		t += "[color=%s]The line is barren. No candidate can be bonded; every death is final.[/color]\n" % BAD
+	t += "[b]Vael cultures:[/b] %d\n" % o.vael_cultures
 	t += "[b]Candidates waiting:[/b] %d\n" % o.candidates.size()
 	t += "[b]Novitiate:[/b] %d novices" % o.novices.size()
 	if not o.novices.is_empty():
@@ -260,26 +367,86 @@ func _refresh_recruitment() -> void:
 	t += "\n\n[b]Recruiting worlds[/b]\n"
 	for w in state.sector.all_worlds():
 		if w.recruiting:
-			var note := "" if w.loyalty >= 30.0 and not w.in_bloom else " [color=#e06c5a](sending none)[/color]"
+			var note := "" if w.loyalty >= 30.0 and not w.in_bloom else " [color=%s](sending none)[/color]" % BAD
 			t += "%s · %s · %dM people%s\n" % [w.name, w.culture, w.population, note]
-	_recruit_info.text = t
+	var info := _rich()
+	info.text = t
+	_page_body.add_child(info)
+
+	var trials_row := HBoxContainer.new()
+	_page_body.add_child(trials_row)
+	var tl := Label.new()
+	tl.text = "Trials"
+	trials_row.add_child(tl)
+	var trials := OptionButton.new()
+	for trial_name in Order.TRIAL_NAMES:
+		trials.add_item(trial_name)
+	trials.selected = o.trials
+	trials.tooltip_text = "Harsher trials give fewer candidates, but they survive bonding more often."
+	trials.item_selected.connect(func(i): state.set_trials(i as Order.Trials))
+	trials_row.add_child(trials)
+
+	var bond_row := HBoxContainer.new()
+	_page_body.add_child(bond_row)
+	var count := SpinBox.new()
+	count.min_value = 1
+	count.max_value = 60
+	count.value = _bond_count
+	count.value_changed.connect(func(v): _bond_count = int(v))
+	bond_row.add_child(count)
+	bond_row.add_child(_button("Bond candidates", func(): state.bond_candidates(_bond_count),
+		barren or o.candidates.is_empty() or o.vael_cultures == 0,
+		"Each bonding uses one Vael culture. Some candidates do not survive."))
 
 
-func _refresh_world() -> void:
+func _page_charter() -> void:
+	var o := state.order
+	var t := "Charter standing [b]%d[/b] of 100.\n" % roundi(o.charter_standing)
+	t += "The Assembly's tithe scales with standing (%d credits a month now). At 0 the Charter is revoked and the order becomes Oathbreaker.\n" % state.monthly_tithe()
+	if o.oathbreaker:
+		t += "[color=%s][b]The Charter has been revoked.[/b][/color]\n" % BAD
+	if o.total_warriors() < GameState.HARMLESS_BELOW:
+		t += "[color=%s]With fewer than %d warriors the order looks harmless, and the Assembly warms to it.[/color]\n" % [GOOD, GameState.HARMLESS_BELOW]
+	t += "\n"
+	for clause in state.charter_clauses():
+		var colour := GOOD
+		match clause["status"]:
+			"strained": colour = WARN
+			"broken": colour = BAD
+		t += "[b]%s[/b]  [color=%s]%s[/color]\n" % [clause["name"], colour, clause["status"]]
+		if clause["note"] != "":
+			t += "[i]%s[/i]\n" % clause["note"]
+		t += "%s\n\n" % clause["effect"]
+	var info := _rich()
+	info.text = t
+	_page_body.add_child(info)
+
+
+func _page_chronicle() -> void:
+	var lines := state.chronicle.duplicate()
+	lines.reverse()
+	var info := _rich()
+	info.text = "\n".join(lines.slice(0, 300))
+	_page_body.add_child(info)
+
+
+func _refresh_world_card() -> void:
 	var w := state.sector.get_world(_map.selected_world)
 	if w == null:
-		_world_info.text = "Click a world on the map."
+		_world_card.text = "Click a world on the map."
+		_world_send.visible = false
 		return
 	var t := "[font_size=20]%s[/font_size]\n" % w.name
-	t += "Culture: %s · Population: %d million\n" % [w.culture, w.population]
-	t += "Loyalty: %d · Threat: %s\n" % [roundi(w.loyalty), w.threat_label()]
-	t += "Recruiting world: %s\n" % ("yes" if w.recruiting else "no")
+	t += "%s · %d million people\n" % [w.culture.capitalize(), w.population]
+	t += "Loyalty %d · %s\n" % [roundi(w.loyalty), w.threat_label()]
+	if w.recruiting:
+		t += "Grants recruits to the order\n"
 	if w.id == state.order.home_world:
-		t += "[color=#%s]The order's home.[/color]\n" % state.order.colour.to_html(false)
+		t += "[color=#%s]The order's home[/color]\n" % state.order.colour.to_html(false)
 	t += "\n[b]Lanes[/b]\n"
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)
-		t += "%s · %s · %d months\n" % [state.sector.get_world(n).name, lane["kind"], state.sector.lane_months(lane)]
+		t += "%s · %s · %d mo\n" % [state.sector.get_world(n).name, lane["kind"], state.sector.lane_months(lane)]
 	t += "\n[b]Cohorts here[/b]\n"
 	var any := false
 	for c in state.order.cohorts:
@@ -290,42 +457,25 @@ func _refresh_world() -> void:
 		t += "None\n"
 	if w.has_threat() and not w.in_bloom:
 		t += "\n[i]Station cohorts here to push the threat back. Expect losses.[/i]"
-	_world_info.text = t
+	_world_card.text = t
+	var c := state.order.cohort(_selected_cohort)
+	_world_send.visible = c != null
+	if c:
+		_world_send.text = "Send the %s here" % c.display_name()
+		_world_send.disabled = not _can_send(c, w)
 
 
-func _refresh_chronicle() -> void:
-	var lines := state.chronicle.duplicate()
-	lines.reverse()
-	_chronicle.text = "\n".join(lines.slice(0, 200))
+func _can_send(c: Cohort, target: World) -> bool:
+	return target != null and not c.is_travelling() and c.strength() > 0 and target.id != c.location
 
 
-# --- Input -------------------------------------------------------------------
-
-func _on_world_selected(_id: String) -> void:
-	_refresh()
-
-
-func _on_cohort_selected(index: int) -> void:
-	_selected_cohort = index + 1
-	_refresh()
-
-
-func _on_send() -> void:
+func _send_selected_cohort() -> void:
 	var c := state.order.cohort(_selected_cohort)
 	if c:
 		state.move_cohort(c, _map.selected_world)
 
 
-func _on_promote() -> void:
-	var c := state.order.cohort(_selected_cohort)
-	if c:
-		state.promote_veterans(c)
-
-
-func _on_end_turn() -> void:
-	state.end_turn()
-
-
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and event is InputEventKey and event.keycode == KEY_SPACE:
+	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_SPACE:
+		get_viewport().set_input_as_handled()
 		state.end_turn()

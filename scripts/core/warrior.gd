@@ -56,3 +56,26 @@ func summary() -> String:
 	if wounded_months > 0:
 		parts.append("wounded (%d mo)" % wounded_months)
 	return " · ".join(parts)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"id": id, "name": name, "age_months": age_months, "role": role,
+		"homeworld": homeworld, "traits": traits, "months_service": months_service,
+		"kills": kills, "honours": honours, "wounded_months": wounded_months,
+	}
+
+
+static func from_dict(d: Dictionary) -> Warrior:
+	var w := Warrior.new()
+	w.id = int(d["id"])
+	w.name = d["name"]
+	w.age_months = int(d["age_months"])
+	w.role = int(d["role"]) as Role
+	w.homeworld = d["homeworld"]
+	w.traits.assign(d["traits"])
+	w.months_service = int(d["months_service"])
+	w.kills = int(d["kills"])
+	w.honours.assign(d["honours"])
+	w.wounded_months = int(d["wounded_months"])
+	return w

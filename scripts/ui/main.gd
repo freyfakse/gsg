@@ -1,7 +1,9 @@
 extends Control
-## Entry point: shows campaign setup, then the game.
+## Entry point: campaign setup, the game, and the Escape menu.
 
 var state: GameState
+var _game: GameScreen
+var _menu: EscMenu
 
 
 func _ready() -> void:
@@ -10,22 +12,62 @@ func _ready() -> void:
 
 func _show_setup() -> void:
 	_clear()
+	state = null
 	var setup := SetupScreen.new()
 	add_child(setup)
 	setup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup.start_requested.connect(_start_campaign)
+	setup.load_requested.connect(func(): _open_menu())
 
 
 func _start_campaign(settings: CampaignSettings) -> void:
-	state = GameState.new_campaign(settings)
+	_show_game(GameState.new_campaign(settings))
+
+
+func _show_game(game_state: GameState) -> void:
 	_clear()
-	var game := GameScreen.new()
-	add_child(game)
-	game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	game.setup(state)
-	game.new_campaign_requested.connect(_show_setup)
+	state = game_state
+	_game = GameScreen.new()
+	add_child(_game)
+	_game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_game.setup(state)
 
 
 func _clear() -> void:
+	_close_menu()
+	_game = null
 	for child in get_children():
 		child.queue_free()
+
+
+func _open_menu() -> void:
+	if _menu:
+		return
+	_menu = EscMenu.new()
+	_menu.state = state
+	_menu.resume_requested.connect(_close_menu)
+	_menu.new_campaign_requested.connect(_show_setup)
+	_menu.game_loaded.connect(_show_game)
+	add_child(_menu)
+	if _game:
+		_game.set_process_unhandled_key_input(false)
+
+
+func _close_menu() -> void:
+	if _menu:
+		_menu.queue_free()
+		_menu = null
+	if _game:
+		_game.set_process_unhandled_key_input(true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _menu:
+		_close_menu()
+	elif _game and _game.close_page():
+		pass
+	elif _game:
+		_open_menu()

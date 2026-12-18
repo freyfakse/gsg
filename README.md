@@ -17,27 +17,36 @@ strategy game: design doc").
 ## Playing the skeleton
 
 - **Setup:** name the order, pick its colours, home world, and a preset or the
-  three start settings (Strength, Vael strain, Situation).
-- **Map:** click a world to select it. Squares are worlds; their colour shows
-  the threat (orange raiders, violet Vashari, green Bloom). Small squares in
-  your colours under a world are your cohorts. Solid lanes are gates (1 month),
-  dashed lanes use ships' own drives (slower).
-- **Order tab:** pick a cohort, then **Send to** the selected world. Cohorts
-  stationed at a threatened world push the threat back, and sometimes take
-  losses. **Promote veterans** moves veterans into the First Cohort.
-- **Recruitment tab:** set how harsh the trials are and bond candidates using
-  Vael cultures. Survivors spend 2 to 4 years as novices before joining a cohort.
-- **End month** (or Space) advances time. The Chronicle tab records what happened.
+  three start settings (Strength, Vael strain, Situation). You can also load a
+  saved campaign from here.
+- **Map:** click a world to select it; its details show on the right. Squares
+  are worlds; their colour shows the threat (orange raiders, violet Vashari,
+  green Bloom). Small squares in your colours under a world are your cohorts.
+  Solid lanes are gates (1 month), dashed lanes use ships' own drives (slower).
+- **Top banner:** the order's resources at a glance (hover for details) and
+  buttons that open management pages:
+  - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.
+  - **Army:** every cohort and its warriors; send a cohort to the selected
+    world or promote its veterans into the First Cohort.
+  - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
+  - **Charter:** standing, each clause of the Charter of Arms, and what keeping
+    or breaking it does.
+  - **Chronicle:** everything that has happened.
+- **End month** (or Space) advances time.
+- **Esc** closes the open page, or opens the menu: resume, save, load, new
+  campaign, exit. Saves are stored in Godot's user folder under `saves/`.
 
-Battles are abstracted for now. Autoresolved battles with reports are the next milestone.
+Battles are abstracted for now: cohorts stationed at a threatened world push
+the threat back and sometimes take losses. Autoresolved battles with reports
+are the next milestone.
 
 ## Project layout
 
 | Path | What it holds |
 | --- | --- |
 | `data/sector.json` | Worlds, lanes and starting threats. Edit this to change the map. |
-| `scripts/core/` | Game rules with no UI: `game_state.gd` runs the monthly turn and holds the balance numbers at the top. |
-| `scripts/ui/` | Setup screen, game screen and the sector map drawing. |
+| `scripts/core/` | Game rules with no UI: `game_state.gd` runs the monthly turn and holds the balance numbers at the top; `save_system.gd` handles save files. |
+| `scripts/ui/` | Setup screen, game screen (banner, pages, world card), Escape menu and the sector map drawing. |
 | `tests/` | Headless tests. |
 
 ## Tests

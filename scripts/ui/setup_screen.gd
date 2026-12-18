@@ -3,6 +3,7 @@ extends PanelContainer
 ## Campaign setup: customise the order and pick the starting situation.
 
 signal start_requested(settings: CampaignSettings)
+signal load_requested
 
 var settings := CampaignSettings.new()
 var _world_ids: Array[String] = []
@@ -89,6 +90,19 @@ func _ready() -> void:
 	start.custom_minimum_size = Vector2(0, 44)
 	start.pressed.connect(_on_start)
 	box.add_child(start)
+
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var load_button := Button.new()
+	load_button.text = "Load campaign"
+	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_button.pressed.connect(func(): load_requested.emit())
+	row.add_child(load_button)
+	var exit_button := Button.new()
+	exit_button.text = "Exit game"
+	exit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exit_button.pressed.connect(func(): get_tree().quit())
+	row.add_child(exit_button)
 
 
 func _option(names: Array, selected: int) -> OptionButton:

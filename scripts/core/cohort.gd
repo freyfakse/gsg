@@ -64,3 +64,27 @@ static func ordinal(n: int) -> String:
 			2: suffix = "nd"
 			3: suffix = "rd"
 	return "%d%s" % [n, suffix]
+
+
+func to_dict() -> Dictionary:
+	var ws: Array = []
+	for w in warriors:
+		ws.append(w.to_dict())
+	return {
+		"number": number, "capacity": capacity, "location": location,
+		"destination": destination, "months_to_arrive": months_to_arrive,
+		"travel_total": travel_total, "warriors": ws,
+	}
+
+
+static func from_dict(d: Dictionary) -> Cohort:
+	var c := Cohort.new()
+	c.number = int(d["number"])
+	c.capacity = int(d["capacity"])
+	c.location = d["location"]
+	c.destination = d["destination"]
+	c.months_to_arrive = int(d["months_to_arrive"])
+	c.travel_total = int(d["travel_total"])
+	for wd in d["warriors"]:
+		c.warriors.append(Warrior.from_dict(wd))
+	return c

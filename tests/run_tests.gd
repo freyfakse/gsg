@@ -148,3 +148,40 @@ func test_promote_veterans_to_first_cohort() -> void:
 	var moved := gs.promote_veterans(second)
 	check(first.strength() == before + moved, "promoted veterans join the First Cohort")
 	check(first.strength() <= first.capacity, "promotion respects the First Cohort's size")
+
+
+func test_save_round_trip() -> void:
+	var gs := make_state("Rebuilding (normal)")
+	gs.order.vael_cultures = 20
+	for i in 10:
+		gs.order.candidates.append(gs.make_warrior(Warrior.Role.LINE, "halveth", 200))
+	gs.bond_candidates(5)
+	gs.move_cohort(gs.order.cohort(3), "ostra")
+	for i in 7:
+		gs.end_turn()
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.date_string() == gs.date_string(), "a save keeps the date")
+	check(copy.order.total_warriors() == gs.order.total_warriors(), "a save keeps every warrior")
+	check(copy.order.novices.size() == gs.order.novices.size(), "a save keeps the novitiate")
+	check(copy.order.cohort(3).destination == gs.order.cohort(3).destination, "a save keeps cohorts on the move")
+	check(copy.sector.get_world("ostra").threat == gs.sector.get_world("ostra").threat, "a save keeps threats")
+	check(copy.order.colour.is_equal_approx(gs.order.colour), "a save keeps the order's colours")
+	# Same random state means the same future.
+	for i in 12:
+		gs.end_turn()
+		copy.end_turn()
+	check(copy.chronicle == gs.chronicle, "a loaded game plays out exactly like the original")
+
+
+func test_save_files() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var path := SaveSystem.save(gs, "Test save")
+	check(path != "" and FileAccess.file_exists(path), "a save file is written")
+	var found := false
+	for s in SaveSystem.list_saves():
+		if s["path"] == path:
+			found = true
+	check(found, "the save shows up in the list")
+	var loaded := SaveSystem.load_game(path)
+	check(loaded != null and loaded.order.total_warriors() == gs.order.total_warriors(), "a save file loads")
+	DirAccess.remove_absolute(path)

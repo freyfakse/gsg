@@ -42,6 +42,9 @@ var month_index: int = 0
 ## Newest entries last.
 var chronicle: Array[String] = []
 var _next_id: int = 1
+var sector_path: String = "res://data/sector.json"
+
+const SAVE_VERSION := 1
 
 
 # --- Setup -------------------------------------------------------------------
@@ -52,6 +55,7 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 		gs.rng.seed = settings.rng_seed
 	else:
 		gs.rng.randomize()
+	gs.sector_path = sector_path
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(sector_path))
 	gs.sector = Sector.from_data(data)
 	gs.start_year = int(data.get("start_year", 312))
@@ -138,6 +142,45 @@ func make_warrior(role: Warrior.Role, homeworld: String, age_months: int) -> War
 	if world and rng.randf() < 0.5:
 		w.traits.append(World.CULTURE_TRAITS.get(world.culture, ""))
 	return w
+
+
+# --- Saving ------------------------------------------------------------------
+
+func to_dict() -> Dictionary:
+	var worlds := {}
+	for w in sector.all_worlds():
+		worlds[w.id] = w.state_to_dict()
+	return {
+		"version": SAVE_VERSION,
+		"sector_path": sector_path,
+		"start_year": start_year,
+		"month_index": month_index,
+		"next_id": _next_id,
+		# 64-bit values don't survive JSON numbers, so they are stored as text.
+		"rng_seed": str(rng.seed),
+		"rng_state": str(rng.state),
+		"chronicle": chronicle,
+		"worlds": worlds,
+		"order": order.to_dict(),
+	}
+
+
+static func from_dict(d: Dictionary) -> GameState:
+	var gs := GameState.new()
+	gs.sector_path = d["sector_path"]
+	gs.sector = Sector.load_from_file(gs.sector_path)
+	for id in d["worlds"]:
+		var w := gs.sector.get_world(id)
+		if w:
+			w.load_state(d["worlds"][id])
+	gs.start_year = int(d["start_year"])
+	gs.month_index = int(d["month_index"])
+	gs._next_id = int(d["next_id"])
+	gs.rng.seed = String(d["rng_seed"]).to_int()
+	gs.rng.state = String(d["rng_state"]).to_int()
+	gs.chronicle.assign(d["chronicle"])
+	gs.order = Order.from_dict(d["order"])
+	return gs
 
 
 # --- Time and logging --------------------------------------------------------
@@ -249,20 +292,51 @@ func set_trials(t: Order.Trials) -> void:
 
 # --- Charter -----------------------------------------------------------------
 
-## The clauses of the Charter of Arms and whether each is kept.
+## The clauses of the Charter of Arms, whether each is kept, and what it does.
 func charter_clauses() -> Array[Dictionary]:
 	var extra := order.cohorts.size() - SIZE_CAP_COHORTS
-	var size_status := "kept"
-	if extra > 0:
-		size_status = "broken"
-	elif order.cohorts.size() == SIZE_CAP_COHORTS:
-		size_status = "kept"
 	return [
-		{"name": "Size cap: %d cohorts" % SIZE_CAP_COHORTS, "status": size_status,
-			"note": "%d cohorts raised" % order.cohorts.size()},
-		{"name": "Recruit only from granted worlds", "status": "kept", "note": ""},
-		{"name": "Answer the Assembly's summons", "status": "kept", "note": "No summons yet"},
+		{
+			"name": "Size cap: %d cohorts" % SIZE_CAP_COHORTS,
+			"status": "broken" if extra > 0 else "kept",
+			"note": "%d cohorts raised" % order.cohorts.size(),
+			"effect": "Each cohort over the cap costs 1 standing every month. An order under %d warriors looks harmless and slowly gains standing (up to 80)." % HARMLESS_BELOW,
+		},
+		{
+			"name": "Recruit only from granted worlds",
+			"status": "kept",
+			"note": "%d worlds granted" % _recruiting_world_count(),
+			"effect": "Recruiting elsewhere will anger that world and the Assembly. Not possible yet.",
+		},
+		{
+			"name": "Protect Concord worlds",
+			"status": "strained" if _worlds_under_heavy_threat() > 0 else "kept",
+			"note": "%d worlds under heavy threat" % _worlds_under_heavy_threat(),
+			"effect": "Each world with a threat over 50 costs 0.2 standing a month. A world lost to the Bloom costs 5.",
+		},
+		{
+			"name": "Answer the Assembly's summons",
+			"status": "kept",
+			"note": "No summons yet",
+			"effect": "Refusing a call to war will cost standing. Arrives with contracts.",
+		},
 	]
+
+
+func _recruiting_world_count() -> int:
+	var n := 0
+	for w in sector.all_worlds():
+		if w.recruiting:
+			n += 1
+	return n
+
+
+func _worlds_under_heavy_threat() -> int:
+	var n := 0
+	for w in sector.all_worlds():
+		if w.in_bloom or (w.has_threat() and w.threat > 50.0):
+			n += 1
+	return n
 
 
 # --- The monthly turn --------------------------------------------------------
@@ -305,19 +379,32 @@ func _age_and_heal() -> void:
 
 
 func _grow_vael() -> void:
-	var keepers := order.count_role(Warrior.Role.STRAINKEEPER)
-	var per_year: float = keepers * VAEL_PER_KEEPER_PER_YEAR * STRAIN_YIELD[order.strain]
-	order.vael_progress += per_year / 12.0
+	order.vael_progress += vael_per_year() / 12.0
 	while order.vael_progress >= 1.0:
 		order.vael_progress -= 1.0
 		order.vael_cultures += 1
 
 
+func monthly_tithe() -> int:
+	return roundi(TITHE_AT_FULL_STANDING * order.charter_standing / 100.0)
+
+
+func monthly_upkeep() -> int:
+	return roundi(order.total_warriors() * UPKEEP_PER_WARRIOR + order.novices.size() * UPKEEP_PER_NOVICE)
+
+
+func monthly_materiel() -> int:
+	return MATERIEL_FROM_FORGES - ceili(order.total_warriors() / 60.0)
+
+
+## Vael cultures the Strainkeepers grow per year at the current strength.
+func vael_per_year() -> float:
+	return order.count_role(Warrior.Role.STRAINKEEPER) * VAEL_PER_KEEPER_PER_YEAR * STRAIN_YIELD[order.strain]
+
+
 func _economy() -> void:
-	var tithe := roundi(TITHE_AT_FULL_STANDING * order.charter_standing / 100.0)
-	var upkeep := roundi(order.total_warriors() * UPKEEP_PER_WARRIOR + order.novices.size() * UPKEEP_PER_NOVICE)
-	order.credits += tithe - upkeep
-	order.materiel += MATERIEL_FROM_FORGES - ceili(order.total_warriors() / 60.0)
+	order.credits += monthly_tithe() - monthly_upkeep()
+	order.materiel += monthly_materiel()
 	order.materiel = maxi(order.materiel, 0)
 	if order.credits < 0:
 		order.charter_standing -= 1.0

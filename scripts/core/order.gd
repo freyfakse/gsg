@@ -59,3 +59,47 @@ func cohort(number: int) -> Cohort:
 
 func strain_name() -> String:
 	return CampaignSettings.STRAIN_NAMES[strain]
+
+
+func to_dict() -> Dictionary:
+	var cs: Array = []
+	for c in cohorts:
+		cs.append(c.to_dict())
+	var cands: Array = []
+	for w in candidates:
+		cands.append(w.to_dict())
+	var novs: Array = []
+	for n in novices:
+		novs.append({"warrior": n["warrior"].to_dict(), "months_left": n["months_left"]})
+	return {
+		"name": name, "colour": [colour.r, colour.g, colour.b, colour.a], "base": base, "home_world": home_world,
+		"strain": strain, "trials": trials, "cohorts": cs, "candidates": cands,
+		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
+		"credits": credits, "materiel": materiel, "renown": renown,
+		"charter_standing": charter_standing, "oathbreaker": oathbreaker,
+	}
+
+
+static func from_dict(d: Dictionary) -> Order:
+	var o := Order.new()
+	o.name = d["name"]
+	var c: Array = d["colour"]
+	o.colour = Color(c[0], c[1], c[2], c[3])
+	o.base = int(d["base"]) as CampaignSettings.Base
+	o.home_world = d["home_world"]
+	o.strain = int(d["strain"]) as CampaignSettings.Strain
+	o.trials = int(d["trials"]) as Trials
+	for cd in d["cohorts"]:
+		o.cohorts.append(Cohort.from_dict(cd))
+	for wd in d["candidates"]:
+		o.candidates.append(Warrior.from_dict(wd))
+	for nd in d["novices"]:
+		o.novices.append({"warrior": Warrior.from_dict(nd["warrior"]), "months_left": int(nd["months_left"])})
+	o.vael_cultures = int(d["vael_cultures"])
+	o.vael_progress = float(d["vael_progress"])
+	o.credits = int(d["credits"])
+	o.materiel = int(d["materiel"])
+	o.renown = int(d["renown"])
+	o.charter_standing = float(d["charter_standing"])
+	o.oathbreaker = bool(d["oathbreaker"])
+	return o
