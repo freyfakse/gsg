@@ -1,12 +1,16 @@
 class_name Battle
 extends RefCounted
-## A turn-based battle on a square grid, with no UI so it can be tested headless.
+## A turn-based squad battle on a square grid, with no UI so it can be tested
+## headless. The model is close to Advance Wars:
 ##
-## Teams take turns: every player-team unit (the Order and the Levy) may move
-## once and then attack or heal once, then the enemy team does the same.
-## Movement is 8-directional and costs each cell's terrain move cost. Ranged
-## attacks need line of sight; ruins and walls block it. Cover on the target's
-## cell and distance lower the chance to hit, armour lowers damage.
+## - Teams take turns. Each squad may move once and then attack or heal once.
+## - Damage is mostly deterministic: the attacker's weapon power, scaled by the
+##   share of its figures still standing, cut by the defender's cover, armour,
+##   range and evasion, with a little luck.
+## - A defender that survives strikes back at once if it can reach the
+##   attacker, with whatever strength it has left. Indirect fire (artillery)
+##   ignores line of sight, cannot fire after moving, and is never answered.
+## - Vehicles can be larger than one cell; a unit's `cell` is its top-left.
 
 signal changed
 signal event(text: String)
@@ -25,13 +29,17 @@ var height: int = 14
 ## Terrain id per cell, row by row.
 var terrain: Array[String] = []
 var units: Array[BattleUnit] = []
-## Units that have fallen this battle, kept for the report.
+## Squads wiped out this battle, kept for the report.
 var fallen: Array[BattleUnit] = []
+## Figures lost per side this battle.
+var losses: Dictionary = {}
 var started := false
 var turn_team: String = TEAM_PLAYER
 var round_number: int = 0
 var log_lines: Array[String] = []
 var _next_id: int = 1
+## Health of every unit when the battle started, by id, for the report.
+var _start_models: Dictionary = {}
 
 
 static func create(w: int, h: int, combat_data: CombatData = null) -> Battle:
@@ -81,11 +89,27 @@ func cover_at(c: Vector2i) -> int:
 	return int(terrain_info(c)["cover"])
 
 
+## A large unit gets the cover of its most exposed cell.
+func unit_cover(u: BattleUnit, anchor: Vector2i) -> int:
+	var best := 100
+	for c in u.cells_at(anchor):
+		best = mini(best, cover_at(c))
+	return best
+
+
+## True when a unit of this size could stand here, terrain-wise.
+func fits(u: BattleUnit, anchor: Vector2i) -> bool:
+	for c in u.cells_at(anchor):
+		if not is_passable(c):
+			return false
+	return true
+
+
 # --- Units -------------------------------------------------------------------
 
 func unit_at(c: Vector2i) -> BattleUnit:
 	for u in units:
-		if u.cell == c:
+		if u.covers(c):
 			return u
 	return null
 
@@ -97,15 +121,27 @@ func unit_by_id(unit_id: int) -> BattleUnit:
 	return null
 
 
+## True when the unit could stand at anchor without overlapping anyone else.
+func is_free_for(u: BattleUnit, anchor: Vector2i) -> bool:
+	if not fits(u, anchor):
+		return false
+	for c in u.cells_at(anchor):
+		var other := unit_at(c)
+		if other != null and other != u:
+			return false
+	return true
+
+
 func add_unit(type: String, c: Vector2i) -> BattleUnit:
-	if not is_passable(c) or unit_at(c) != null:
-		return null
 	var u := BattleUnit.create(data, type)
+	u.cell = c
+	if not is_free_for(u, c):
+		return null
 	u.id = _next_id
 	_next_id += 1
-	u.cell = c
 	if u.side == "order":
-		u.name = NameGen.warrior_name(rng)
+		var sergeant := NameGen.warrior_name(rng)
+		u.name = "%s (%s)" % [u.type_name(), sergeant.split(" ")[1]]
 	else:
 		u.name = "%s %d" % [u.type_name(), u.id]
 	units.append(u)
@@ -136,7 +172,22 @@ func team_units(team: String) -> Array[BattleUnit]:
 
 # --- Movement ----------------------------------------------------------------
 
-## Cells the unit can move to this turn, mapped to their movement cost.
+func _step_cost(u: BattleUnit, anchor: Vector2i) -> int:
+	var cost := 1
+	for c in u.cells_at(anchor):
+		cost = maxi(cost, int(terrain_info(c)["move_cost"]))
+	return cost
+
+
+func _enemy_blocks(u: BattleUnit, anchor: Vector2i) -> bool:
+	for c in u.cells_at(anchor):
+		var other := unit_at(c)
+		if other and other != u and are_enemies(u, other):
+			return true
+	return false
+
+
+## Anchor cells the unit can move to this turn, mapped to movement cost.
 ## Units may pass through allies but not enemies, and cannot stop on anyone.
 func reachable(u: BattleUnit) -> Dictionary:
 	var costs := {u.cell: 0}
@@ -151,15 +202,14 @@ func reachable(u: BattleUnit) -> Dictionary:
 		frontier.remove_at(best)
 		for d in DIRS:
 			var nxt := cur + d
-			if not is_passable(nxt):
+			if not fits(u, nxt):
 				continue
 			# No cutting corners past walls or water.
-			if d.x != 0 and d.y != 0 and (not is_passable(cur + Vector2i(d.x, 0)) or not is_passable(cur + Vector2i(0, d.y))):
+			if d.x != 0 and d.y != 0 and (not fits(u, cur + Vector2i(d.x, 0)) or not fits(u, cur + Vector2i(0, d.y))):
 				continue
-			var other := unit_at(nxt)
-			if other and are_enemies(u, other):
+			if _enemy_blocks(u, nxt):
 				continue
-			var cost: int = costs[cur] + int(terrain_info(nxt)["move_cost"])
+			var cost: int = costs[cur] + _step_cost(u, nxt)
 			if cost > u.move():
 				continue
 			if not costs.has(nxt) or cost < costs[nxt]:
@@ -167,13 +217,13 @@ func reachable(u: BattleUnit) -> Dictionary:
 				frontier.append(nxt)
 	var out := {}
 	for c in costs:
-		if c == u.cell or unit_at(c) == null:
+		if is_free_for(u, c):
 			out[c] = costs[c]
 	return out
 
 
 ## Walking cost from the nearest of `sources` to every passable cell,
-## ignoring units. Used by the AI to find its way around walls.
+## ignoring units and size. Used by the AI to find its way around walls.
 func path_distances(sources: Array[Vector2i]) -> Dictionary:
 	var dist := {}
 	var frontier: Array[Vector2i] = []
@@ -211,7 +261,7 @@ func move_unit(u: BattleUnit, c: Vector2i) -> bool:
 	return true
 
 
-# --- Sight and attacks -------------------------------------------------------
+# --- Sight and distance ------------------------------------------------------
 
 static func distance(a: Vector2i, b: Vector2i) -> float:
 	return Vector2(a).distance_to(Vector2(b))
@@ -219,6 +269,23 @@ static func distance(a: Vector2i, b: Vector2i) -> float:
 
 static func is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 	return a != b and absi(a.x - b.x) <= 1 and absi(a.y - b.y) <= 1
+
+
+## Shortest distance between any cell of `a` standing at `a_anchor` and any cell of `b`.
+func unit_distance(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> float:
+	var best := INF
+	for ca in a.cells_at(a_anchor):
+		for cb in b.cells():
+			best = minf(best, distance(ca, cb))
+	return best
+
+
+func units_adjacent(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
+	for ca in a.cells_at(a_anchor):
+		for cb in b.cells():
+			if is_adjacent(ca, cb):
+				return true
+	return false
 
 
 ## True when no sight-blocking cell lies strictly between the two cells.
@@ -240,83 +307,145 @@ func line_of_sight(from: Vector2i, to: Vector2i) -> bool:
 	return true
 
 
-## "melee", "ranged", or "" if the attacker cannot attack the target now.
-func attack_mode(attacker: BattleUnit, target: BattleUnit) -> String:
+func units_see(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
+	for ca in a.cells_at(a_anchor):
+		for cb in b.cells():
+			if line_of_sight(ca, cb):
+				return true
+	return false
+
+
+# --- Attacks -----------------------------------------------------------------
+
+## "melee", "ranged", or "" if the attacker, standing at `from` (its own cell
+## by default), could not attack the target. Ignores whose turn it is.
+func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999, -999)) -> String:
+	if from == Vector2i(-999, -999):
+		from = attacker.cell
 	if not are_enemies(attacker, target):
 		return ""
-	if is_adjacent(attacker.cell, target.cell) and attacker.has_melee():
+	if attacker.has_melee() and units_adjacent(attacker, from, target):
 		return "melee"
-	if attacker.has_ranged() and distance(attacker.cell, target.cell) <= float(attacker.ranged()["range"]) + 0.5 \
-			and line_of_sight(attacker.cell, target.cell):
-		return "ranged"
+	if attacker.has_ranged():
+		var dist := unit_distance(attacker, from, target)
+		if dist <= float(attacker.ranged()["range"]) + 0.5 and dist >= attacker.min_range() - 0.5:
+			if attacker.is_indirect() or units_see(attacker, from, target):
+				return "ranged"
 	return ""
 
 
-func hit_chance(attacker: BattleUnit, target: BattleUnit, mode: String) -> int:
-	var chance := 0.0
-	if mode == "melee":
-		chance = float(attacker.melee()["accuracy"])
-	elif mode == "ranged":
-		chance = float(attacker.ranged()["accuracy"])
-		chance -= cover_at(target.cell)
-		var dist := distance(attacker.cell, target.cell)
-		chance -= maxf(0.0, dist - data.rule("falloff_starts_at")) * data.rule("range_falloff_per_cell")
-		if target.has_trait("evasive"):
-			chance -= data.rule("evasive_bonus")
-	else:
-		return 0
-	return int(clampf(roundf(chance), data.rule("min_hit"), data.rule("max_hit")))
-
-
-func expected_damage(attacker: BattleUnit, target: BattleUnit, mode: String) -> int:
+## Expected damage before luck, with the attacker at `from` and `strength`.
+func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, from: Vector2i, strength: float) -> float:
+	if mode == "":
+		return 0.0
 	var weapon := attacker.melee() if mode == "melee" else attacker.ranged()
-	return maxi(1, int(weapon["damage"]) - target.armour())
+	var dmg := float(weapon["power"]) * strength
+	if target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
+		dmg *= data.rule("vs_vehicle_factor")
+	if mode == "ranged":
+		dmg *= 1.0 - unit_cover(target, target.cell) / 100.0
+		var dist := unit_distance(attacker, from, target)
+		var falloff := maxf(0.0, dist - data.rule("falloff_starts_at")) * data.rule("range_falloff_per_cell")
+		if not attacker.is_indirect():
+			dmg *= maxf(0.2, 1.0 - falloff / 100.0)
+		if target.has_trait("evasive"):
+			dmg *= 1.0 - data.rule("evasive_reduction") / 100.0
+	return maxf(0.0, dmg - target.armour())
+
+
+## What an attack from `from` would do, for the UI and the AI: expected
+## damage and figures killed, and the same for the counterattack.
+func forecast(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999, -999)) -> Dictionary:
+	if from == Vector2i(-999, -999):
+		from = attacker.cell
+	var mode := attack_mode(attacker, target, from)
+	if mode == "":
+		return {}
+	var dmg := damage_estimate(attacker, target, mode, from, attacker.strength())
+	var hp_after := maxi(0, target.hp - roundi(dmg))
+	var models_after := ceili(float(hp_after) / target.hp_per_model())
+	var result := {
+		"mode": mode, "damage": roundi(dmg), "kills": target.models() - models_after,
+		"counter": 0, "counter_kills": 0, "destroys": hp_after <= 0,
+	}
+	if hp_after > 0 and mode != "" and not attacker.is_indirect():
+		var real := attacker.cell
+		attacker.cell = from
+		var cmode := attack_mode(target, attacker)
+		if cmode != "" and not target.is_indirect():
+			var cdmg := damage_estimate(target, attacker, cmode, target.cell, float(models_after) / target.max_models())
+			result["counter"] = roundi(cdmg)
+			result["counter_kills"] = attacker.models() - ceili(float(maxi(0, attacker.hp - roundi(cdmg))) / attacker.hp_per_model())
+		attacker.cell = real
+	return result
 
 
 func can_act(u: BattleUnit) -> bool:
 	return started and team_of(u) == turn_team and not u.has_acted
 
 
+func can_attack(attacker: BattleUnit, target: BattleUnit) -> bool:
+	if not can_act(attacker) or attack_mode(attacker, target) == "":
+		return false
+	if attacker.has_moved and attacker.is_indirect() and attack_mode(attacker, target) == "ranged":
+		return false
+	return true
+
+
 func attack(attacker: BattleUnit, target: BattleUnit) -> Dictionary:
-	var mode := attack_mode(attacker, target)
-	if not can_act(attacker) or mode == "":
+	if not can_attack(attacker, target):
 		return {}
-	var chance := hit_chance(attacker, target, mode)
-	var result := {"mode": mode, "chance": chance, "hit": false, "damage": 0, "killed": false}
+	var mode := attack_mode(attacker, target)
 	attacker.has_acted = true
 	attacker.has_moved = true
-	if rng.randi_range(1, 100) <= chance:
-		var weapon := attacker.melee() if mode == "melee" else attacker.ranged()
-		var dmg := maxi(1, int(weapon["damage"]) + rng.randi_range(-1, 1) - target.armour())
-		result["hit"] = true
-		result["damage"] = dmg
-		target.hp -= dmg
-		var verb := "strikes" if mode == "melee" else "hits"
-		_log("%s %s %s for %d (%d%%)." % [attacker.name, verb, target.name, dmg, chance])
-		if target.hp <= 0:
-			result["killed"] = true
-			attacker.kills += 1
-			_kill(target)
-	else:
-		_log("%s misses %s (%d%%)." % [attacker.name, target.name, chance])
+	var result := {"mode": mode}
+	result["damage"] = _strike(attacker, target, mode)
+	result["destroyed"] = not target.is_alive()
+	result["counter"] = 0
+	if target.is_alive() and not attacker.is_indirect():
+		var cmode := attack_mode(target, attacker)
+		if cmode != "" and not target.is_indirect():
+			result["counter"] = _strike(target, attacker, cmode, true)
 	changed.emit()
 	return result
+
+
+func _strike(attacker: BattleUnit, target: BattleUnit, mode: String, counter := false) -> int:
+	var dmg := damage_estimate(attacker, target, mode, attacker.cell, attacker.strength())
+	var luck := data.rule("luck") / 100.0
+	dmg *= 1.0 + rng.randf_range(-luck, luck)
+	var amount := mini(target.hp, maxi(0, roundi(dmg)))
+	var before := target.models()
+	target.hp -= amount
+	var killed := before - target.models()
+	attacker.kills += killed
+	losses[target.side] = int(losses.get(target.side, 0)) + killed
+	var verb := "strikes back at" if counter else ("charges" if mode == "melee" else "fires on")
+	var what := "%d dmg" % amount
+	if target.is_squad() and killed > 0:
+		what += ", %d %s" % [killed, "figure falls" if killed == 1 else "figures fall"]
+	_log("%s %s %s: %s." % [attacker.name, verb, target.name, what])
+	if not target.is_alive():
+		_kill(target)
+	return amount
 
 
 func can_heal(healer: BattleUnit, target: BattleUnit) -> bool:
 	return healer.has_trait("heal") and not are_enemies(healer, target) \
 		and not target.has_trait("vehicle") and target.hp < target.max_hp \
-		and (healer == target or is_adjacent(healer.cell, target.cell))
+		and (healer == target or units_adjacent(healer, healer.cell, target))
 
 
 func heal(healer: BattleUnit, target: BattleUnit) -> bool:
 	if not can_act(healer) or not can_heal(healer, target):
 		return false
 	var amount := mini(int(data.rule("heal_amount")), target.max_hp - target.hp)
+	var before := target.models()
 	target.hp += amount
 	healer.has_acted = true
 	healer.has_moved = true
-	_log("%s tends %s (+%d)." % [healer.name, target.name, amount])
+	var back := target.models() - before
+	_log("%s tend %s (+%d%s)." % [healer.name, target.name, amount, ", %d back on their feet" % back if back > 0 else ""])
 	changed.emit()
 	return true
 
@@ -324,7 +453,7 @@ func heal(healer: BattleUnit, target: BattleUnit) -> bool:
 func _kill(u: BattleUnit) -> void:
 	units.erase(u)
 	fallen.append(u)
-	_log("%s falls." % u.name)
+	_log("%s %s." % [u.name, "is destroyed" if u.has_trait("vehicle") or not u.is_squad() else "is wiped out"])
 
 
 # --- Turns -------------------------------------------------------------------
@@ -334,9 +463,12 @@ func start() -> void:
 	round_number = 1
 	turn_team = TEAM_PLAYER
 	fallen.clear()
+	losses.clear()
+	_start_models.clear()
 	for u in units:
 		u.has_moved = false
 		u.has_acted = false
+		_start_models[u.id] = u.models()
 	_log("Round 1. The Order moves first.")
 	changed.emit()
 
@@ -348,12 +480,17 @@ func end_turn() -> void:
 		return
 	var ending := turn_team
 	for u in team_units(ending):
-		if terrain_at(u.cell) == "spores":
+		var on_spores := false
+		for c in u.cells():
+			on_spores = on_spores or terrain_at(c) == "spores"
+		if on_spores:
 			if u.has_trait("bloom"):
-				u.hp = mini(u.max_hp, u.hp + 1)
+				u.hp = mini(u.max_hp, u.hp + 2)
 			elif not u.has_trait("vael") and not u.has_trait("vehicle"):
-				u.hp -= int(terrain_info(u.cell).get("damage", 0))
-				_log("%s chokes on Bloom spores." % u.name)
+				var before := u.models()
+				u.hp -= int(data.terrain["spores"].get("damage", 0))
+				losses[u.side] = int(losses.get(u.side, 0)) + before - u.models()
+				_log("%s choke on Bloom spores." % u.name)
 				if u.hp <= 0:
 					_kill(u)
 		if u.is_alive() and u.has_trait("spreads_spores"):
@@ -402,30 +539,29 @@ func report() -> String:
 	lines.append("%s, round %d" % [outcome, round_number])
 	for side in data.sides:
 		var standing := 0
-		var hurt: Array[String] = []
 		for u in units:
 			if u.side == side:
 				standing += 1
-				if u.hp < u.max_hp:
-					hurt.append("%s (%d/%d)" % [u.name, u.hp, u.max_hp])
-		var lost: Array[String] = []
+		var gone := 0
 		for u in fallen:
 			if u.side == side:
-				lost.append(u.name)
-		if standing == 0 and lost.is_empty():
+				gone += 1
+		if standing == 0 and gone == 0:
 			continue
-		lines.append("%s: %d standing, %d fallen" % [data.sides[side]["name"], standing, lost.size()])
+		lines.append("%s: %d units standing, %d lost, %d figures fallen" % [
+			data.sides[side]["name"], standing, gone, int(losses.get(side, 0))])
 		if side == "order":
-			if not lost.is_empty():
-				lines.append("  Fallen: " + ", ".join(lost))
-			if not hurt.is_empty():
-				lines.append("  Wounded: " + ", ".join(hurt))
-			var keepers := 0
+			for u in units + fallen:
+				if u.side != "order":
+					continue
+				var at_start: int = _start_models.get(u.id, u.max_models())
+				if u.models() < at_start:
+					lines.append("  %s: %d of %d fell" % [u.name, at_start - u.models(), at_start])
+			var keepers := false
 			for u in units:
-				if u.has_trait("heal") and u.side == "order":
-					keepers += 1
-			if keepers > 0 and not lost.is_empty():
-				lines.append("  A Strainkeeper survives to recover the fallen's Vael.")
+				keepers = keepers or (u.has_trait("heal") and u.side == "order")
+			if keepers and int(losses.get("order", 0)) > 0:
+				lines.append("  Strainkeepers survive to recover the fallen's Vael.")
 	return "\n".join(lines)
 
 
@@ -447,6 +583,7 @@ static func from_dict(d: Dictionary, combat_data: CombatData = null) -> Battle:
 	var b := create(int(d["width"]), int(d["height"]), combat_data)
 	b.terrain.assign(d["terrain"])
 	for ud in d["units"]:
-		b.units.append(BattleUnit.from_dict(b.data, ud))
+		if b.data.units.has(ud["type"]):
+			b.units.append(BattleUnit.from_dict(b.data, ud))
 	b._next_id = int(d.get("next_id", b.units.size() + 1))
 	return b

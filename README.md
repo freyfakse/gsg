@@ -52,17 +52,28 @@ strategy game: design doc").
   or drag on the grid to paint terrain or place units for any side;
   right-click removes a unit. Random terrain, resize, and save/load one layout.
 - **Battle:** Start battle. The Order and Levy move first. Click a unit to see
-  where it can move (blue) and which enemies it can hit (red ring with hit
-  chance); click to move, then click a target to attack. A Strainkeeper heals a
-  green-ringed ally on right-click. Space ends the turn. The AI plays the enemy
-  by default; tick the second box to let it play your side too, or untick the
-  first to play both sides by hand. "Back to editing" restores the layout.
-- **Rules:** each unit moves once (8 directions, terrain move cost) and then
+  where it can move (blue) and which enemies it can attack (red ring, labelled
+  with the figures it would kill, ✕ if it would wipe them out); click to move,
+  then click a target to attack. Strainkeepers heal a green-ringed ally on
+  right-click. Space ends the turn. The AI plays the enemy by default; tick the
+  second box to let it play your side too, or untick the first to play both
+  sides by hand. "Back to editing" restores the layout.
+- **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
+  health pool (a vehicle is a squad of one). Damage kills figures, and a squad
+  hits only as hard as the share of figures it has left. A defender that
+  survives strikes back at once with its remaining strength. Damage is mostly
+  predictable: weapon power, cut by cover, armour, range and Vashari evasion,
+  with ±10% luck. Small arms do 30% to vehicles; anti-vehicle weapons do full
+  damage. Each unit moves once (8 directions, terrain move cost) and then
   attacks or heals once. Ranged attacks need line of sight (ruins and walls
-  block it); cover on the target's cell, distance and Vashari evasion lower the
-  chance to hit; armour lowers damage. Bloom spores choke anyone not
-  Vael-bonded, heal the Bloom, and spore nodes spread them every turn.
-- **Looks:** units are drawn in their side's colour, in their race's shape: humans
+  block it).
+- **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
+  artillery** fires indirectly over walls at range 3 to 10, cannot fire after
+  moving, and is never counterattacked.
+- **Bloom spores** choke anyone not Vael-bonded, heal the Bloom, and spore
+  nodes spread them every turn.
+- **Looks:** squads are drawn as clusters of figures (fallen ones faint),
+  vehicles as one large shape, in their side's colour and their race's shape: humans
   (the Order, Levy and raiders) are squares, the Bloom circles, the Vashari
   diamonds. Shapes are set per race in `data/combat.json`.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.

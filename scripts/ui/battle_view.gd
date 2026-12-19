@@ -1,7 +1,8 @@
 class_name BattleView
 extends Control
-## Draws a Battle as coloured squares: terrain cells, and units as smaller
-## squares in their side's colour with a role letter and a health bar.
+## Draws a Battle: terrain cells, and units in their side's colour and their
+## race's shape. A squad is a cluster of small figures, with fallen figures
+## shown faintly; a vehicle is one large shape with a health bar.
 ## Reports clicks, drags and hovers as grid cells; the screen decides what
 ## they mean.
 
@@ -21,7 +22,7 @@ var battle: Battle
 var selected: BattleUnit
 ## Cells the selected unit can move to.
 var move_cells: Dictionary = {}
-## Unit -> hit chance, for enemies the selected unit can attack.
+## Unit -> attack forecast, for enemies the selected unit can attack.
 var targets: Dictionary = {}
 ## Units the selected unit can heal.
 var heal_targets: Array = []
@@ -125,34 +126,78 @@ func _draw() -> void:
 	if hover != NO_CELL:
 		draw_rect(cell_rect(hover).grow(-1), Color(1, 1, 1, 0.5), false, 2.0)
 
+	# Ghost of a large unit's footprint where it would land.
+	if selected and move_cells.has(hover) and selected.size() > 1:
+		draw_rect(unit_rect(selected, hover).grow(-2), Color(1, 1, 1, 0.25))
+
 	for u in battle.units:
-		var r := cell_rect(u.cell).grow(-cs * 0.14)
-		var col := battle.data.colour_of_side(u.side)
-		var spent := battle.started and battle.team_of(u) == battle.turn_team and u.is_done()
-		if spent:
-			col = col.darkened(0.45)
-		draw_shape(self, battle.data.unit_shape(u.type_id), r, col)
-		var fs := maxi(8, int(cs * 0.42))
-		var text_pos := r.position + Vector2(0, r.size.y * 0.5 + fs * 0.35)
-		draw_string(font, text_pos, u.letter(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, TEXT)
-		# Health bar along the bottom of the cell.
-		var bar := Rect2(r.position.x, r.end.y + 2, r.size.x, maxf(3.0, cs * 0.08))
+		_draw_unit(u, font, cs)
+
+	if selected and battle.units.has(selected):
+		draw_rect(unit_rect(selected, selected.cell).grow(-1), SELECT, false, 3.0)
+	for u in heal_targets:
+		draw_rect(unit_rect(u, u.cell).grow(-1), HEAL_TARGET, false, 2.0)
+	for u in targets:
+		var r := unit_rect(u, u.cell)
+		draw_rect(r.grow(-1), TARGET, false, 2.0)
+		var f: Dictionary = targets[u]
+		var text := "−%d" % (f["kills"] if u.is_squad() else f["damage"])
+		if f["destroys"]:
+			text = "✕"
+		var fs := maxi(12, int(cs * 0.32))
+		var label := Rect2(r.position + Vector2(r.size.x * 0.5 - cs * 0.4, -fs - 2), Vector2(cs * 0.8, fs + 4))
+		draw_rect(label, Color(0, 0, 0, 0.8))
+		draw_string(font, Vector2(label.position.x, label.end.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs, Color(1, 0.55, 0.5))
+
+
+func unit_rect(u: BattleUnit, anchor: Vector2i) -> Rect2:
+	var cs := cell_size()
+	return Rect2(origin() + Vector2(anchor) * cs, Vector2(cs, cs) * u.size())
+
+
+func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
+	var r := unit_rect(u, u.cell)
+	var col := battle.data.colour_of_side(u.side)
+	if battle.started and battle.team_of(u) == battle.turn_team and u.is_done():
+		col = col.darkened(0.45)
+	var shape := battle.data.unit_shape(u.type_id)
+	if not u.is_squad():
+		var body := r.grow(-cs * 0.14)
+		draw_shape(self, shape, body, col)
+		var fs := maxi(8, int(cs * 0.42 * u.size()))
+		draw_string(font, body.position + Vector2(0, body.size.y * 0.5 + fs * 0.35), u.letter(), HORIZONTAL_ALIGNMENT_CENTER, body.size.x, fs, TEXT)
+		var bar := Rect2(body.position.x, body.end.y + 2, body.size.x, maxf(3.0, cs * 0.08))
 		draw_rect(bar, Color(0, 0, 0, 0.7))
 		var frac := float(u.hp) / u.max_hp
 		bar.size.x *= frac
 		draw_rect(bar, Color(0.4, 0.85, 0.4) if frac > 0.5 else (Color(0.95, 0.75, 0.25) if frac > 0.25 else Color(0.95, 0.3, 0.25)))
-
-	if selected and battle.units.has(selected):
-		draw_rect(cell_rect(selected.cell).grow(-2), SELECT, false, 3.0)
-	for u in heal_targets:
-		draw_rect(cell_rect(u.cell).grow(-2), HEAL_TARGET, false, 2.0)
-	for u in targets:
-		var r := cell_rect(u.cell)
-		draw_rect(r.grow(-2), TARGET, false, 2.0)
-		var fs := maxi(12, int(cs * 0.32))
-		var label := Rect2(r.position + Vector2(r.size.x * 0.1, -fs - 2), Vector2(r.size.x * 0.8, fs + 4))
-		draw_rect(label, Color(0, 0, 0, 0.75))
-		draw_string(font, Vector2(label.position.x, label.end.y - 4), "%d%%" % targets[u], HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs, Color(1, 0.55, 0.5))
+		return
+	# A squad: a tinted plate, then one small figure per member.
+	var plate := r.grow(-2)
+	draw_rect(plate, Color(col, 0.22))
+	draw_rect(plate, Color(col, 0.7), false, 1.0)
+	var n := u.max_models()
+	var cols := ceili(sqrt(float(n)))
+	var rows := ceili(float(n) / cols)
+	var inner := plate.grow(-cs * 0.08)
+	inner.position.y += cs * 0.1
+	inner.size.y -= cs * 0.1
+	var step := minf(inner.size.x / cols, inner.size.y / rows)
+	var pip := step * 0.72
+	var start := inner.get_center() - Vector2(cols * step, rows * step) * 0.5
+	var alive := u.models()
+	for i in n:
+		var gx := i % cols
+		var gy := i / cols
+		var centre := start + Vector2(gx + 0.5, gy + 0.5) * step
+		var pr := Rect2(centre - Vector2(pip, pip) * 0.5, Vector2(pip, pip))
+		if i < alive:
+			draw_shape(self, shape, pr, col)
+		else:
+			draw_shape(self, shape, pr, Color(0, 0, 0, 0.25))
+	var fs := maxi(8, int(cs * 0.24))
+	draw_string(font, plate.position + Vector2(2, fs), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
+	draw_string(font, plate.position + Vector2(0, fs), str(alive), HORIZONTAL_ALIGNMENT_RIGHT, plate.size.x - 2, fs, TEXT)
 
 
 ## Draws a filled, outlined unit shape filling the rectangle.

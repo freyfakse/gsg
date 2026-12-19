@@ -331,10 +331,14 @@ func _paint(c: Vector2i, button: int) -> void:
 		elif _brush == ERASE:
 			battle.set_terrain(c, "open")
 	elif _brush.begins_with("unit:"):
-		var existing := battle.unit_at(c)
-		if existing:
-			battle.remove_unit(existing)
-		battle.add_unit(_brush.substr(5), c)
+		var type := _brush.substr(5)
+		var n := int(battle.data.units[type].get("size", 1))
+		for dy in n:
+			for dx in n:
+				var existing := battle.unit_at(c + Vector2i(dx, dy))
+				if existing:
+					battle.remove_unit(existing)
+		battle.add_unit(type, c)
 	else:
 		battle.set_terrain(c, _brush)
 
@@ -413,9 +417,8 @@ func _select(u: BattleUnit) -> void:
 			_view.move_cells = battle.reachable(u)
 		if battle.can_act(u):
 			for t in battle.units:
-				var mode := battle.attack_mode(u, t)
-				if mode != "":
-					_view.targets[t] = battle.hit_chance(u, t, mode)
+				if battle.can_attack(u, t):
+					_view.targets[t] = battle.forecast(u, t)
 			for t in battle.units:
 				if battle.can_heal(u, t):
 					_view.heal_targets.append(t)
@@ -436,7 +439,7 @@ func _play_click(c: Vector2i, button: int) -> void:
 		battle.attack(sel, clicked)
 		_select(sel if sel.is_alive() else null)
 		return
-	if sel and clicked == null and _view.move_cells.has(c) and c != sel.cell:
+	if sel and (clicked == null or clicked == sel) and _view.move_cells.has(c) and c != sel.cell:
 		battle.move_unit(sel, c)
 		_select(sel)
 		return
@@ -481,7 +484,7 @@ func _refresh() -> void:
 	_play_box.visible = not editing
 	_start_button.text = "Start battle" if editing else "Back to editing"
 	if editing:
-		_hint.text = "Left-click or drag to paint the selected brush. Right-click removes a unit."
+		_hint.text = "Left-click or drag to paint the selected brush; large units are placed by their top-left cell. Right-click removes a unit."
 	else:
 		var w := battle.winner()
 		if w != "":
@@ -489,8 +492,16 @@ func _refresh() -> void:
 		else:
 			_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
 		_end_turn_button.disabled = w != "" or _ai_running()
-		_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack. Right-click a green-ringed ally to heal. Space ends the turn."
+		_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack (the label shows figures it would kill). Right-click a green-ringed ally to heal. Space ends the turn."
 	_view.queue_redraw()
+
+
+func _figures_text(u: BattleUnit, kills: int, destroys: bool) -> String:
+	if destroys:
+		return ", destroying it" if not u.is_squad() else ", wiping it out"
+	if not u.is_squad() or kills <= 0:
+		return ""
+	return ", %d %s" % [kills, "figure falls" if kills == 1 else "figures fall"]
 
 
 func _show_info(c: Vector2i) -> void:
@@ -505,11 +516,17 @@ func _show_info(c: Vector2i) -> void:
 		var race := battle.data.race_name(u.type_id)
 		t += "[b][color=#%s]%s[/color][/b]\n%s · %s%s\n" % [side_col, u.name, u.type_name(), battle.data.sides[u.side]["name"],
 			(" · " + race) if race != "" else ""]
-		t += "Health %d/%d · Armour %d · Move %d\n" % [u.hp, u.max_hp, u.armour(), u.move()]
+		if u.is_squad():
+			t += "Figures %d/%d · Health %d/%d\n" % [u.models(), u.max_models(), u.hp, u.max_hp]
+		else:
+			t += "Health %d/%d\n" % [u.hp, u.max_hp]
+		t += "Armour %d · Move %d%s\n" % [u.armour(), u.move(), " · %d×%d cells" % [u.size(), u.size()] if u.size() > 1 else ""]
 		if u.has_ranged():
-			t += "Ranged: %d dmg, range %d, %d%% accuracy\n" % [u.ranged()["damage"], u.ranged()["range"], u.ranged()["accuracy"]]
+			var w := u.ranged()
+			t += "Ranged: power %d, range %s%d%s%s\n" % [w["power"], "%d–" % u.min_range() if u.min_range() > 0 else "", w["range"],
+				", indirect" if u.is_indirect() else "", ", anti-vehicle" if w.get("anti_vehicle", false) else ""]
 		if u.has_melee():
-			t += "Melee: %d dmg, %d%% accuracy\n" % [u.melee()["damage"], u.melee()["accuracy"]]
+			t += "Melee: power %d%s\n" % [u.melee()["power"], ", anti-vehicle" if u.melee().get("anti_vehicle", false) else ""]
 		var traits: Array = battle.data.units[u.type_id]["traits"]
 		if not traits.is_empty():
 			t += "Traits: %s\n" % ", ".join(traits)
@@ -517,9 +534,13 @@ func _show_info(c: Vector2i) -> void:
 			t += "Kills: %d\n" % u.kills
 		var sel := _view.selected
 		if battle.started and sel and sel != u and _view.targets.has(u):
-			var mode := battle.attack_mode(sel, u)
-			t += "\n[color=#ff6655]%s attack: %d%% to hit, about %d damage[/color]\n" % [
-				mode.capitalize(), battle.hit_chance(sel, u, mode), battle.expected_damage(sel, u, mode)]
+			var f: Dictionary = _view.targets[u]
+			t += "\n[color=#ff6655]%s: about %d damage%s.[/color]\n" % [
+				"Charge" if f["mode"] == "melee" else "Fire", f["damage"], _figures_text(u, f["kills"], f["destroys"])]
+			if f["counter"] > 0:
+				t += "[color=#ff9966]Counterattack: about %d damage%s.[/color]\n" % [f["counter"], _figures_text(sel, f["counter_kills"], false)]
+			else:
+				t += "[color=#999999]No counterattack.[/color]\n"
 	if c != BattleView.NO_CELL:
 		var info := battle.terrain_info(c)
 		t += "\n[color=#999999]%s · move cost %d · cover %d%%%s[/color]" % [

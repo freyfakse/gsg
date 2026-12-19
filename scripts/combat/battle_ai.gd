@@ -1,17 +1,20 @@
 class_name BattleAI
 extends RefCounted
-## A simple opponent: each unit heals a badly hurt neighbour if it can,
-## otherwise moves to wherever it gets the best shot (preferring cover), and
-## if nothing is in reach, closes on the nearest enemy.
+## A simple opponent: each squad heals a badly hurt neighbour if it can,
+## otherwise moves to wherever it gets the best trade (damage dealt against
+## counterattack taken, preferring cover), and if nothing is in reach, closes
+## on the nearest enemy. Artillery fires from where it stands when it can.
 
-## Weight of the target cell's cover when picking where to stand.
+## Score of standing in cover, per percent of cover.
 const COVER_WEIGHT := 0.05
+## How much the AI minds taking a counterattack, against dealing damage.
+const COUNTER_WEIGHT := 0.8
+const DESTROY_BONUS := 10.0
 
 
 ## Plays every unit of the team whose turn it is, then ends the turn.
 static func take_turn(battle: Battle) -> void:
-	var team := battle.turn_team
-	for u in battle.team_units(team):
+	for u in battle.team_units(battle.turn_team):
 		if not u.is_alive() or battle.winner() != "":
 			continue
 		act(battle, u)
@@ -22,22 +25,32 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	if _try_heal(battle, u):
 		return
 	var here := _best_attack_from(battle, u, u.cell)
+	if u.is_indirect():
+		# Artillery cannot fire after moving: shoot if it can, else reposition.
+		if here["target"] != null:
+			battle.attack(u, here["target"])
+		elif battle.can_move(u):
+			battle.move_unit(u, _closest_cell_to_enemy(battle, u))
+		return
 	var best_cell := u.cell
-	var best_score: float = here["score"] + _cover_score(battle, u.cell)
+	var best_score: float = here["score"] + _cover_score(battle, u, u.cell)
+	var any_attack: bool = here["target"] != null
 	if battle.can_move(u):
 		for c in battle.reachable(u):
 			var opt := _best_attack_from(battle, u, c)
-			var score: float = opt["score"] + _cover_score(battle, c)
+			if opt["target"] == null:
+				continue
+			any_attack = true
+			var score: float = opt["score"] + _cover_score(battle, u, c)
 			if score > best_score:
 				best_score = score
 				best_cell = c
-		if best_score <= _cover_score(battle, best_cell) + 0.001:
-			# Nothing to hit anywhere in reach: advance on the nearest enemy.
+		if not any_attack:
 			best_cell = _closest_cell_to_enemy(battle, u)
 	if best_cell != u.cell:
 		battle.move_unit(u, best_cell)
 	var opt := _best_attack_from(battle, u, u.cell)
-	if opt["target"] != null:
+	if opt["target"] != null and opt["score"] > 0.0:
 		battle.attack(u, opt["target"])
 
 
@@ -46,46 +59,51 @@ static func _try_heal(battle: Battle, u: BattleUnit) -> bool:
 		return false
 	var worst: BattleUnit = null
 	for other in battle.units:
-		if battle.can_heal(u, other) and float(other.hp) / other.max_hp < 0.6:
-			if worst == null or other.hp < worst.hp:
+		if battle.can_heal(u, other) and float(other.hp) / other.max_hp < 0.7:
+			if worst == null or float(other.hp) / other.max_hp < float(worst.hp) / worst.max_hp:
 				worst = other
 	return worst != null and battle.heal(u, worst)
 
 
-## Expected damage of the best attack the unit could make standing at `cell`.
+## The best trade the unit could make standing at `cell`.
 static func _best_attack_from(battle: Battle, u: BattleUnit, cell: Vector2i) -> Dictionary:
-	var real := u.cell
-	u.cell = cell
-	var best := {"score": 0.0, "target": null}
+	var best := {"score": -INF, "target": null}
 	for t in battle.units:
-		var mode := battle.attack_mode(u, t)
-		if mode == "":
+		var f := battle.forecast(u, t, cell)
+		if f.is_empty():
 			continue
-		var dmg := battle.expected_damage(u, t, mode)
-		var score := battle.hit_chance(u, t, mode) / 100.0 * dmg
-		if dmg >= t.hp:
-			score *= 1.5
+		var score: float = f["damage"] - COUNTER_WEIGHT * f["counter"]
+		if f["destroys"]:
+			score += DESTROY_BONUS
 		if score > best["score"]:
 			best = {"score": score, "target": t}
-	u.cell = real
+	if best["target"] == null:
+		best["score"] = 0.0
 	return best
 
 
-static func _cover_score(battle: Battle, cell: Vector2i) -> float:
-	return battle.cover_at(cell) * COVER_WEIGHT
+static func _cover_score(battle: Battle, u: BattleUnit, cell: Vector2i) -> float:
+	return battle.unit_cover(u, cell) * COVER_WEIGHT
 
 
 static func _closest_cell_to_enemy(battle: Battle, u: BattleUnit) -> Vector2i:
 	var sources: Array[Vector2i] = []
 	for t in battle.units:
 		if battle.are_enemies(u, t):
-			sources.append(t.cell)
+			sources.append_array(t.cells())
 	var field := battle.path_distances(sources)
 	var best := u.cell
-	var best_d: float = field.get(u.cell, INF)
+	var best_d := _field_at(field, u, u.cell)
 	for c in battle.reachable(u):
-		var d: float = field.get(c, INF)
+		var d := _field_at(field, u, c)
 		if d < best_d:
 			best_d = d
 			best = c
+	return best
+
+
+static func _field_at(field: Dictionary, u: BattleUnit, anchor: Vector2i) -> float:
+	var best := INF
+	for c in u.cells_at(anchor):
+		best = minf(best, float(field.get(c, INF)))
 	return best
