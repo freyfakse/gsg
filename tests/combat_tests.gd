@@ -87,12 +87,12 @@ func test_squad_strength_scales_damage() -> void:
 	var b := field()
 	var line := b.add_unit("line", Vector2i(0, 0))
 	var raider := b.add_unit("raider", Vector2i(3, 0))
-	check(line.models() == 5 and line.max_hp == 40, "a line squad is 5 figures of 8 health")
+	check(line.models() == 10 and line.max_hp == 40, "a line squad is 10 figures of 4 health")
 	var full := b.damage_estimate(line, raider, "ranged", line.cell, line.strength())
-	line.hp = 17
-	check(line.models() == 3, "a squad at 17 of 40 health has 3 figures left")
+	line.hp = 23
+	check(line.models() == 6, "a squad at 23 of 40 health has 6 figures left")
 	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, line.strength()), full * 0.6),
-		"with 3 of 5 figures left it does 60% damage")
+		"with 6 of 10 figures left it does 60% damage")
 
 
 func test_attack_modes() -> void:
@@ -250,7 +250,7 @@ func test_strainkeeper_heals() -> void:
 	tank.hp = 10
 	b.start()
 	check(not b.can_heal(keeper, tank), "Strainkeepers cannot heal a tank")
-	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 3, "Strainkeepers put fallen figures back on their feet")
+	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 5, "Strainkeepers put fallen figures back on their feet")
 
 
 func test_ai_closes_in_and_fights() -> void:

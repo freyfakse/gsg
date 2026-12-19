@@ -24,15 +24,15 @@ static func build(preset: String, rng_seed: int = 0) -> Battle:
 		"Bloom purge":
 			scatter_terrain(b, 0.08, 0.04)
 			_rect(b, Rect2i(14, 3, 6, 8), "spores")
-			_place(b, ["line", "assault", "assault", "heavy", "strainkeeper"], Rect2i(1, 3, 3, 8))
+			_place(b, ["line", "line", "assault", "heavy", "scout", "strainkeeper"], Rect2i(1, 3, 3, 8))
 			_place(b, ["spore_node", "spore_node"], Rect2i(17, 5, 2, 4))
-			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn"], Rect2i(12, 1, 8, 12))
+			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn"], Rect2i(12, 1, 8, 12))
 		"Vashari strike":
 			scatter_terrain(b, 0.06, 0.12)
 			_rect(b, Rect2i(10, 0, 2, 4), "water")
 			_rect(b, Rect2i(10, 10, 2, 4), "water")
-			_place(b, ["line", "line", "heavy", "scout", "strainkeeper"], Rect2i(1, 2, 3, 10))
-			_place(b, ["vashari_blade", "vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer"], Rect2i(18, 2, 3, 10))
+			_place(b, ["line", "line", "heavy", "heavy", "scout", "strainkeeper"], Rect2i(1, 2, 3, 10))
+			_place(b, ["vashari_blade", "vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer"], Rect2i(18, 2, 3, 10))
 		_:
 			pass
 	return b
