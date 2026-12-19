@@ -4,6 +4,7 @@ extends Control
 var state: GameState
 var _game: GameScreen
 var _menu: EscMenu
+var _sandbox: CombatSandbox
 
 
 func _ready() -> void:
@@ -18,6 +19,15 @@ func _show_setup() -> void:
 	setup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup.start_requested.connect(_start_campaign)
 	setup.load_requested.connect(func(): _open_menu())
+	setup.sandbox_requested.connect(_show_sandbox)
+
+
+func _show_sandbox() -> void:
+	_clear()
+	_sandbox = CombatSandbox.new()
+	add_child(_sandbox)
+	_sandbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sandbox.exit_requested.connect(_show_setup)
 
 
 func _start_campaign(settings: CampaignSettings) -> void:
@@ -36,6 +46,7 @@ func _show_game(game_state: GameState) -> void:
 func _clear() -> void:
 	_close_menu()
 	_game = null
+	_sandbox = null
 	for child in get_children():
 		child.queue_free()
 
@@ -65,7 +76,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
-	if _menu:
+	if _sandbox:
+		_show_setup()
+	elif _menu:
 		_close_menu()
 	elif _game and _game.close_page():
 		pass

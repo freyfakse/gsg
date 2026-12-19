@@ -42,7 +42,29 @@ strategy game: design doc").
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
 
-Battles are abstracted for now: cohorts stationed at a threatened world push
+### Combat sandbox
+
+**Combat sandbox** on the start screen opens a test bench for the battle layer
+(also runnable on its own: `scenes/combat_sandbox.tscn`, F6 in the editor).
+
+- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike,
+  Empty field) or start from scratch. Pick a brush on the left and left-click
+  or drag on the grid to paint terrain or place units for any side;
+  right-click removes a unit. Random terrain, resize, and save/load one layout.
+- **Battle:** Start battle. The Order and Levy move first. Click a unit to see
+  where it can move (blue) and which enemies it can hit (red ring with hit
+  chance); click to move, then click a target to attack. A Strainkeeper heals a
+  green-ringed ally on right-click. Space ends the turn. The AI plays the enemy
+  by default; tick the second box to let it play your side too, or untick the
+  first to play both sides by hand. "Back to editing" restores the layout.
+- **Rules:** each unit moves once (8 directions, terrain move cost) and then
+  attacks or heals once. Ranged attacks need line of sight (ruins and walls
+  block it); cover on the target's cell, distance and Vashari evasion lower the
+  chance to hit; armour lowers damage. Bloom spores choke anyone not
+  Vael-bonded, heal the Bloom, and spore nodes spread them every turn.
+- **Tuning:** every unit and terrain number lives in `data/combat.json`.
+
+Battles in the campaign are still abstracted for now: cohorts stationed at a threatened world push
 the threat back and sometimes take losses. Autoresolved battles with reports
 are the next milestone.
 
@@ -53,6 +75,8 @@ are the next milestone.
 | `data/sector.json` | Worlds, lanes and starting threats. Edit this to change the map. |
 | `scripts/core/` | Game rules with no UI: `game_state.gd` runs the monthly turn and holds the balance numbers at the top; `save_system.gd` handles save files. |
 | `scripts/ui/` | Setup screen, game screen (banner, pages, world card), Escape menu and the sector map drawing. |
+| `data/combat.json` | Unit types, terrain types and hit-chance rules for battles. |
+| `scripts/combat/` | Battle rules with no UI: grid, units, attacks, turns (`battle.gd`), the AI and sandbox scenarios. |
 | `tests/` | Headless tests. |
 
 ## Tests
@@ -61,4 +85,6 @@ are the next milestone.
 godot --headless --path . --import            # first time only, registers classes
 godot --headless --path . -s tests/run_tests.gd
 godot --headless --path . -s tests/ui_smoke.gd
+godot --headless --path . -s tests/combat_tests.gd
+godot --headless --path . -s tests/sandbox_smoke.gd
 ```
