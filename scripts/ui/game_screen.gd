@@ -4,10 +4,11 @@ extends Control
 ## shows the order's state and opens management pages on the left, a card on
 ## the right describes the selected world.
 
-const PAGES := ["HQ", "Army", "Recruitment", "Diplomacy", "Charter", "Chronicle"]
+const PAGES := ["HQ", "Army", "Fleet", "Recruitment", "Diplomacy", "Charter", "Chronicle"]
 const PAGE_TITLES := {
 	"HQ": "Headquarters",
 	"Army": "Army overview",
+	"Fleet": "Fleet",
 	"Recruitment": "Recruitment",
 	"Diplomacy": "Diplomacy",
 	"Charter": "The Charter of Arms",
@@ -30,9 +31,12 @@ var _page_panel: PanelContainer
 var _page_title: Label
 var _page_body: VBoxContainer
 var _world_card: RichTextLabel
-var _world_send: Button
+var _world_actions: VBoxContainer
+var _toast: Label
+var _toast_tween: Tween
 
 var _selected_cohort: int = 1
+var _selected_ship: int = 0
 var _bond_count: int = 5
 
 
@@ -61,13 +65,9 @@ func _build() -> void:
 	_map.offset_top = 64
 	_map.offset_right = -356
 	_map.world_selected.connect(func(_id): _refresh())
-	_map.cohort_selected.connect(func(n):
-		_selected_cohort = n
-		_refresh())
-	_map.move_ordered.connect(func(world_id):
-		var c := state.order.cohort(_selected_cohort)
-		if c and _can_send(c, state.sector.get_world(world_id)):
-			state.move_cohort(c, world_id))
+	_map.cohort_selected.connect(_select_cohort)
+	_map.ship_selected.connect(_select_ship)
+	_map.move_ordered.connect(_order_move)
 	add_child(_map)
 
 	_build_banner()
@@ -86,8 +86,22 @@ func _build() -> void:
 	end_turn.offset_right = -12
 	end_turn.offset_bottom = -12
 
+	_toast = Label.new()
+	_toast.add_theme_font_size_override("font_size", 16)
+	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
+	_toast.add_theme_constant_override("outline_size", 6)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.modulate.a = 0.0
+	add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_toast.offset_left = -500
+	_toast.offset_right = 140
+	_toast.offset_top = -70
+	_toast.offset_bottom = -40
+
 	var hint := Label.new()
-	hint.text = "Esc: menu"
+	hint.text = "Esc: menu · Click a ship or cohort, right-click a world to send the ship"
 	hint.modulate = Color(1, 1, 1, 0.45)
 	add_child(hint)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -203,11 +217,16 @@ func _build_world_card() -> void:
 	var col := VBoxContainer.new()
 	margin.add_child(col)
 	_world_card = _rich()
+	_world_card.fit_content = true
+	_world_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	col.add_child(_world_card)
-	_world_send = Button.new()
-	_world_send.focus_mode = Control.FOCUS_NONE
-	_world_send.pressed.connect(_send_selected_cohort)
-	col.add_child(_world_send)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	_world_actions = VBoxContainer.new()
+	_world_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_world_actions)
 
 
 static func _panel_style(bottom_border := false) -> StyleBoxFlat:
@@ -251,6 +270,7 @@ func _refresh() -> void:
 	_refresh_page()
 	_refresh_world_card()
 	_map.selected_cohort = _selected_cohort
+	_map.selected_ship = _selected_ship
 	_map.queue_redraw()
 
 
@@ -286,6 +306,7 @@ func _refresh_page() -> void:
 	match open_page:
 		"HQ": _page_hq()
 		"Army": _page_army()
+		"Fleet": _page_fleet()
 		"Recruitment": _page_recruitment()
 		"Diplomacy": _page_diplomacy()
 		"Charter": _page_charter()
@@ -297,9 +318,11 @@ func _page_hq() -> void:
 	var home := state.sector.get_world(o.home_world).name
 	var t := ""
 	if o.base == CampaignSettings.Base.FLEET:
-		t += "Fleet-based. The fortress-ship lies at anchor over [b]%s[/b].\n\n" % home
+		t += "Fleet-based. The fortress-ship lies at anchor over [b]%s[/b]. Every cohort has its own ship.\n\n" % home
 	else:
-		t += "Homeworld: [b]%s[/b].\n\n" % home
+		t += "Homeworld: [b]%s[/b]. Its forges add %d materiel a month and it sends twice the recruits.\n\n" % [
+			home, GameState.HOME_WORLD_MATERIEL]
+	t += "[b]Fleet[/b]: %d ships\n\n" % o.ships.size()
 	t += "[b]Monthly ledger[/b]\n"
 	t += "Assembly tithe  +%d\n" % state.monthly_tithe()
 	t += "Upkeep  -%d\n" % state.monthly_upkeep()
@@ -314,8 +337,11 @@ func _page_hq() -> void:
 	var info := _rich()
 	info.text = t
 	_page_body.add_child(info)
-	_page_body.add_child(_button("Raise a new cohort (%d credits)" % GameState.RAISE_COHORT_COST,
-		func(): state.raise_cohort(), o.credits < GameState.RAISE_COHORT_COST,
+	var raise_text := "Raise a new cohort (%d credits)" % state.raise_cohort_cost()
+	if o.base == CampaignSettings.Base.FLEET:
+		raise_text = "Raise a new cohort and its ship (%d credits)" % state.raise_cohort_cost()
+	_page_body.add_child(_button(raise_text,
+		func(): state.raise_cohort(), o.credits < state.raise_cohort_cost(),
 		"The Charter allows %d cohorts. More is possible, but costs standing every month." % GameState.SIZE_CAP_COHORTS))
 
 
@@ -324,15 +350,10 @@ func _page_army() -> void:
 	list.custom_minimum_size = Vector2(0, 250)
 	list.focus_mode = Control.FOCUS_NONE
 	for c in state.order.cohorts:
-		var where := state.sector.get_world(c.location).name
-		if c.is_travelling():
-			where = "to %s, %d mo" % [state.sector.get_world(c.destination).name, c.months_to_arrive]
-		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, where])
+		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, _cohort_where(c)])
 	if _selected_cohort - 1 < list.item_count:
 		list.select(_selected_cohort - 1)
-	list.item_selected.connect(func(i):
-		_selected_cohort = i + 1
-		_refresh())
+	list.item_selected.connect(func(i): _select_cohort(i + 1))
 	_page_body.add_child(list)
 
 	var c := state.order.cohort(_selected_cohort)
@@ -340,10 +361,11 @@ func _page_army() -> void:
 		return
 	var actions := HBoxContainer.new()
 	_page_body.add_child(actions)
-	var target := state.sector.get_world(_map.selected_world)
-	actions.add_child(_button("Send to %s" % target.name, _send_selected_cohort, not _can_send(c, target)))
+	if c.is_aboard():
+		actions.add_child(_button("Select its ship", func(): _select_ship(c.ship_id)))
+		actions.add_child(_button("Unload", func(): state.unload_cohort(c), state.cohort_in_transit(c)))
 	actions.add_child(_button("Promote veterans", func(): state.promote_veterans(c), c.number == 1,
-		"Move this cohort's veterans into the First Cohort (both must be at the same world)."))
+		"Move this cohort's veterans into the First Cohort (both on the ground at the same world)."))
 
 	var veterans := 0
 	for w in c.warriors:
@@ -460,11 +482,80 @@ func _page_chronicle() -> void:
 	_page_body.add_child(info)
 
 
+func _page_fleet() -> void:
+	var o := state.order
+	var list := ItemList.new()
+	list.custom_minimum_size = Vector2(0, 220)
+	list.focus_mode = Control.FOCUS_NONE
+	for ship in o.ships:
+		list.add_item("%s   %d/%d   %s" % [ship.name, o.space_used(ship), ship.capacity, _ship_where(ship)])
+	for i in o.ships.size():
+		if o.ships[i].id == _selected_ship:
+			list.select(i)
+	list.item_selected.connect(func(i): _select_ship(o.ships[i].id))
+	_page_body.add_child(list)
+
+	var ship := o.ship(_selected_ship)
+	if ship:
+		var t := "[b]%s[/b] · %s\nCarrying %d of %d warriors.\n" % [ship.name, _ship_where(ship), o.space_used(ship), ship.capacity]
+		if ship.is_travelling():
+			t += "Cohorts can't land until it arrives.\n"
+		else:
+			t += "Right-click a world on the map to send it there.\n"
+		var info := _rich()
+		info.fit_content = true
+		info.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		info.text = t
+		_page_body.add_child(info)
+		for c in o.cohorts_aboard(ship):
+			_page_body.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
+				[_button("Unload", func(): state.unload_cohort(c), ship.is_travelling())]))
+		if not ship.is_travelling():
+			for c in state.cohorts_on_ground(ship.location):
+				if c.strength() == 0:
+					continue
+				var problem := state.load_problem(c, ship)
+				_page_body.add_child(_row("%s on the ground (%d)" % [c.display_name(), c.strength()],
+					[_button("Board", func(): state.load_cohort(c, ship), problem != "", problem)]))
+	else:
+		var hint := Label.new()
+		hint.text = "Select a ship to see its cargo."
+		_page_body.add_child(hint)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_body.add_child(spacer)
+	_page_body.add_child(_button("Build a ship (%d credits, %d materiel)" % [GameState.SHIP_COST, GameState.SHIP_MATERIEL],
+		func(): state.build_ship(), o.credits < GameState.SHIP_COST or o.materiel < GameState.SHIP_MATERIEL,
+		"New ships are commissioned at %s." % state.sector.get_world(o.home_world).name))
+
+
+func _row(text: String, buttons: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.clip_text = true
+	row.add_child(l)
+	for b in buttons:
+		row.add_child(b)
+	return row
+
+
+func _heading(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 16)
+	return l
+
+
 func _refresh_world_card() -> void:
+	for child in _world_actions.get_children():
+		_world_actions.remove_child(child)
+		child.queue_free()
 	var w := state.sector.get_world(_map.selected_world)
 	if w == null:
 		_world_card.text = "Click a world on the map."
-		_world_send.visible = false
 		return
 	var t := "[font_size=20]%s[/font_size]\n" % w.name
 	t += "%s · %d million people\n" % [w.culture.capitalize(), w.population]
@@ -477,32 +568,114 @@ func _refresh_world_card() -> void:
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)
 		t += "%s · %s · %d mo\n" % [state.sector.get_world(n).name, lane["kind"], state.sector.lane_months(lane)]
-	t += "\n[b]Cohorts here[/b]  [color=#9aa3b0](click one on the map, then right-click a world to send it)[/color]\n"
-	var any := false
-	for c in state.order.cohorts:
-		if not c.is_travelling() and c.location == w.id and c.strength() > 0:
-			t += "%s (%d)\n" % [c.display_name(), c.strength()]
-			any = true
-	if not any:
-		t += "None\n"
 	if w.has_threat() and not w.in_bloom:
-		t += "\n[i]Station cohorts here to push the threat back. Expect losses.[/i]"
+		t += "\n[i]Land cohorts here to push the threat back. Expect losses.[/i]"
 	_world_card.text = t
-	var c := state.order.cohort(_selected_cohort)
-	_world_send.visible = c != null
-	if c:
-		_world_send.text = "Send the %s here" % c.display_name()
-		_world_send.disabled = not _can_send(c, w)
+
+	var ships := state.ships_at(w.id)
+	_world_actions.add_child(HSeparator.new())
+	_world_actions.add_child(_heading("Ships in orbit"))
+	if ships.is_empty():
+		_world_actions.add_child(_dim_label("None"))
+	for ship in ships:
+		var aboard := state.order.cohorts_aboard(ship)
+		var label := "%s  %d/%d" % [ship.name, state.order.space_used(ship), ship.capacity]
+		if ship.id == _selected_ship:
+			label = "▸ " + label
+		_world_actions.add_child(_row(label, [
+			_button("Select", _select_ship.bind(ship.id)),
+			_button("Unload all", func(): state.unload_all(ship), aboard.is_empty()),
+		]))
+
+	_world_actions.add_child(HSeparator.new())
+	_world_actions.add_child(_heading("Cohorts on the ground"))
+	var ground := state.cohorts_on_ground(w.id).filter(func(c): return c.strength() > 0)
+	if ground.is_empty():
+		_world_actions.add_child(_dim_label("None"))
+	for c in ground:
+		var target := _boarding_ship(c, ships)
+		var board: Button
+		if target:
+			board = _button("Board %s" % target.name, func(): state.load_cohort(c, target))
+		else:
+			board = _button("Board", func(): pass, true,
+				"No ship in orbit has room." if not ships.is_empty() else "No ship in orbit.")
+		_world_actions.add_child(_row("%s (%d)" % [c.display_name(), c.strength()], [board]))
+
+	var active := _map.active_ship()
+	if active and not active.is_travelling() and active.location != w.id:
+		_world_actions.add_child(HSeparator.new())
+		_world_actions.add_child(_button("Send the %s here" % active.name, func(): _order_move(w.id)))
 
 
-func _can_send(c: Cohort, target: World) -> bool:
-	return target != null and not c.is_travelling() and c.strength() > 0 and target.id != c.location
+func _dim_label(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.modulate = Color(1, 1, 1, 0.5)
+	return l
 
 
-func _send_selected_cohort() -> void:
-	var c := state.order.cohort(_selected_cohort)
-	if c:
-		state.move_cohort(c, _map.selected_world)
+## The ship a cohort should board: the selected one if it has room, else the
+## first ship in orbit with room.
+func _boarding_ship(c: Cohort, ships: Array[Ship]) -> Ship:
+	var selected := state.order.ship(_selected_ship)
+	if selected and state.load_problem(c, selected) == "":
+		return selected
+	for ship in ships:
+		if state.load_problem(c, ship) == "":
+			return ship
+	return null
+
+
+func _cohort_where(c: Cohort) -> String:
+	if not c.is_aboard():
+		return state.sector.get_world(c.location).name
+	var ship := state.order.ship(c.ship_id)
+	return "aboard the %s, %s" % [ship.name, _ship_where(ship)]
+
+
+func _ship_where(ship: Ship) -> String:
+	if ship.is_travelling():
+		return "bound for %s, %d mo" % [state.sector.get_world(ship.destination).name, ship.months_to_arrive]
+	return "over %s" % state.sector.get_world(ship.location).name
+
+
+func _select_cohort(n: int) -> void:
+	_selected_cohort = n
+	_selected_ship = 0
+	_refresh()
+
+
+func _select_ship(id: int) -> void:
+	_selected_ship = id
+	_refresh()
+
+
+func _order_move(world_id: String) -> void:
+	var ship := _map.active_ship()
+	if ship == null:
+		var c := state.order.cohort(_selected_cohort)
+		if c and not c.is_aboard():
+			show_toast("The %s is on the ground. Board it onto a ship first." % c.display_name())
+		else:
+			show_toast("Select a ship, or a cohort aboard one, then right-click a world.")
+		return
+	if ship.is_travelling():
+		show_toast("The %s is already under way." % ship.name)
+		return
+	if ship.location == world_id:
+		return
+	state.move_ship(ship, world_id)
+
+
+func show_toast(text: String) -> void:
+	_toast.text = text
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast.modulate.a = 1.0
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(2.5)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

@@ -8,12 +8,10 @@ const FIRST_CAPACITY := 120
 var number: int = 1
 var capacity: int = REGULAR_CAPACITY
 var warriors: Array[Warrior] = []
-## World id where the cohort is, or where it left from while travelling.
+## World id where the cohort stands, when it is not aboard a ship.
 var location: String = ""
-var destination: String = ""
-var months_to_arrive: int = 0
-## Total months of the current journey, for drawing progress on the map.
-var travel_total: int = 0
+## Id of the ship carrying the cohort, or 0 when it is on the ground.
+var ship_id: int = 0
 
 
 static func create(cohort_number: int, world_id: String) -> Cohort:
@@ -44,8 +42,8 @@ func free_places() -> int:
 	return capacity - warriors.size()
 
 
-func is_travelling() -> bool:
-	return destination != ""
+func is_aboard() -> bool:
+	return ship_id != 0
 
 
 func count_role(role: Warrior.Role) -> int:
@@ -72,8 +70,7 @@ func to_dict() -> Dictionary:
 		ws.append(w.to_dict())
 	return {
 		"number": number, "capacity": capacity, "location": location,
-		"destination": destination, "months_to_arrive": months_to_arrive,
-		"travel_total": travel_total, "warriors": ws,
+		"ship_id": ship_id, "warriors": ws,
 	}
 
 
@@ -82,9 +79,7 @@ static func from_dict(d: Dictionary) -> Cohort:
 	c.number = int(d["number"])
 	c.capacity = int(d["capacity"])
 	c.location = d["location"]
-	c.destination = d["destination"]
-	c.months_to_arrive = int(d["months_to_arrive"])
-	c.travel_total = int(d["travel_total"])
+	c.ship_id = int(d.get("ship_id", 0))
 	for wd in d["warriors"]:
 		c.warriors.append(Warrior.from_dict(wd))
 	return c

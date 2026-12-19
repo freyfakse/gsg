@@ -14,6 +14,7 @@ var strain: CampaignSettings.Strain = CampaignSettings.Strain.HEALTHY
 var trials: Trials = Trials.STANDARD
 
 var cohorts: Array[Cohort] = []
+var ships: Array[Ship] = []
 ## Passed their trials, waiting to be bonded.
 var candidates: Array[Warrior] = []
 ## Bonded and in the novitiate: [{"warrior": Warrior, "months_left": int}]
@@ -52,6 +53,28 @@ func count_role(role: Warrior.Role) -> int:
 	return n
 
 
+func ship(ship_id: int) -> Ship:
+	for s in ships:
+		if s.id == ship_id:
+			return s
+	return null
+
+
+func cohorts_aboard(s: Ship) -> Array[Cohort]:
+	var out: Array[Cohort] = []
+	for c in cohorts:
+		if c.ship_id == s.id:
+			out.append(c)
+	return out
+
+
+func space_used(s: Ship) -> int:
+	var n := 0
+	for c in cohorts_aboard(s):
+		n += c.strength()
+	return n
+
+
 func cohort(number: int) -> Cohort:
 	for c in cohorts:
 		if c.number == number:
@@ -77,7 +100,11 @@ func to_dict() -> Dictionary:
 	var novs: Array = []
 	for n in novices:
 		novs.append({"warrior": n["warrior"].to_dict(), "months_left": n["months_left"]})
+	var ss: Array = []
+	for s in ships:
+		ss.append(s.to_dict())
 	return {
+		"ships": ss,
 		"name": name, "colour": [colour.r, colour.g, colour.b, colour.a], "base": base, "home_world": home_world,
 		"strain": strain, "trials": trials, "cohorts": cs, "candidates": cands,
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
@@ -98,6 +125,8 @@ static func from_dict(d: Dictionary) -> Order:
 	o.trials = int(d["trials"]) as Trials
 	for cd in d["cohorts"]:
 		o.cohorts.append(Cohort.from_dict(cd))
+	for sd in d.get("ships", []):
+		o.ships.append(Ship.from_dict(sd))
 	for wd in d["candidates"]:
 		o.candidates.append(Warrior.from_dict(wd))
 	for nd in d["novices"]:

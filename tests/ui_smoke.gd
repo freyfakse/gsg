@@ -16,10 +16,16 @@ func _initialize() -> void:
 	for page in GameScreen.PAGES:
 		game._open(page)
 		await process_frame
-	game._open("Army")
+	game._open("Fleet")
+	game._select_ship(main.state.order.ships[0].id)
+	main.state.load_cohort(main.state.order.cohort(2), main.state.order.ships[0])
 	game._map.selected_world = "kessaly"
-	game._selected_cohort = 2
-	game._send_selected_cohort()
+	game._refresh()
+	game._order_move("kessaly")
+	check(main.state.order.ships[0].destination == "kessaly", "a right-click sends the selected ship")
+	game._select_cohort(3)
+	game._order_move("vey")
+	game._open("Army")
 	for i in 24:
 		main.state.end_turn()
 		await process_frame

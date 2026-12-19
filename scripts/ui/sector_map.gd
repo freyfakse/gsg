@@ -3,11 +3,14 @@ extends Control
 ## Draws the Reach as simple shapes: worlds are squares, cohorts are small
 ## squares in the order's colours.
 ##
-## Left-click a cohort to select it, left-click a world to inspect it, and
-## right-click a world to send the selected cohort there.
+## Ships orbit their worlds as small arrowheads; cohorts on the ground stand
+## under their world as banners. Left-click a ship or cohort to select it,
+## left-click a world to inspect it, and right-click a world to send the
+## selected ship (or the ship carrying the selected cohort) there.
 
 signal world_selected(world_id: String)
 signal cohort_selected(number: int)
+signal ship_selected(ship_id: int)
 signal move_ordered(world_id: String)
 
 const MAP_SIZE := Vector2(1000, 600)
@@ -29,8 +32,10 @@ const TEXT_DIM := Color(0.6, 0.65, 0.72)
 var state: GameState
 var selected_world: String = ""
 var selected_cohort: int = 0
-## Screen rectangles of the cohort markers drawn last frame: number -> Rect2.
+var selected_ship: int = 0
+## Screen rectangles of the markers drawn last frame: number/id -> Rect2.
 var _cohort_rects: Dictionary = {}
+var _ship_rects: Dictionary = {}
 var _hover_world: String = ""
 ## World id -> ColorRect drawing that world's planet shader.
 var _planets: Dictionary = {}
@@ -82,6 +87,7 @@ func _to_screen(p: Vector2) -> Vector2:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	_cohort_rects.clear()
+	_ship_rects.clear()
 	if state == null:
 		return
 	var font := get_theme_default_font()
@@ -101,22 +107,33 @@ func _draw() -> void:
 	for world in sector.all_worlds():
 		_draw_world(world, font)
 
-	for c in state.order.cohorts:
-		if c.is_travelling():
-			_draw_travelling_cohort(c, font)
+	for ship in state.order.ships:
+		if ship.is_travelling():
+			_draw_travelling_ship(ship, font)
 
 	_draw_move_preview(font)
 
 
-## While a cohort is selected, show where a right-click would send it.
-func _draw_move_preview(font: Font) -> void:
+## The ship that a right-click would move: the selected one, or the one
+## carrying the selected cohort.
+func active_ship() -> Ship:
+	if selected_ship > 0:
+		return state.order.ship(selected_ship)
 	var c := state.order.cohort(selected_cohort)
-	if c == null or _hover_world == "" or c.is_travelling() or c.strength() == 0 or _hover_world == c.location:
+	if c and c.is_aboard():
+		return state.order.ship(c.ship_id)
+	return null
+
+
+## While a ship is selected, show where a right-click would send it.
+func _draw_move_preview(font: Font) -> void:
+	var ship := active_ship()
+	if ship == null or _hover_world == "" or ship.is_travelling() or _hover_world == ship.location:
 		return
-	var months := state.sector.travel_months(c.location, _hover_world)
+	var months := state.sector.travel_months(ship.location, _hover_world)
 	if months < 0:
 		return
-	var a := _to_screen(state.sector.get_world(c.location).position)
+	var a := _to_screen(state.sector.get_world(ship.location).position)
 	var b := _to_screen(state.sector.get_world(_hover_world).position)
 	draw_dashed_line(a, b, Color(1, 1, 1, 0.7), 2.0, 6.0)
 	draw_string(font, b + Vector2(18, 24), "Right-click: %d months" % months,
@@ -144,9 +161,16 @@ func _draw_world(world: World, font: Font) -> void:
 		sub += " · recruits"
 	draw_string(font, p + Vector2(-70, -rad - 38), sub, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, TEXT_DIM)
 
+	# Ships in orbit, spaced around the right side of the planet.
+	var orbit := state.ships_at(world.id)
+	for i in orbit.size():
+		var angle := -0.9 + i * 0.45
+		var sp := p + Vector2(cos(angle), sin(angle)) * (rad + 24)
+		_draw_ship(orbit[i], sp, Vector2.UP.rotated(angle + PI / 2.0), font)
+
 	var here: Array[Cohort] = []
-	for c in state.order.cohorts:
-		if not c.is_travelling() and c.location == world.id and c.strength() > 0:
+	for c in state.cohorts_on_ground(world.id):
+		if c.strength() > 0:
 			here.append(c)
 	# Cohorts stand in rows of five under the world.
 	var per_row := 5
@@ -180,14 +204,40 @@ func _draw_cohort_marker(c: Cohort, top_left: Vector2, font: Font) -> void:
 	draw_string(font, top_left + Vector2(0, h + 11), str(c.number), HORIZONTAL_ALIGNMENT_CENTER, w, 10, TEXT)
 
 
-func _draw_travelling_cohort(c: Cohort, font: Font) -> void:
-	var a := _to_screen(state.sector.get_world(c.location).position)
-	var b := _to_screen(state.sector.get_world(c.destination).position)
-	var t := 1.0 - float(c.months_to_arrive) / maxf(1.0, float(c.travel_total))
-	t = clampf(t, 0.1, 0.9)
+## A ship is a small arrowhead in the order's colours, with a pip for each
+## cohort aboard.
+func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, font: Font) -> void:
+	var f := facing.normalized()
+	var side := Vector2(-f.y, f.x)
+	var size_px := 11.0
+	var points := PackedVector2Array([
+		centre + f * size_px,
+		centre - f * size_px * 0.7 + side * size_px * 0.65,
+		centre - f * size_px * 0.35,
+		centre - f * size_px * 0.7 - side * size_px * 0.65,
+	])
+	draw_colored_polygon(points, state.order.colour.lightened(0.15))
+	var outline := points.duplicate()
+	outline.append(points[0])
+	draw_polyline(outline, Color(0, 0, 0, 0.6), 1.0, true)
+	var r := Rect2(centre - Vector2(size_px, size_px), Vector2(size_px * 2, size_px * 2))
+	_ship_rects[ship.id] = r
+	if ship.id == selected_ship or (selected_ship == 0 and active_ship() == ship):
+		draw_arc(centre, size_px + 4, 0, TAU, 24, Color.WHITE, 1.5, true)
+	var aboard := state.order.cohorts_aboard(ship)
+	for i in aboard.size():
+		draw_rect(Rect2(centre + Vector2(size_px + 3 + i * 6, -3), Vector2(4, 6)), Color(1, 0.85, 0.5) if aboard[i].number == 1 else Color.WHITE)
+
+
+func _draw_travelling_ship(ship: Ship, font: Font) -> void:
+	var a := _to_screen(state.sector.get_world(ship.location).position)
+	var b := _to_screen(state.sector.get_world(ship.destination).position)
+	var t := 1.0 - float(ship.months_to_arrive) / maxf(1.0, float(ship.travel_total))
+	t = clampf(t, 0.15, 0.85)
 	draw_dashed_line(a, b, state.order.colour, 1.5, 4.0)
-	var p := a.lerp(b, t)
-	_draw_cohort_marker(c, p - Vector2(COHORT_SIZE / 2.0, COHORT_SIZE * 0.65), font)
+	_draw_ship(ship, a.lerp(b, t), b - a, font)
+	draw_string(font, a.lerp(b, t) + Vector2(-60, 26), "%s · %d mo" % [ship.name, ship.months_to_arrive],
+		HORIZONTAL_ALIGNMENT_CENTER, 120, 10, TEXT_DIM)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -202,9 +252,13 @@ func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton and event.pressed):
 		return
 	if event.button_index == MOUSE_BUTTON_LEFT:
+		var ship_id := _ship_at(event.position)
+		if ship_id > 0:
+			ship_selected.emit(ship_id)
+			queue_redraw()
+			return
 		var n := _cohort_at(event.position)
 		if n > 0:
-			selected_cohort = n
 			cohort_selected.emit(n)
 			queue_redraw()
 			return
@@ -215,9 +269,16 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		var w := _world_at(event.position)
-		if w != "" and selected_cohort > 0:
+		if w != "":
 			move_ordered.emit(w)
 			queue_redraw()
+
+
+func _ship_at(pos: Vector2) -> int:
+	for id in _ship_rects:
+		if _ship_rects[id].grow(2).has_point(pos):
+			return id
+	return 0
 
 
 func _cohort_at(pos: Vector2) -> int:

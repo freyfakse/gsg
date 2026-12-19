@@ -94,10 +94,72 @@ func test_travel_by_gate_and_drive() -> void:
 	check(gs.sector.travel_months("halveth", "kessaly") == 1, "a gate lane takes one month")
 	check(gs.sector.travel_months("halveth", "ostra") > 1, "far worlds take longer")
 	var c := gs.order.cohort(2)
-	var months := gs.move_cohort(c, "kessaly")
-	check(months == 1 and c.is_travelling(), "a cohort can be sent along a lane")
+	var ship: Ship = gs.order.ships[0]
+	check(gs.load_cohort(c, ship), "a cohort boards a ship in orbit over its world")
+	var months := gs.move_ship(ship, "kessaly")
+	check(months == 1 and gs.cohort_in_transit(c), "the ship carries the cohort along a lane")
 	gs.end_turn()
-	check(c.location == "kessaly" and not c.is_travelling(), "the cohort arrives on time")
+	check(gs.cohort_world(c) == "kessaly" and c.is_aboard(), "the ship arrives on time, cohort still aboard")
+	check(gs.unload_cohort(c) and c.location == "kessaly", "the cohort lands where the ship is")
+
+
+func test_planet_orders_start_with_few_ships() -> void:
+	check(make_state("Full Charter (easy)").order.ships.size() == 3, "a full planet-based order has 3 ships")
+	check(make_state("Rebuilding (normal)").order.ships.size() == 2, "a half-strength one has 2")
+	check(make_state("Remnant (hard)").order.ships.size() == 1, "a remnant has 1")
+	var gs := make_state("Full Charter (easy)")
+	for c in gs.order.cohorts:
+		if c.is_aboard():
+			check(false, "planet-based cohorts start on the ground")
+			return
+
+
+func test_fleet_orders_have_a_ship_per_cohort() -> void:
+	var s := CampaignSettings.new()
+	s.apply_preset("Rebuilding (normal)")
+	s.base = CampaignSettings.Base.FLEET
+	s.rng_seed = 3
+	var gs := GameState.new_campaign(s)
+	check(gs.order.ships.size() == gs.order.cohorts.size(), "a fleet-based order has a ship for every cohort")
+	var aboard := 0
+	for c in gs.order.cohorts:
+		if c.is_aboard():
+			aboard += 1
+	check(aboard == gs.order.cohorts.size(), "fleet-based cohorts start embarked")
+	gs.order.credits = 5000
+	gs.raise_cohort()
+	check(gs.order.ships.size() == gs.order.cohorts.size(), "a new cohort comes with its own ship")
+
+
+func test_ships_have_limited_room() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var ship: Ship = gs.order.ships[0]
+	check(gs.load_cohort(gs.order.cohort(1), ship), "the First Cohort fills a ship")
+	check(not gs.load_cohort(gs.order.cohort(2), ship), "nothing else fits beside it")
+	var other: Ship = gs.order.ships[1]
+	check(gs.load_cohort(gs.order.cohort(2), other) and gs.load_cohort(gs.order.cohort(3), other), "two regular cohorts share a ship")
+
+
+func test_embarked_cohorts_do_not_fight() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var home := gs.sector.get_world("halveth")
+	home.threat_kind = World.THREAT_RAIDERS
+	home.threat = 50.0
+	var ship: Ship = gs.order.ships[0]
+	for c in gs.order.cohorts:
+		c.ship_id = ship.id
+	gs._update_threats()
+	check(home.threat > 50.0, "cohorts still aboard ship do not push a threat back")
+
+
+func test_home_world_gives_materiel() -> void:
+	var planet := make_state("Rebuilding (normal)")
+	var s := CampaignSettings.new()
+	s.apply_preset("Rebuilding (normal)")
+	s.base = CampaignSettings.Base.FLEET
+	s.rng_seed = 42
+	var fleet := GameState.new_campaign(s)
+	check(planet.monthly_materiel() > fleet.monthly_materiel(), "a home world's forges add materiel")
 
 
 func test_stationed_cohort_breaks_a_threat() -> void:
@@ -107,6 +169,7 @@ func test_stationed_cohort_breaks_a_threat() -> void:
 	ilken.threat = 20.0
 	var c := gs.order.cohort(1)
 	c.location = "ilken"
+	c.ship_id = 0
 	for i in 6:
 		gs.end_turn()
 	check(ilken.threat_kind != World.THREAT_RAIDERS or ilken.threat < 20.0, "a full cohort pushes raiders back")
@@ -156,14 +219,16 @@ func test_save_round_trip() -> void:
 	for i in 10:
 		gs.order.candidates.append(gs.make_warrior(Warrior.Role.LINE, "halveth", 200))
 	gs.bond_candidates(5)
-	gs.move_cohort(gs.order.cohort(3), "ostra")
+	gs.load_cohort(gs.order.cohort(3), gs.order.ships[0])
+	gs.move_ship(gs.order.ships[0], "ostra")
 	for i in 7:
 		gs.end_turn()
 	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
 	check(copy.date_string() == gs.date_string(), "a save keeps the date")
 	check(copy.order.total_warriors() == gs.order.total_warriors(), "a save keeps every warrior")
 	check(copy.order.novices.size() == gs.order.novices.size(), "a save keeps the novitiate")
-	check(copy.order.cohort(3).destination == gs.order.cohort(3).destination, "a save keeps cohorts on the move")
+	check(copy.order.ships[0].destination == gs.order.ships[0].destination, "a save keeps ships on the move")
+	check(copy.order.cohort(3).ship_id == gs.order.cohort(3).ship_id, "a save keeps cohorts aboard their ships")
 	check(copy.sector.get_world("ostra").threat == gs.sector.get_world("ostra").threat, "a save keeps threats")
 	check(copy.order.colour.is_equal_approx(gs.order.colour), "a save keeps the order's colours")
 	# Same random state means the same future.

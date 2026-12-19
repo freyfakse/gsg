@@ -18,7 +18,14 @@ const TITHE_AT_FULL_STANDING := 900
 const UPKEEP_PER_WARRIOR := 1.0
 const UPKEEP_PER_NOVICE := 0.5
 const RAISE_COHORT_COST := 400
+const SHIP_COST := 600
+const SHIP_MATERIEL := 100
 const MATERIEL_FROM_FORGES := 10
+## Placeholder benefits of a home world, until planets get proper holdings.
+const HOME_WORLD_MATERIEL := 10
+const HOME_WORLD_RECRUIT_MULT := 2.0
+## Ships a planet-based order starts with, by Strength setting.
+const HOMEWORLD_START_SHIPS := [3, 2, 1]
 
 const VAEL_PER_KEEPER_PER_YEAR := 1.5
 const STRAIN_YIELD := [1.0, 0.5, 0.0]
@@ -42,6 +49,7 @@ var month_index: int = 0
 ## Newest entries last.
 var chronicle: Array[String] = []
 var _next_id: int = 1
+var _next_ship_id: int = 1
 var sector_path: String = "res://data/sector.json"
 
 const SAVE_VERSION := 1
@@ -88,11 +96,37 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 			CampaignSettings.Strength.HALF: fill = 0.5
 			CampaignSettings.Strength.SURVIVORS: fill = 0.45 if n <= 2 else 0.0
 		gs._populate_cohort(c, roundi(c.capacity * fill))
+	gs._create_starting_fleet(settings.strength)
 
 	gs.log_event("%s takes up its Writ in the year %d. %d warriors answer the muster." % [o.name, gs.start_year, o.total_warriors()])
 	if settings.strain == CampaignSettings.Strain.BARREN:
 		gs.log_event("The Strainkeepers report the Vael line is barren. No new warrior can ever be bonded.")
 	return gs
+
+
+## Planet-based orders start with 1 to 3 ships depending on strength, docked at
+## home with every cohort on the ground. Fleet-based orders have a ship for
+## every cohort, and start with each cohort aboard its own ship.
+func _create_starting_fleet(strength: CampaignSettings.Strength) -> void:
+	if order.base == CampaignSettings.Base.FLEET:
+		for c in order.cohorts:
+			var ship := _new_ship(order.home_world)
+			c.ship_id = ship.id
+	else:
+		for i in HOMEWORLD_START_SHIPS[strength]:
+			_new_ship(order.home_world)
+
+
+func _new_ship(world_id: String) -> Ship:
+	var ship := Ship.new()
+	ship.id = _next_ship_id
+	_next_ship_id += 1
+	ship.name = Ship.NAMES[(ship.id - 1) % Ship.NAMES.size()]
+	if ship.id > Ship.NAMES.size():
+		ship.name += " %s" % ["II", "III", "IV", "V"][mini(floori((ship.id - 1) / float(Ship.NAMES.size())) - 1, 3)]
+	ship.location = world_id
+	order.ships.append(ship)
+	return ship
 
 
 func _populate_cohort(c: Cohort, count: int) -> void:
@@ -156,6 +190,7 @@ func to_dict() -> Dictionary:
 		"start_year": start_year,
 		"month_index": month_index,
 		"next_id": _next_id,
+		"next_ship_id": _next_ship_id,
 		# 64-bit values don't survive JSON numbers, so they are stored as text.
 		"rng_seed": str(rng.seed),
 		"rng_state": str(rng.state),
@@ -180,6 +215,10 @@ static func from_dict(d: Dictionary) -> GameState:
 	gs.rng.state = String(d["rng_state"]).to_int()
 	gs.chronicle.assign(d["chronicle"])
 	gs.order = Order.from_dict(d["order"])
+	gs._next_ship_id = int(d.get("next_ship_id", 1))
+	if gs.order.ships.is_empty():
+		# Saves from before ships existed.
+		gs._create_starting_fleet(CampaignSettings.Strength.HALF)
 	return gs
 
 
@@ -203,19 +242,115 @@ func log_event(text: String) -> void:
 
 # --- Player actions ----------------------------------------------------------
 
-## Send a cohort to another world. Returns the travel time, or -1 if it can't go.
-func move_cohort(c: Cohort, destination: String) -> int:
-	if c.is_travelling() or destination == c.location:
+## Send a ship to another world. Returns the travel time, or -1 if it can't go.
+func move_ship(ship: Ship, destination: String) -> int:
+	if ship.is_travelling() or destination == ship.location:
 		return -1
-	var months := sector.travel_months(c.location, destination)
+	var months := sector.travel_months(ship.location, destination)
 	if months < 0:
 		return -1
-	c.destination = destination
-	c.months_to_arrive = months
-	c.travel_total = months
-	log_event("The %s sets out for %s (%d months)." % [c.display_name(), sector.get_world(destination).name, months])
+	ship.destination = destination
+	ship.months_to_arrive = months
+	ship.travel_total = months
+	var cargo := order.cohorts_aboard(ship)
+	var text := "The %s sets out for %s (%d months)" % [ship.name, sector.get_world(destination).name, months]
+	if cargo.is_empty():
+		text += ", empty."
+	else:
+		var names: Array[String] = []
+		for c in cargo:
+			names.append(c.display_name())
+		text += " carrying the %s." % ", ".join(names)
+	log_event(text)
 	changed.emit()
 	return months
+
+
+## Why a cohort can't board a ship, or "" if it can.
+func load_problem(c: Cohort, ship: Ship) -> String:
+	if c.is_aboard():
+		return "The %s is already aboard a ship." % c.display_name()
+	if ship.is_travelling():
+		return "The %s is under way." % ship.name
+	if c.location != ship.location:
+		return "The %s is not at %s." % [c.display_name(), sector.get_world(ship.location).name]
+	if c.strength() == 0:
+		return "The %s has no warriors." % c.display_name()
+	if order.space_used(ship) + c.strength() > ship.capacity:
+		return "The %s has room for %d more warriors." % [ship.name, ship.capacity - order.space_used(ship)]
+	return ""
+
+
+func load_cohort(c: Cohort, ship: Ship) -> bool:
+	if load_problem(c, ship) != "":
+		return false
+	c.ship_id = ship.id
+	changed.emit()
+	return true
+
+
+func unload_cohort(c: Cohort) -> bool:
+	var ship := order.ship(c.ship_id)
+	if ship == null or ship.is_travelling():
+		return false
+	c.ship_id = 0
+	c.location = ship.location
+	changed.emit()
+	return true
+
+
+func unload_all(ship: Ship) -> int:
+	var n := 0
+	for c in order.cohorts_aboard(ship):
+		if unload_cohort(c):
+			n += 1
+	return n
+
+
+## Where a cohort is: its world, or its ship's orbit. "" while travelling.
+func cohort_world(c: Cohort) -> String:
+	if not c.is_aboard():
+		return c.location
+	var ship := order.ship(c.ship_id)
+	if ship == null or ship.is_travelling():
+		return ""
+	return ship.location
+
+
+func cohort_in_transit(c: Cohort) -> bool:
+	return cohort_world(c) == ""
+
+
+## Cohorts standing on a world, ready to fight.
+func cohorts_on_ground(world_id: String) -> Array[Cohort]:
+	var out: Array[Cohort] = []
+	for c in order.cohorts:
+		if not c.is_aboard() and c.location == world_id:
+			out.append(c)
+	return out
+
+
+func ships_at(world_id: String) -> Array[Ship]:
+	var out: Array[Ship] = []
+	for ship in order.ships:
+		if not ship.is_travelling() and ship.location == world_id:
+			out.append(ship)
+	return out
+
+
+func build_ship() -> Ship:
+	if order.credits < SHIP_COST or order.materiel < SHIP_MATERIEL:
+		return null
+	order.credits -= SHIP_COST
+	order.materiel -= SHIP_MATERIEL
+	var ship := _new_ship(order.home_world)
+	log_event("The %s joins the fleet at %s." % [ship.name, sector.get_world(order.home_world).name])
+	changed.emit()
+	return ship
+
+
+func raise_cohort_cost() -> int:
+	return RAISE_COHORT_COST + (SHIP_COST if order.base == CampaignSettings.Base.FLEET else 0)
 
 
 ## Bond up to `count` candidates with Vael cultures. Returns how many survived.
@@ -252,13 +387,19 @@ func bond_candidates(count: int) -> int:
 	return survived
 
 
+## Raise a new, empty cohort at home. Fleet-based orders build its ship too.
 func raise_cohort() -> Cohort:
-	if order.credits < RAISE_COHORT_COST:
+	if order.credits < raise_cohort_cost():
 		return null
 	order.credits -= RAISE_COHORT_COST
 	var c := Cohort.create(order.cohorts.size() + 1, order.home_world)
 	order.cohorts.append(c)
 	var text := "The %s is raised." % c.display_name()
+	if order.base == CampaignSettings.Base.FLEET:
+		order.credits -= SHIP_COST
+		var ship := _new_ship(order.home_world)
+		c.ship_id = ship.id
+		text += " The %s is built to carry it." % ship.name
 	if order.cohorts.size() > SIZE_CAP_COHORTS:
 		text += " The Assembly notes that the order now exceeds its Charter."
 	log_event(text)
@@ -269,7 +410,7 @@ func raise_cohort() -> Cohort:
 ## Move fit veterans from a cohort into the First Cohort. Returns how many moved.
 func promote_veterans(from: Cohort) -> int:
 	var first := order.cohort(1)
-	if first == null or from == first or from.location != first.location or from.is_travelling() or first.is_travelling():
+	if first == null or from == first or from.is_aboard() or first.is_aboard() or from.location != first.location:
 		return 0
 	var moved := 0
 	for w in from.warriors.duplicate():
@@ -355,15 +496,15 @@ func end_turn() -> void:
 
 
 func _advance_travel() -> void:
-	for c in order.cohorts:
-		if not c.is_travelling():
+	for ship in order.ships:
+		if not ship.is_travelling():
 			continue
-		c.months_to_arrive -= 1
-		if c.months_to_arrive <= 0:
-			c.location = c.destination
-			c.destination = ""
-			c.months_to_arrive = 0
-			log_event("The %s arrives at %s." % [c.display_name(), sector.get_world(c.location).name])
+		ship.months_to_arrive -= 1
+		if ship.months_to_arrive <= 0:
+			ship.location = ship.destination
+			ship.destination = ""
+			ship.months_to_arrive = 0
+			log_event("The %s arrives over %s." % [ship.name, sector.get_world(ship.location).name])
 
 
 func _age_and_heal() -> void:
@@ -394,7 +535,13 @@ func monthly_upkeep() -> int:
 
 
 func monthly_materiel() -> int:
-	return MATERIEL_FROM_FORGES - ceili(order.total_warriors() / 60.0)
+	var home_bonus := HOME_WORLD_MATERIEL if _has_home_world() else 0
+	return MATERIEL_FROM_FORGES + home_bonus - ceili(order.total_warriors() / 60.0)
+
+
+## A planet-based order whose home has not fallen to the Bloom.
+func _has_home_world() -> bool:
+	return order.base == CampaignSettings.Base.HOMEWORLD and not sector.get_world(order.home_world).in_bloom
 
 
 ## Vael cultures the Strainkeepers grow per year at the current strength.
@@ -417,6 +564,8 @@ func _recruit_candidates() -> void:
 		if not world.recruiting or world.in_bloom or world.loyalty < 30.0:
 			continue
 		var per_year: float = clampf(world.population / 300.0, 1.0, 12.0) * TRIAL_YIELD[order.trials]
+		if world.id == order.home_world and _has_home_world():
+			per_year *= HOME_WORLD_RECRUIT_MULT
 		var expected := per_year / 12.0
 		var count := floori(expected)
 		if rng.randf() < expected - count:
@@ -457,7 +606,7 @@ func _advance_novitiate() -> void:
 func _cohort_with_most_room() -> Cohort:
 	var best: Cohort = null
 	for c in order.cohorts:
-		if c.number == 1 or c.is_travelling() or c.free_places() <= 0:
+		if c.number == 1 or cohort_in_transit(c) or c.free_places() <= 0:
 			continue
 		if best == null or c.free_places() > best.free_places():
 			best = c
@@ -482,8 +631,8 @@ func _update_threats() -> void:
 			continue
 		var suppression := 0.0
 		var defenders: Array[Cohort] = []
-		for c in order.cohorts:
-			if not c.is_travelling() and c.location == world.id and c.fit_strength() > 0:
+		for c in cohorts_on_ground(world.id):
+			if c.fit_strength() > 0:
 				suppression += c.fit_strength() * SUPPRESSION_PER_WARRIOR
 				defenders.append(c)
 		world.threat += THREAT_GROWTH[world.threat_kind] - suppression

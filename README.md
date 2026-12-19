@@ -16,22 +16,30 @@ strategy game: design doc").
 
 ## Playing the skeleton
 
+- **Planet or fleet:** a planet-based order starts with 1 to 3 ships (by
+  starting strength) and its home world adds materiel and doubles its
+  recruits (a placeholder benefit). A fleet-based order has a ship for every
+  cohort, and its cohorts start embarked.
 - **Setup:** name the order, pick its colours, home world, and a preset or the
   three start settings (Strength, Vael strain, Situation). You can also load a
   saved campaign from here.
 - **Map:** left-click a world to inspect it; its details show on the right.
-  Left-click a cohort marker to select it, then right-click any world to send
-  it there (hovering shows the travel time). Worlds are
+  Cohorts only travel by ship: board them onto a ship in orbit (world card or
+  Fleet page), left-click the ship (or a cohort aboard it), then right-click a
+  world to send it (hovering shows the travel time). Unload on arrival; only
+  cohorts on the ground fight. Worlds are
   procedurally drawn planets (`shaders/planet.gdshader`, looks picked per world
   type in `scripts/ui/planet_look.gd`). The arc around a world shows its
   threat (orange raiders, violet Vashari, green Bloom, which also spreads
-  across the planet's surface). Banners in your colours are your cohorts.
+  across the planet's surface). Banners in your colours under a world are cohorts on the ground; small
+  arrowheads around a world are your ships in orbit, with a pip per cohort aboard.
   Solid lanes are gates (1 month), dashed lanes use ships' own drives (slower).
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:
   - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.
-  - **Army:** every cohort and its warriors; send a cohort to the selected
-    world or promote its veterans into the First Cohort.
+  - **Army:** every cohort, where it is, and its warriors; promote veterans
+    into the First Cohort.
+  - **Fleet:** every ship, its cargo, boarding and unloading, building ships.
   - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
   - **Diplomacy:** how the Assembly, Levy, Gatewrights, Techguilds, sister
     orders and Vashari feel about the order, and what each wants.
