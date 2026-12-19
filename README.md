@@ -21,9 +21,11 @@ strategy game: design doc").
   saved campaign from here.
 - **Map:** left-click a world to inspect it; its details show on the right.
   Left-click a cohort marker to select it, then right-click any world to send
-  it there (hovering shows the travel time). Squares
-  are worlds; their colour shows the threat (orange raiders, violet Vashari,
-  green Bloom). Small squares in your colours under a world are your cohorts.
+  it there (hovering shows the travel time). Worlds are
+  procedurally drawn planets (`shaders/planet.gdshader`, looks picked per world
+  type in `scripts/ui/planet_look.gd`). The arc around a world shows its
+  threat (orange raiders, violet Vashari, green Bloom, which also spreads
+  across the planet's surface). Banners in your colours are your cohorts.
   Solid lanes are gates (1 month), dashed lanes use ships' own drives (slower).
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:
