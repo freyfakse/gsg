@@ -59,7 +59,7 @@ strategy game: design doc").
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
 - **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
-  health pool (a vehicle is a squad of one). Damage kills figures, and a squad
+  health pool (vehicles come in squadrons of 4). Damage kills figures, and a squad
   hits only as hard as the share of figures it has left. A defender that
   survives strikes back at once with its remaining strength. Damage is mostly
   predictable: weapon power, cut by cover, armour, range and Vashari evasion,

@@ -423,7 +423,10 @@ func _strike(attacker: BattleUnit, target: BattleUnit, mode: String, counter := 
 	var verb := "strikes back at" if counter else ("charges" if mode == "melee" else "fires on")
 	var what := "%d dmg" % amount
 	if target.is_squad() and killed > 0:
-		what += ", %d %s" % [killed, "figure falls" if killed == 1 else "figures fall"]
+		if target.has_trait("vehicle"):
+			what += ", %d destroyed" % killed
+		else:
+			what += ", %d %s" % [killed, "figure falls" if killed == 1 else "figures fall"]
 	_log("%s %s %s: %s." % [attacker.name, verb, target.name, what])
 	if not target.is_alive():
 		_kill(target)

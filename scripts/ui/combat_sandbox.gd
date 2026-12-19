@@ -501,6 +501,8 @@ func _figures_text(u: BattleUnit, kills: int, destroys: bool) -> String:
 		return ", destroying it" if not u.is_squad() else ", wiping it out"
 	if not u.is_squad() or kills <= 0:
 		return ""
+	if u.has_trait("vehicle"):
+		return ", %d destroyed" % kills
 	return ", %d %s" % [kills, "figure falls" if kills == 1 else "figures fall"]
 
 

@@ -165,7 +165,8 @@ func test_artillery_fires_indirectly() -> void:
 func test_vehicles_are_large() -> void:
 	var b := field()
 	var tank := b.add_unit("levy_tank", Vector2i(2, 2))
-	check(tank != null, "a tank is placed")
+	check(tank != null, "a tank squadron is placed")
+	check(tank.max_models() == 4 and tank.max_hp == 60, "a tank squadron is 4 tanks")
 	for c in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3)]:
 		check(b.unit_at(c) == tank, "the tank covers %s" % c)
 	check(b.add_unit("line", Vector2i(3, 3)) == null, "nothing can stand under a tank")
