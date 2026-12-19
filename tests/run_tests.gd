@@ -185,3 +185,28 @@ func test_save_files() -> void:
 	var loaded := SaveSystem.load_game(path)
 	check(loaded != null and loaded.order.total_warriors() == gs.order.total_warriors(), "a save file loads")
 	DirAccess.remove_absolute(path)
+
+
+func test_breaking_a_threat_moves_opinions() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var levy_before: float = gs.order.opinions[Factions.LEVY]
+	var vashari_before: float = gs.order.opinions[Factions.VASHARI]
+	gs._opinions_after_victory(World.THREAT_VASHARI)
+	check(gs.order.opinions[Factions.LEVY] > levy_before, "the Levy likes threats broken")
+	check(gs.order.opinions[Factions.VASHARI] < vashari_before, "the Vashari resent being fought")
+
+
+func test_oversized_order_angers_sister_orders() -> void:
+	var gs := make_state("Full Charter (easy)")
+	gs.order.credits = 10000
+	gs.raise_cohort()
+	var before: float = gs.order.opinions[Factions.SISTERS]
+	gs._apply_charter()
+	check(gs.order.opinions[Factions.SISTERS] < before, "sister orders resent an order over the cap")
+
+
+func test_opinions_survive_saving() -> void:
+	var gs := make_state("Rebuilding (normal)")
+	gs.order.change_opinion(Factions.TECHGUILDS, -17.0)
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(is_equal_approx(copy.order.opinions[Factions.TECHGUILDS], 33.0), "a save keeps faction opinions")

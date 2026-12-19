@@ -1,9 +1,14 @@
 class_name SectorMap
 extends Control
 ## Draws the Reach as simple shapes: worlds are squares, cohorts are small
-## squares in the order's colours. Click a world to select it.
+## squares in the order's colours.
+##
+## Left-click a cohort to select it, left-click a world to inspect it, and
+## right-click a world to send the selected cohort there.
 
 signal world_selected(world_id: String)
+signal cohort_selected(number: int)
+signal move_ordered(world_id: String)
 
 const MAP_SIZE := Vector2(1000, 600)
 const WORLD_SIZE := 26.0
@@ -24,6 +29,9 @@ const TEXT_DIM := Color(0.6, 0.65, 0.72)
 var state: GameState
 var selected_world: String = ""
 var selected_cohort: int = 0
+## Screen rectangles of the cohort markers drawn last frame: number -> Rect2.
+var _cohort_rects: Dictionary = {}
+var _hover_world: String = ""
 
 
 func _ready() -> void:
@@ -41,6 +49,7 @@ func _to_screen(p: Vector2) -> Vector2:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
+	_cohort_rects.clear()
 	if state == null:
 		return
 	var font := get_theme_default_font()
@@ -63,6 +72,23 @@ func _draw() -> void:
 	for c in state.order.cohorts:
 		if c.is_travelling():
 			_draw_travelling_cohort(c, font)
+
+	_draw_move_preview(font)
+
+
+## While a cohort is selected, show where a right-click would send it.
+func _draw_move_preview(font: Font) -> void:
+	var c := state.order.cohort(selected_cohort)
+	if c == null or _hover_world == "" or c.is_travelling() or c.strength() == 0 or _hover_world == c.location:
+		return
+	var months := state.sector.travel_months(c.location, _hover_world)
+	if months < 0:
+		return
+	var a := _to_screen(state.sector.get_world(c.location).position)
+	var b := _to_screen(state.sector.get_world(_hover_world).position)
+	draw_dashed_line(a, b, Color(1, 1, 1, 0.7), 2.0, 6.0)
+	draw_string(font, b + Vector2(18, 24), "Right-click: %d months" % months,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 
 func _world_colour(world: World) -> Color:
@@ -109,6 +135,7 @@ func _draw_world(world: World, font: Font) -> void:
 func _draw_cohort_marker(c: Cohort, top_left: Vector2, font: Font) -> void:
 	var s := COHORT_SIZE
 	var r := Rect2(top_left, Vector2(s, s))
+	_cohort_rects[c.number] = r
 	var col := state.order.colour
 	col.a = clampf(0.35 + float(c.strength()) / c.capacity, 0.35, 1.0)
 	draw_rect(r, col)
@@ -131,18 +158,51 @@ func _draw_travelling_cohort(c: Cohort, font: Font) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var best := ""
-		var best_d := 40.0
-		for world in state.sector.all_worlds():
-			var d := _to_screen(world.position).distance_to(event.position)
-			if d < best_d:
-				best_d = d
-				best = world.id
-		if best != "":
-			selected_world = best
-			world_selected.emit(best)
+	if state == null:
+		return
+	if event is InputEventMouseMotion:
+		var hover := _world_at(event.position)
+		if hover != _hover_world:
+			_hover_world = hover
 			queue_redraw()
+		return
+	if not (event is InputEventMouseButton and event.pressed):
+		return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		var n := _cohort_at(event.position)
+		if n > 0:
+			selected_cohort = n
+			cohort_selected.emit(n)
+			queue_redraw()
+			return
+		var w := _world_at(event.position)
+		if w != "":
+			selected_world = w
+			world_selected.emit(w)
+			queue_redraw()
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		var w := _world_at(event.position)
+		if w != "" and selected_cohort > 0:
+			move_ordered.emit(w)
+			queue_redraw()
+
+
+func _cohort_at(pos: Vector2) -> int:
+	for n in _cohort_rects:
+		if _cohort_rects[n].grow(3).has_point(pos):
+			return n
+	return 0
+
+
+func _world_at(pos: Vector2) -> String:
+	var best := ""
+	var best_d := 30.0
+	for world in state.sector.all_worlds():
+		var d := _to_screen(world.position).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = world.id
+	return best
 
 
 func _notification(what: int) -> void:

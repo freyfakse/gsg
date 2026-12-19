@@ -10,7 +10,7 @@ strategy game: design doc").
 
 ## Running it
 
-1. Install [Godot 4.6](https://godotengine.org/download) (standard build, no .NET needed).
+1. Install [Godot 4.8](https://godotengine.org/download) (standard build, no .NET needed).
 2. Open Godot, choose **Import**, and select this folder's `project.godot`.
 3. Press **F5** (Run Project).
 
@@ -19,7 +19,9 @@ strategy game: design doc").
 - **Setup:** name the order, pick its colours, home world, and a preset or the
   three start settings (Strength, Vael strain, Situation). You can also load a
   saved campaign from here.
-- **Map:** click a world to select it; its details show on the right. Squares
+- **Map:** left-click a world to inspect it; its details show on the right.
+  Left-click a cohort marker to select it, then right-click any world to send
+  it there (hovering shows the travel time). Squares
   are worlds; their colour shows the threat (orange raiders, violet Vashari,
   green Bloom). Small squares in your colours under a world are your cohorts.
   Solid lanes are gates (1 month), dashed lanes use ships' own drives (slower).
@@ -29,6 +31,8 @@ strategy game: design doc").
   - **Army:** every cohort and its warriors; send a cohort to the selected
     world or promote its veterans into the First Cohort.
   - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
+  - **Diplomacy:** how the Assembly, Levy, Gatewrights, Techguilds, sister
+    orders and Vashari feel about the order, and what each wants.
   - **Charter:** standing, each clause of the Charter of Arms, and what keeping
     or breaking it does.
   - **Chronicle:** everything that has happened.

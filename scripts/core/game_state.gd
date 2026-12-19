@@ -492,6 +492,7 @@ func _update_threats() -> void:
 		if world.threat <= 0.0:
 			var who := defenders[0].display_name() if not defenders.is_empty() else "time"
 			log_event("The %s threat at %s is broken by the %s." % [World.THREAT_NAMES[world.threat_kind], world.name, who])
+			_opinions_after_victory(world.threat_kind)
 			world.clear_threat()
 			world.loyalty = minf(100.0, world.loyalty + 5.0)
 			order.renown += 3
@@ -502,6 +503,8 @@ func _update_threats() -> void:
 				world.loyalty = 0.0
 				world.threat = 100.0
 				order.charter_standing -= 5.0
+				order.change_opinion(Factions.LEVY, -5.0)
+				order.change_opinion(Factions.SISTERS, -3.0)
 				log_event("%s is in bloom. The world is lost to the fungus." % world.name)
 			else:
 				world.threat = 100.0
@@ -512,6 +515,18 @@ func _update_threats() -> void:
 			order.charter_standing -= 0.2
 	if rng.randf() < NEW_THREAT_CHANCE:
 		_spawn_threat()
+
+
+func _opinions_after_victory(kind: String) -> void:
+	match kind:
+		World.THREAT_RAIDERS:
+			order.change_opinion(Factions.LEVY, 3.0)
+		World.THREAT_VASHARI:
+			order.change_opinion(Factions.LEVY, 2.0)
+			order.change_opinion(Factions.VASHARI, -4.0)
+		World.THREAT_BLOOM:
+			order.change_opinion(Factions.LEVY, 4.0)
+			order.change_opinion(Factions.SISTERS, 2.0)
 
 
 func _skirmish_losses(c: Cohort, world: World) -> void:
@@ -569,8 +584,11 @@ func _apply_charter() -> void:
 	var extra := order.cohorts.size() - SIZE_CAP_COHORTS
 	if extra > 0:
 		order.charter_standing -= 1.0 * extra
-	if order.total_warriors() < HARMLESS_BELOW and order.charter_standing < 80.0:
-		order.charter_standing += 0.2
+		order.change_opinion(Factions.SISTERS, -1.0 * extra)
+	if order.total_warriors() < HARMLESS_BELOW:
+		if order.charter_standing < 80.0:
+			order.charter_standing += 0.2
+		order.change_opinion(Factions.SISTERS, 0.1)
 	order.charter_standing = clampf(order.charter_standing, 0.0, 100.0)
 	if order.charter_standing <= 0.0 and not order.oathbreaker:
 		order.oathbreaker = true

@@ -27,6 +27,8 @@ var materiel: int = 0
 var renown: int = 0
 var charter_standing: float = 50.0
 var oathbreaker: bool = false
+## Faction id -> opinion of the order, 0 to 100. See Factions.
+var opinions: Dictionary = Factions.default_opinions()
 
 
 func total_warriors() -> int:
@@ -57,6 +59,10 @@ func cohort(number: int) -> Cohort:
 	return null
 
 
+func change_opinion(faction: String, amount: float) -> void:
+	opinions[faction] = clampf(opinions.get(faction, 50.0) + amount, 0.0, 100.0)
+
+
 func strain_name() -> String:
 	return CampaignSettings.STRAIN_NAMES[strain]
 
@@ -77,6 +83,7 @@ func to_dict() -> Dictionary:
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
 		"credits": credits, "materiel": materiel, "renown": renown,
 		"charter_standing": charter_standing, "oathbreaker": oathbreaker,
+		"opinions": opinions,
 	}
 
 
@@ -102,4 +109,6 @@ static func from_dict(d: Dictionary) -> Order:
 	o.renown = int(d["renown"])
 	o.charter_standing = float(d["charter_standing"])
 	o.oathbreaker = bool(d["oathbreaker"])
+	for id in d.get("opinions", {}):
+		o.opinions[id] = float(d["opinions"][id])
 	return o

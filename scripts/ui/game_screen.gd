@@ -4,11 +4,12 @@ extends Control
 ## shows the order's state and opens management pages on the left, a card on
 ## the right describes the selected world.
 
-const PAGES := ["HQ", "Army", "Recruitment", "Charter", "Chronicle"]
+const PAGES := ["HQ", "Army", "Recruitment", "Diplomacy", "Charter", "Chronicle"]
 const PAGE_TITLES := {
 	"HQ": "Headquarters",
 	"Army": "Army overview",
 	"Recruitment": "Recruitment",
+	"Diplomacy": "Diplomacy",
 	"Charter": "The Charter of Arms",
 	"Chronicle": "Chronicle",
 }
@@ -60,6 +61,13 @@ func _build() -> void:
 	_map.offset_top = 64
 	_map.offset_right = -356
 	_map.world_selected.connect(func(_id): _refresh())
+	_map.cohort_selected.connect(func(n):
+		_selected_cohort = n
+		_refresh())
+	_map.move_ordered.connect(func(world_id):
+		var c := state.order.cohort(_selected_cohort)
+		if c and _can_send(c, state.sector.get_world(world_id)):
+			state.move_cohort(c, world_id))
 	add_child(_map)
 
 	_build_banner()
@@ -279,6 +287,7 @@ func _refresh_page() -> void:
 		"HQ": _page_hq()
 		"Army": _page_army()
 		"Recruitment": _page_recruitment()
+		"Diplomacy": _page_diplomacy()
 		"Charter": _page_charter()
 		"Chronicle": _page_chronicle()
 
@@ -399,6 +408,27 @@ func _page_recruitment() -> void:
 		"Each bonding uses one Vael culture. Some candidates do not survive."))
 
 
+func _page_diplomacy() -> void:
+	var o := state.order
+	var t := "[b]Reach Concord Assembly[/b]  %s\n" % _opinion_text(o.charter_standing)
+	t += "Your employer. Its opinion is your Charter standing; see the Charter page.\n\n"
+	for id in Factions.ORDER:
+		var info: Dictionary = Factions.INFO[id]
+		t += "[b]%s[/b]  %s\n" % [info["name"], _opinion_text(o.opinions[id])]
+		t += "%s\n[i]Wants: %s[/i]\n\n" % [info["about"], info["wants"]]
+	t += "[color=#9aa3b0]Envoys, contracts and treaties come with the diplomacy milestone. For now, opinions move with what the order does in the field.[/color]"
+	var info_label := _rich()
+	info_label.text = t
+	_page_body.add_child(info_label)
+
+
+func _opinion_text(opinion: float) -> String:
+	var colour := GOOD if opinion >= 60.0 else (BAD if opinion < 40.0 else WARN)
+	var filled := roundi(opinion / 10.0)
+	return "[color=%s][code]%s%s[/code] %d · %s[/color]" % [
+		colour, "█".repeat(filled), "░".repeat(10 - filled), roundi(opinion), Factions.attitude(opinion)]
+
+
 func _page_charter() -> void:
 	var o := state.order
 	var t := "Charter standing [b]%d[/b] of 100.\n" % roundi(o.charter_standing)
@@ -447,7 +477,7 @@ func _refresh_world_card() -> void:
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)
 		t += "%s · %s · %d mo\n" % [state.sector.get_world(n).name, lane["kind"], state.sector.lane_months(lane)]
-	t += "\n[b]Cohorts here[/b]\n"
+	t += "\n[b]Cohorts here[/b]  [color=#9aa3b0](click one on the map, then right-click a world to send it)[/color]\n"
 	var any := false
 	for c in state.order.cohorts:
 		if not c.is_travelling() and c.location == w.id and c.strength() > 0:
