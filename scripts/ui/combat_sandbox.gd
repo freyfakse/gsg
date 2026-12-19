@@ -168,7 +168,7 @@ func _build_left() -> Control:
 		ugrid.columns = 2
 		_edit_box.add_child(ugrid)
 		for t in data.unit_ids_for_side(side):
-			ugrid.add_child(_brush_button("unit:" + t, data.units[t]["name"], data.colour_of_side(side)))
+			ugrid.add_child(_brush_button("unit:" + t, data.units[t]["name"], data.colour_of_side(side), data.unit_shape(t)))
 	_edit_box.add_child(_heading("Remove"))
 	_edit_box.add_child(_brush_button(ERASE, "Eraser", Color(0.4, 0.4, 0.45)))
 
@@ -209,7 +209,7 @@ func _spin(lo: int, hi: int, v: int) -> SpinBox:
 	return s
 
 
-func _brush_button(brush: String, text: String, colour: Color) -> Button:
+func _brush_button(brush: String, text: String, colour: Color, shape: String = "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.toggle_mode = true
@@ -218,11 +218,33 @@ func _brush_button(brush: String, text: String, colour: Color) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
-	var img := Image.create(10, 18, false, Image.FORMAT_RGBA8)
-	img.fill(colour)
-	b.icon = ImageTexture.create_from_image(img)
+	b.icon = _swatch(colour, shape)
 	b.toggled.connect(func(on): if on: _brush = brush)
 	return b
+
+
+## A small icon: a colour bar for terrain, or the unit's shape in its side's colour.
+func _swatch(colour: Color, shape: String) -> Texture2D:
+	if shape == "":
+		var bar := Image.create(10, 18, false, Image.FORMAT_RGBA8)
+		bar.fill(colour)
+		return ImageTexture.create_from_image(bar)
+	var n := 16
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var r := Rect2(3, 3, n - 6, n - 6)
+	var poly := BattleView.shape_points(shape, r)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var inside := false
+			if shape == "circle":
+				inside = p.distance_to(r.get_center()) <= r.size.x * 0.55
+			else:
+				inside = Geometry2D.is_point_in_polygon(p, poly)
+			if inside:
+				img.set_pixel(x, y, colour)
+	return ImageTexture.create_from_image(img)
 
 
 func _build_right() -> Control:
@@ -480,7 +502,9 @@ func _show_info(c: Vector2i) -> void:
 	var t := ""
 	if u:
 		var side_col := battle.data.colour_of_side(u.side).to_html(false)
-		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [side_col, u.name, u.type_name(), battle.data.sides[u.side]["name"]]
+		var race := battle.data.race_name(u.type_id)
+		t += "[b][color=#%s]%s[/color][/b]\n%s · %s%s\n" % [side_col, u.name, u.type_name(), battle.data.sides[u.side]["name"],
+			(" · " + race) if race != "" else ""]
 		t += "Health %d/%d · Armour %d · Move %d\n" % [u.hp, u.max_hp, u.armour(), u.move()]
 		if u.has_ranged():
 			t += "Ranged: %d dmg, range %d, %d%% accuracy\n" % [u.ranged()["damage"], u.ranged()["range"], u.ranged()["accuracy"]]

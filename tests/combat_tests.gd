@@ -205,3 +205,12 @@ func test_layout_round_trip() -> void:
 	check(copy.units.size() == b.units.size(), "units survive a save")
 	check(copy.terrain == b.terrain, "terrain survives a save")
 	check(copy.units[0].name == b.units[0].name, "names survive a save")
+
+
+func test_races_have_shapes() -> void:
+	var d := CombatData.load_default()
+	check(d.unit_shape("line") == "square", "humans are squares")
+	check(d.unit_shape("bloomborn") == "circle", "the Bloom are circles")
+	check(d.unit_shape("vashari_blade") == "diamond", "the Vashari are diamonds")
+	for t in d.unit_ids():
+		check(d.races.has(d.units[t].get("race", "")), "%s has a known race" % t)

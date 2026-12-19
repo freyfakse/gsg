@@ -1,5 +1,5 @@
 {
-	"_about": "Unit and terrain types for the combat sandbox. Edit freely: the sandbox reads this file at start. Accuracy and cover are percentages; move and range are in cells.",
+	"_about": "Unit and terrain types for the combat sandbox. Edit freely: the sandbox reads this file at start. Race shapes: square, circle, diamond, triangle, hexagon. Accuracy and cover are percentages; move and range are in cells.",
 	"terrain": {
 		"open":   {"name": "Open ground", "move_cost": 1, "cover": 0,  "blocks_sight": false, "passable": true,  "colour": "3b4a3a"},
 		"rough":  {"name": "Rough",       "move_cost": 2, "cover": 15, "blocks_sight": false, "passable": true,  "colour": "5e5640"},
@@ -13,20 +13,25 @@
 		"levy":  {"name": "Concord Levy",  "team": "player", "colour": "6f8fb0"},
 		"enemy": {"name": "Enemy",         "team": "enemy",  "colour": "b0473a"}
 	},
+	"races": {
+		"human":   {"name": "Human",   "shape": "square"},
+		"bloom":   {"name": "Bloom",   "shape": "circle"},
+		"vashari": {"name": "Vashari", "shape": "diamond"}
+	},
 	"units": {
-		"line":         {"name": "Line warrior",  "side": "order", "letter": "L", "hp": 12, "armour": 2, "move": 4, "ranged": {"damage": 5, "range": 6, "accuracy": 75}, "melee": {"damage": 5, "accuracy": 80}, "traits": ["vael"]},
-		"assault":      {"name": "Assault warrior","side": "order", "letter": "A", "hp": 12, "armour": 2, "move": 6, "ranged": {"damage": 3, "range": 3, "accuracy": 65}, "melee": {"damage": 8, "accuracy": 85}, "traits": ["vael"]},
-		"heavy":        {"name": "Heavy warrior", "side": "order", "letter": "H", "hp": 14, "armour": 3, "move": 3, "ranged": {"damage": 8, "range": 7, "accuracy": 70}, "melee": {"damage": 4, "accuracy": 70}, "traits": ["vael"]},
-		"scout":        {"name": "Scout",         "side": "order", "letter": "S", "hp": 10, "armour": 1, "move": 6, "ranged": {"damage": 6, "range": 8, "accuracy": 85}, "melee": {"damage": 4, "accuracy": 75}, "traits": ["vael"]},
-		"strainkeeper": {"name": "Strainkeeper",  "side": "order", "letter": "K", "hp": 11, "armour": 2, "move": 4, "ranged": {"damage": 3, "range": 4, "accuracy": 65}, "melee": {"damage": 4, "accuracy": 75}, "traits": ["vael", "heal"]},
-		"levy_trooper": {"name": "Levy trooper",  "side": "levy",  "letter": "t", "hp": 6,  "armour": 1, "move": 4, "ranged": {"damage": 4, "range": 6, "accuracy": 60}, "melee": {"damage": 2, "accuracy": 55}, "traits": []},
-		"levy_tank":    {"name": "Levy tank",     "side": "levy",  "letter": "T", "hp": 24, "armour": 4, "move": 5, "ranged": {"damage": 9, "range": 8, "accuracy": 60}, "melee": {"damage": 0, "accuracy": 0},  "traits": ["vehicle"]},
-		"raider":       {"name": "Raider",        "side": "enemy", "letter": "r", "hp": 7,  "armour": 1, "move": 5, "ranged": {"damage": 4, "range": 5, "accuracy": 55}, "melee": {"damage": 4, "accuracy": 65}, "traits": []},
-		"raider_gunner":{"name": "Raider gunner", "side": "enemy", "letter": "g", "hp": 8,  "armour": 1, "move": 3, "ranged": {"damage": 7, "range": 7, "accuracy": 55}, "melee": {"damage": 2, "accuracy": 50}, "traits": []},
-		"bloomborn":    {"name": "Bloomborn thrall","side": "enemy","letter": "b", "hp": 8,  "armour": 0, "move": 4, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 5, "accuracy": 70}, "traits": ["bloom"]},
-		"spore_node":   {"name": "Spore node",    "side": "enemy", "letter": "N", "hp": 20, "armour": 1, "move": 0, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 0, "accuracy": 0},  "traits": ["bloom", "spreads_spores"]},
-		"vashari_blade":{"name": "Vashari blade", "side": "enemy", "letter": "v", "hp": 10, "armour": 2, "move": 7, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 9, "accuracy": 85}, "traits": ["evasive"]},
-		"vashari_lancer":{"name": "Vashari lancer","side": "enemy", "letter": "V", "hp": 9,  "armour": 1, "move": 5, "ranged": {"damage": 8, "range": 9, "accuracy": 80}, "melee": {"damage": 3, "accuracy": 60}, "traits": ["evasive"]}
+		"line":         {"name": "Line warrior",  "side": "order", "race": "human", "letter": "L", "hp": 12, "armour": 2, "move": 4, "ranged": {"damage": 5, "range": 6, "accuracy": 75}, "melee": {"damage": 5, "accuracy": 80}, "traits": ["vael"]},
+		"assault":      {"name": "Assault warrior","side": "order", "race": "human", "letter": "A", "hp": 12, "armour": 2, "move": 6, "ranged": {"damage": 3, "range": 3, "accuracy": 65}, "melee": {"damage": 8, "accuracy": 85}, "traits": ["vael"]},
+		"heavy":        {"name": "Heavy warrior", "side": "order", "race": "human", "letter": "H", "hp": 14, "armour": 3, "move": 3, "ranged": {"damage": 8, "range": 7, "accuracy": 70}, "melee": {"damage": 4, "accuracy": 70}, "traits": ["vael"]},
+		"scout":        {"name": "Scout",         "side": "order", "race": "human", "letter": "S", "hp": 10, "armour": 1, "move": 6, "ranged": {"damage": 6, "range": 8, "accuracy": 85}, "melee": {"damage": 4, "accuracy": 75}, "traits": ["vael"]},
+		"strainkeeper": {"name": "Strainkeeper",  "side": "order", "race": "human", "letter": "K", "hp": 11, "armour": 2, "move": 4, "ranged": {"damage": 3, "range": 4, "accuracy": 65}, "melee": {"damage": 4, "accuracy": 75}, "traits": ["vael", "heal"]},
+		"levy_trooper": {"name": "Levy trooper",  "side": "levy", "race": "human",  "letter": "t", "hp": 6,  "armour": 1, "move": 4, "ranged": {"damage": 4, "range": 6, "accuracy": 60}, "melee": {"damage": 2, "accuracy": 55}, "traits": []},
+		"levy_tank":    {"name": "Levy tank",     "side": "levy", "race": "human",  "letter": "T", "hp": 24, "armour": 4, "move": 5, "ranged": {"damage": 9, "range": 8, "accuracy": 60}, "melee": {"damage": 0, "accuracy": 0},  "traits": ["vehicle"]},
+		"raider":       {"name": "Raider",        "side": "enemy", "race": "human", "letter": "r", "hp": 7,  "armour": 1, "move": 5, "ranged": {"damage": 4, "range": 5, "accuracy": 55}, "melee": {"damage": 4, "accuracy": 65}, "traits": []},
+		"raider_gunner":{"name": "Raider gunner", "side": "enemy", "race": "human", "letter": "g", "hp": 8,  "armour": 1, "move": 3, "ranged": {"damage": 7, "range": 7, "accuracy": 55}, "melee": {"damage": 2, "accuracy": 50}, "traits": []},
+		"bloomborn":    {"name": "Bloomborn thrall","side": "enemy", "race": "bloom","letter": "b", "hp": 8,  "armour": 0, "move": 4, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 5, "accuracy": 70}, "traits": ["bloom"]},
+		"spore_node":   {"name": "Spore node",    "side": "enemy", "race": "bloom", "letter": "N", "hp": 20, "armour": 1, "move": 0, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 0, "accuracy": 0},  "traits": ["bloom", "spreads_spores"]},
+		"vashari_blade":{"name": "Vashari blade", "side": "enemy", "race": "vashari", "letter": "v", "hp": 10, "armour": 2, "move": 7, "ranged": {"damage": 0, "range": 0, "accuracy": 0},  "melee": {"damage": 9, "accuracy": 85}, "traits": ["evasive"]},
+		"vashari_lancer":{"name": "Vashari lancer","side": "enemy", "race": "vashari", "letter": "V", "hp": 9,  "armour": 1, "move": 5, "ranged": {"damage": 8, "range": 9, "accuracy": 80}, "melee": {"damage": 3, "accuracy": 60}, "traits": ["evasive"]}
 	},
 	"rules": {
 		"range_falloff_per_cell": 4,

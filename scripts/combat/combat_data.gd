@@ -8,6 +8,7 @@ const DEFAULT_PATH := "res://data/combat.json"
 var terrain: Dictionary = {}
 var units: Dictionary = {}
 var sides: Dictionary = {}
+var races: Dictionary = {}
 var rules: Dictionary = {}
 
 static var _cache: CombatData
@@ -25,6 +26,7 @@ static func load_from_file(path: String) -> CombatData:
 	cd.terrain = d["terrain"]
 	cd.units = d["units"]
 	cd.sides = d["sides"]
+	cd.races = d.get("races", {})
 	cd.rules = d["rules"]
 	return cd
 
@@ -55,6 +57,17 @@ func colour_of_side(side: String) -> Color:
 
 func terrain_colour(id: String) -> Color:
 	return Color.html(terrain[id]["colour"])
+
+
+## Shape used to draw units of a type: from its race, square if unknown.
+func unit_shape(type_id: String) -> String:
+	var race: String = units[type_id].get("race", "")
+	return races[race]["shape"] if races.has(race) else "square"
+
+
+func race_name(type_id: String) -> String:
+	var race: String = units[type_id].get("race", "")
+	return races[race]["name"] if races.has(race) else ""
 
 
 func rule(key: String) -> float:

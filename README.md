@@ -62,6 +62,9 @@ strategy game: design doc").
   block it); cover on the target's cell, distance and Vashari evasion lower the
   chance to hit; armour lowers damage. Bloom spores choke anyone not
   Vael-bonded, heal the Bloom, and spore nodes spread them every turn.
+- **Looks:** units are drawn in their side's colour, in their race's shape: humans
+  (the Order, Levy and raiders) are squares, the Bloom circles, the Vashari
+  diamonds. Shapes are set per race in `data/combat.json`.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
 Battles in the campaign are still abstracted for now: cohorts stationed at a threatened world push
