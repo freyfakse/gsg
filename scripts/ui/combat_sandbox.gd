@@ -532,6 +532,8 @@ func _show_info(c: Vector2i) -> void:
 		var traits: Array = battle.data.units[u.type_id]["traits"]
 		if not traits.is_empty():
 			t += "Traits: %s\n" % ", ".join(traits)
+		if battle.is_commanded(u, u.cell):
+			t += "[color=#e0c070]Under the Captain's command: +%d%% damage[/color]\n" % int(battle.data.rule("command_bonus"))
 		if u.kills > 0:
 			t += "Kills: %d\n" % u.kills
 		var sel := _view.selected

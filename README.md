@@ -67,9 +67,11 @@ strategy game: design doc").
   damage. Each unit moves once (8 directions, terrain move cost) and then
   attacks or heals once. Ranged attacks need line of sight (ruins and walls
   block it).
-- **Cohort:** the Order fights in squads of 10 figures; a full cohort is 6
-  squads (Bloom purge and Vashari strike field one). The Levy brings platoons
-  of 10 and squadrons of 4 vehicles.
+- **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
+  cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
+  Vashari strike field one). A Captain gives their own squads within 2 cells
+  +15% damage. The Levy brings platoons of 24 frail troopers and squadrons of
+  4 vehicles.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 3 to 10, cannot fire after
   moving, and is never counterattacked.

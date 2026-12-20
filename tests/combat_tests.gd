@@ -87,12 +87,12 @@ func test_squad_strength_scales_damage() -> void:
 	var b := field()
 	var line := b.add_unit("line", Vector2i(0, 0))
 	var raider := b.add_unit("raider", Vector2i(3, 0))
-	check(line.models() == 10 and line.max_hp == 40, "a line squad is 10 figures of 4 health")
+	check(line.models() == 8 and line.max_hp == 40, "a line squad is 8 figures of 5 health")
 	var full := b.damage_estimate(line, raider, "ranged", line.cell, line.strength())
-	line.hp = 23
-	check(line.models() == 6, "a squad at 23 of 40 health has 6 figures left")
-	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, line.strength()), full * 0.6),
-		"with 6 of 10 figures left it does 60% damage")
+	line.hp = 28
+	check(line.models() == 6, "a squad at 28 of 40 health has 6 figures left")
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, line.strength()), full * 0.75),
+		"with 6 of 8 figures left it does 75% damage")
 
 
 func test_attack_modes() -> void:
@@ -250,7 +250,7 @@ func test_strainkeeper_heals() -> void:
 	tank.hp = 10
 	b.start()
 	check(not b.can_heal(keeper, tank), "Strainkeepers cannot heal a tank")
-	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 5, "Strainkeepers put fallen figures back on their feet")
+	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 4, "Strainkeepers put fallen figures back on their feet")
 
 
 func test_ai_closes_in_and_fights() -> void:
@@ -299,3 +299,28 @@ func test_races_have_shapes() -> void:
 	check(d.unit_shape("vashari_blade") == "diamond", "the Vashari are diamonds")
 	for t in d.unit_ids():
 		check(d.races.has(d.units[t].get("race", "")), "%s has a known race" % t)
+
+
+func test_captain_commands_nearby_squads() -> void:
+	var b := field(14, 8)
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(4, 0))
+	var alone := b.damage_estimate(line, raider, "ranged", line.cell, 1.0)
+	var captain := b.add_unit("captain", Vector2i(0, 2))
+	check(captain.max_models() == 4, "a Captain's retinue is 4 figures")
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), alone * 1.15),
+		"a squad within 2 cells of its Captain does 15% more damage")
+	check(alone < b.damage_estimate(line, raider, "ranged", line.cell, 1.0), "command raises damage")
+	captain.cell = Vector2i(0, 5)
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), alone), "out of range, no bonus")
+	var levy := b.add_unit("levy_trooper", Vector2i(1, 5))
+	check(not b.is_commanded(levy, levy.cell), "a Captain commands only the Order")
+	check(not b.is_commanded(captain, captain.cell), "a Captain does not command themselves")
+
+
+func test_levy_platoons_are_large() -> void:
+	var d := CombatData.load_default()
+	var b := field()
+	var platoon := b.add_unit("levy_trooper", Vector2i(0, 0))
+	check(platoon.max_models() == 24, "a Levy platoon is 24 troopers")
+	check(int(d.units["levy_trooper"]["hp_per_model"]) < int(d.units["line"]["hp_per_model"]), "a trooper is frailer than a warrior")

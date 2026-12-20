@@ -340,6 +340,8 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 		return 0.0
 	var weapon := attacker.melee() if mode == "melee" else attacker.ranged()
 	var dmg := float(weapon["power"]) * strength
+	if is_commanded(attacker, from):
+		dmg *= 1.0 + data.rule("command_bonus") / 100.0
 	if target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
 		dmg *= data.rule("vs_vehicle_factor")
 	if mode == "ranged":
@@ -351,6 +353,18 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 		if target.has_trait("evasive"):
 			dmg *= 1.0 - data.rule("evasive_reduction") / 100.0
 	return maxf(0.0, dmg - target.armour())
+
+
+## True when a Captain of the unit's own side stands within command range
+## of `anchor`. A Captain does not command themselves.
+func is_commanded(u: BattleUnit, anchor: Vector2i) -> bool:
+	if not data.rules.has("command_bonus"):
+		return false
+	for other in units:
+		if other != u and other.side == u.side and other.has_trait("command") \
+				and unit_distance(u, anchor, other) <= data.rule("command_radius") + 0.5:
+			return true
+	return false
 
 
 ## What an attack from `from` would do, for the UI and the AI: expected
