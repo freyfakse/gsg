@@ -1,0 +1,326 @@
+extends SceneTree
+## Headless tests for the battle rules and the battle AI.
+## Run: godot --headless --path . -s tests/combat_tests.gd
+
+var _failures := 0
+var _checks := 0
+
+
+func _init() -> void:
+	for method in get_method_list():
+		var n: String = method["name"]
+		if n.begins_with("test_"):
+			call(n)
+	print("%d checks, %d failed" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func check(condition: bool, message: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures += 1
+		printerr("FAIL: " + message)
+
+
+func field(w := 10, h := 8) -> Battle:
+	var b := Battle.create(w, h)
+	b.rng.seed = 1
+	return b
+
+
+func test_movement_costs_terrain() -> void:
+	var b := field()
+	var u := b.add_unit("line", Vector2i(0, 0))
+	check(b.reachable(u).has(Vector2i(4, 0)), "a line warrior moves 4 over open ground")
+	check(not b.reachable(u).has(Vector2i(5, 0)), "but not 5")
+	for x in range(1, 10):
+		b.set_terrain(Vector2i(x, 0), "rough")
+		b.set_terrain(Vector2i(x, 1), "rough")
+	check(b.reachable(u).has(Vector2i(2, 0)), "rough ground costs 2: two cells in reach")
+	check(not b.reachable(u).has(Vector2i(3, 0)), "rough ground costs 2: three cells out of reach")
+
+
+func test_walls_block_movement_and_corners() -> void:
+	var b := field()
+	var u := b.add_unit("line", Vector2i(0, 0))
+	b.set_terrain(Vector2i(1, 0), "wall")
+	b.set_terrain(Vector2i(0, 1), "wall")
+	check(b.reachable(u).size() == 1, "boxed in by walls, a unit cannot cut the corner")
+	check(b.add_unit("line", Vector2i(1, 0)) == null, "no unit can be placed in a wall")
+
+
+func test_enemies_block_and_cells_are_exclusive() -> void:
+	var b := field()
+	var u := b.add_unit("line", Vector2i(0, 0))
+	b.add_unit("line", Vector2i(1, 0))
+	check(not b.reachable(u).has(Vector2i(1, 0)), "cannot stop on an ally")
+	check(b.add_unit("raider", Vector2i(1, 0)) == null, "cannot place on an occupied cell")
+
+
+func test_line_of_sight() -> void:
+	var b := field()
+	check(b.line_of_sight(Vector2i(0, 3), Vector2i(8, 3)), "open ground does not block sight")
+	b.set_terrain(Vector2i(4, 3), "wall")
+	check(not b.line_of_sight(Vector2i(0, 3), Vector2i(8, 3)), "a wall blocks sight")
+	b.set_terrain(Vector2i(4, 3), "water")
+	check(b.line_of_sight(Vector2i(0, 3), Vector2i(8, 3)), "water does not block sight")
+
+
+func test_cover_and_range_lower_damage() -> void:
+	var b := field()
+	var shooter := b.add_unit("line", Vector2i(0, 0))
+	var target := b.add_unit("raider", Vector2i(2, 0))
+	var open_dmg := b.damage_estimate(shooter, target, "ranged", shooter.cell, 1.0)
+	check(is_equal_approx(open_dmg, 22.0), "a full line squad does its full power in the open")
+	b.set_terrain(Vector2i(2, 0), "ruins")
+	check(is_equal_approx(b.damage_estimate(shooter, target, "ranged", shooter.cell, 1.0), 22.0 * 0.65), "ruins cut damage by 35%")
+	b.set_terrain(Vector2i(2, 0), "open")
+	var far := b.add_unit("raider", Vector2i(6, 0))
+	check(b.damage_estimate(shooter, far, "ranged", shooter.cell, 1.0) < open_dmg, "distance lowers damage")
+	var vashari := b.add_unit("vashari_lancer", Vector2i(2, 2))
+	var raider := b.add_unit("raider", Vector2i(2, 3))
+	check(b.damage_estimate(shooter, vashari, "ranged", shooter.cell, 1.0) < b.damage_estimate(shooter, raider, "ranged", shooter.cell, 1.0),
+		"Vashari are harder to hurt")
+
+
+func test_squad_strength_scales_damage() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(3, 0))
+	check(line.models() == 8 and line.max_hp == 40, "a line squad is 8 figures of 5 health")
+	var full := b.damage_estimate(line, raider, "ranged", line.cell, line.strength())
+	line.hp = 28
+	check(line.models() == 6, "a squad at 28 of 40 health has 6 figures left")
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, line.strength()), full * 0.75),
+		"with 6 of 8 figures left it does 75% damage")
+
+
+func test_attack_modes() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var thrall := b.add_unit("bloomborn", Vector2i(1, 1))
+	check(b.attack_mode(line, thrall) == "melee", "adjacent units fight in melee")
+	var far_thrall := b.add_unit("bloomborn", Vector2i(5, 0))
+	check(b.attack_mode(thrall, far_thrall) == "", "allies cannot attack each other")
+	check(b.attack_mode(far_thrall, line) == "", "a thrall has no ranged attack")
+	check(b.attack_mode(line, far_thrall) == "ranged", "a line squad shoots at range")
+
+
+func test_attack_kills_figures_and_squads() -> void:
+	var b := field()
+	var heavy := b.add_unit("heavy", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(3, 0))
+	b.start()
+	var r := b.attack(heavy, raider)
+	check(not r.is_empty() and r["damage"] > 0, "the attack lands")
+	check(raider.models() < 8, "damage kills figures")
+	check(heavy.kills == 8 - raider.models(), "killed figures are credited")
+	for i in 20:
+		if not raider.is_alive():
+			break
+		heavy.has_acted = false
+		heavy.hp = heavy.max_hp
+		b.attack(heavy, raider)
+	check(not raider.is_alive(), "the gang is eventually wiped out")
+	check(b.fallen.has(raider) and not b.units.has(raider), "wiped-out squads leave the field")
+	check(int(b.losses["enemy"]) == 8, "all 8 figures count as losses")
+	check(b.winner() == Battle.TEAM_PLAYER, "with no enemies left the player wins")
+
+
+func test_counterattack() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var thrall := b.add_unit("bloomborn", Vector2i(1, 0))
+	b.start()
+	var f := b.forecast(line, thrall)
+	check(f["counter"] > 0, "the forecast shows a counterattack")
+	var r := b.attack(line, thrall)
+	check(r["counter"] > 0 and line.hp < line.max_hp, "a surviving defender strikes back")
+	var far := b.add_unit("bloomborn", Vector2i(5, 0))
+	b.attack(b.add_unit("scout", Vector2i(0, 3)), far)
+	check(b.unit_by_id(far.id) == null or far.hp < far.max_hp, "a target without a ranged weapon cannot answer fire")
+
+
+func test_artillery_fires_indirectly() -> void:
+	var b := field(16, 10)
+	var art := b.add_unit("levy_artillery", Vector2i(0, 0))
+	check(art != null, "artillery is placed")
+	for y in 10:
+		b.set_terrain(Vector2i(5, y), "wall")
+	var raider := b.add_unit("raider", Vector2i(8, 0))
+	var close := b.add_unit("raider", Vector2i(2, 2))
+	check(b.attack_mode(art, raider) == "ranged", "artillery fires over walls")
+	check(b.attack_mode(art, close) == "", "artillery cannot hit what is too close")
+	b.start()
+	var before := art.hp
+	b.attack(art, raider)
+	check(art.hp == before, "nobody answers artillery fire")
+	art.has_acted = false
+	b.end_turn()
+	b.end_turn()
+	b.move_unit(art, Vector2i(0, 2))
+	check(not b.can_attack(art, raider), "artillery cannot fire after moving")
+
+
+func test_vehicles_are_large() -> void:
+	var b := field()
+	var tank := b.add_unit("levy_tank", Vector2i(2, 2))
+	check(tank != null, "a tank squadron is placed")
+	check(tank.max_models() == 4 and tank.max_hp == 60, "a tank squadron is 4 tanks")
+	for c in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3)]:
+		check(b.unit_at(c) == tank, "the tank covers %s" % c)
+	check(b.add_unit("line", Vector2i(3, 3)) == null, "nothing can stand under a tank")
+	check(b.add_unit("levy_tank", Vector2i(9, 7)) == null, "a tank cannot hang off the map")
+	# A one-cell gap in a wall lets infantry through but not a tank.
+	for y in 8:
+		if y != 4:
+			b.set_terrain(Vector2i(5, y), "wall")
+	b.start()
+	var line := b.add_unit("line", Vector2i(4, 4))
+	check(b.reachable(line).has(Vector2i(6, 4)), "infantry slips through a gap")
+	var through := false
+	tank.cell = Vector2i(3, 4)
+	for c in b.reachable(tank):
+		through = through or c.x >= 6
+	check(not through, "a tank cannot squeeze through a one-cell gap")
+
+
+func test_small_arms_barely_scratch_vehicles() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var heavy := b.add_unit("heavy", Vector2i(0, 2))
+	var tank := b.add_unit("levy_tank", Vector2i(4, 0))
+	var raider := b.add_unit("raider", Vector2i(4, 4))
+	var line_vs_tank := b.damage_estimate(line, tank, "ranged", line.cell, 1.0)
+	var heavy_vs_tank := b.damage_estimate(heavy, tank, "ranged", heavy.cell, 1.0)
+	check(line_vs_tank < heavy_vs_tank / 3.0, "heavy weapons are what kill tanks")
+	check(b.damage_estimate(tank, raider, "ranged", tank.cell, 1.0) > 20.0, "a tank shreds a raider gang")
+
+
+func test_turn_rules() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(9, 7))
+	check(not b.move_unit(line, Vector2i(1, 0)), "nothing moves before the battle starts")
+	b.start()
+	check(not b.move_unit(raider, Vector2i(8, 7)), "enemies cannot move on the player's turn")
+	check(b.move_unit(line, Vector2i(1, 0)), "a unit can move on its turn")
+	check(not b.move_unit(line, Vector2i(2, 0)), "but only once")
+	b.end_turn()
+	check(b.turn_team == Battle.TEAM_ENEMY, "the turn passes to the enemy")
+	check(b.move_unit(raider, Vector2i(8, 7)), "the enemy can now move")
+	b.end_turn()
+	check(b.round_number == 2 and not line.has_moved, "a new round readies the player's units")
+
+
+func test_spores_hurt_non_vael_and_heal_bloom() -> void:
+	var b := field()
+	var trooper := b.add_unit("levy_trooper", Vector2i(0, 0))
+	var warrior := b.add_unit("line", Vector2i(2, 0))
+	var thrall := b.add_unit("bloomborn", Vector2i(5, 5))
+	for c in [Vector2i(0, 0), Vector2i(2, 0), Vector2i(5, 5)]:
+		b.set_terrain(c, "spores")
+	thrall.hp -= 5
+	b.start()
+	b.end_turn()
+	check(trooper.hp == trooper.max_hp - 4, "spores choke a Levy platoon")
+	check(warrior.hp == warrior.max_hp, "Vael-bonded warriors are immune to spores")
+	b.end_turn()
+	check(thrall.hp == thrall.max_hp - 3, "Bloomborn heal on spores")
+
+
+func test_spore_node_spreads() -> void:
+	var b := field()
+	b.add_unit("spore_node", Vector2i(5, 4))
+	b.add_unit("line", Vector2i(0, 0))
+	b.start()
+	b.end_turn()
+	b.end_turn()
+	check(b.terrain.count("spores") == 1, "a spore node spreads one cell of spores a turn")
+
+
+func test_strainkeeper_heals() -> void:
+	var b := field()
+	var keeper := b.add_unit("strainkeeper", Vector2i(0, 0))
+	var line := b.add_unit("line", Vector2i(1, 0))
+	var tank := b.add_unit("levy_tank", Vector2i(0, 1))
+	check(tank != null, "the tank fits")
+	b.add_unit("raider", Vector2i(9, 7))
+	line.hp = 10
+	tank.hp = 10
+	b.start()
+	check(not b.can_heal(keeper, tank), "Strainkeepers cannot heal a tank")
+	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 4, "Strainkeepers put fallen figures back on their feet")
+
+
+func test_ai_closes_in_and_fights() -> void:
+	var b := field(16, 8)
+	b.set_terrain(Vector2i(8, 2), "wall")
+	b.set_terrain(Vector2i(8, 3), "wall")
+	b.set_terrain(Vector2i(8, 4), "wall")
+	var line := b.add_unit("line", Vector2i(1, 3))
+	var thrall := b.add_unit("bloomborn", Vector2i(14, 3))
+	b.start()
+	b.end_turn()
+	var start_dist := Battle.distance(thrall.cell, line.cell)
+	BattleAI.take_turn(b)
+	check(Battle.distance(thrall.cell, line.cell) < start_dist, "the AI advances on the enemy")
+	check(b.turn_team == Battle.TEAM_PLAYER, "the AI ends its turn")
+
+
+func test_ai_battle_finishes() -> void:
+	for preset in BattlePresets.NAMES:
+		if preset == "Empty field":
+			continue
+		var b := BattlePresets.build(preset, 99)
+		check(b.team_units(Battle.TEAM_PLAYER).size() > 0 and b.team_units(Battle.TEAM_ENEMY).size() > 0,
+			"%s has both sides" % preset)
+		b.start()
+		for i in 120:
+			if b.winner() != "":
+				break
+			BattleAI.take_turn(b)
+		check(b.winner() != "", "%s is fought to a finish by the AI on both sides" % preset)
+		check(b.report().length() > 0, "%s has a report" % preset)
+
+
+func test_layout_round_trip() -> void:
+	var b := BattlePresets.build("Raider defence", 5)
+	var copy := Battle.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
+	check(copy.units.size() == b.units.size(), "units survive a save")
+	check(copy.terrain == b.terrain, "terrain survives a save")
+	check(copy.units[0].name == b.units[0].name, "names survive a save")
+
+
+func test_races_have_shapes() -> void:
+	var d := CombatData.load_default()
+	check(d.unit_shape("line") == "square", "humans are squares")
+	check(d.unit_shape("bloomborn") == "circle", "the Bloom are circles")
+	check(d.unit_shape("vashari_blade") == "diamond", "the Vashari are diamonds")
+	for t in d.unit_ids():
+		check(d.races.has(d.units[t].get("race", "")), "%s has a known race" % t)
+
+
+func test_captain_commands_nearby_squads() -> void:
+	var b := field(14, 8)
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(4, 0))
+	var alone := b.damage_estimate(line, raider, "ranged", line.cell, 1.0)
+	var captain := b.add_unit("captain", Vector2i(0, 2))
+	check(captain.max_models() == 4, "a Captain's retinue is 4 figures")
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), alone * 1.15),
+		"a squad within 2 cells of its Captain does 15% more damage")
+	check(alone < b.damage_estimate(line, raider, "ranged", line.cell, 1.0), "command raises damage")
+	captain.cell = Vector2i(0, 5)
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), alone), "out of range, no bonus")
+	var levy := b.add_unit("levy_trooper", Vector2i(1, 5))
+	check(not b.is_commanded(levy, levy.cell), "a Captain commands only the Order")
+	check(not b.is_commanded(captain, captain.cell), "a Captain does not command themselves")
+
+
+func test_levy_platoons_are_large() -> void:
+	var d := CombatData.load_default()
+	var b := field()
+	var platoon := b.add_unit("levy_trooper", Vector2i(0, 0))
+	check(platoon.max_models() == 24, "a Levy platoon is 24 troopers")
+	check(int(d.units["levy_trooper"]["hp_per_model"]) < int(d.units["line"]["hp_per_model"]), "a trooper is frailer than a warrior")

@@ -1,0 +1,64 @@
+extends SceneTree
+## Opens the combat sandbox from the main menu headless, edits a layout,
+## plays a few turns by hand and by AI, and returns to editing.
+## Run: godot --headless --path . -s tests/sandbox_smoke.gd
+
+
+func _initialize() -> void:
+	var main: Control = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main._show_sandbox()
+	await process_frame
+	var sb: CombatSandbox = main._sandbox
+	check(sb != null and sb.battle != null, "the sandbox opens with a scenario")
+	for preset in BattlePresets.NAMES:
+		sb._load_preset(preset)
+		await process_frame
+	sb._load_preset("Raider defence")
+	sb._random_terrain()
+	sb._brush = "ruins"
+	sb._paint(Vector2i(10, 7), MOUSE_BUTTON_LEFT)
+	check(sb.battle.terrain_at(Vector2i(10, 7)) == "ruins", "painting terrain works")
+	sb._brush = "unit:scout"
+	sb._paint(Vector2i(10, 7), MOUSE_BUTTON_LEFT)
+	check(sb.battle.unit_at(Vector2i(10, 7)) != null, "placing a unit works")
+	sb._paint(Vector2i(10, 7), MOUSE_BUTTON_RIGHT)
+	check(sb.battle.unit_at(Vector2i(10, 7)) == null, "right-click removes a unit")
+	sb._width.value = 26
+	sb._resize()
+	check(sb.battle.width == 26, "the map resizes")
+	sb._save_layout()
+	sb._load_layout()
+	var before: int = sb.battle.units.size()
+
+	sb._toggle_battle()
+	check(sb.battle.started, "the battle starts")
+	var mover: BattleUnit = sb.battle.team_units(Battle.TEAM_PLAYER)[0]
+	sb._play_click(mover.cell, MOUSE_BUTTON_LEFT)
+	check(sb._view.selected == mover, "clicking a unit selects it")
+	for c in sb._view.move_cells:
+		if c != mover.cell:
+			sb._play_click(c, MOUSE_BUTTON_LEFT)
+			break
+	check(mover.has_moved, "clicking a blue cell moves the unit")
+	sb._player_ai.button_pressed = true
+	sb._ai_timer.wait_time = 0.01
+	sb._end_turn()
+	for i in 3000:
+		if sb.battle.winner() != "":
+			break
+		await create_timer(0.01).timeout
+	check(sb.battle.winner() != "", "the AI fights the battle to a finish")
+	sb._toggle_battle()
+	check(not sb.battle.started and sb.battle.units.size() == before, "back to editing restores the layout")
+	main._show_setup()
+	await process_frame
+	print("Sandbox smoke OK")
+	quit(0)
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		printerr("FAIL: " + message)
+		quit(1)

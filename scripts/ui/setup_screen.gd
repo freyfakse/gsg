@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal start_requested(settings: CampaignSettings)
 signal load_requested
+signal sandbox_requested
 
 var settings := CampaignSettings.new()
 var _world_ids: Array[String] = []
@@ -98,6 +99,11 @@ func _ready() -> void:
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_button.pressed.connect(func(): load_requested.emit())
 	row.add_child(load_button)
+	var sandbox_button := Button.new()
+	sandbox_button.text = "Combat sandbox"
+	sandbox_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sandbox_button.pressed.connect(func(): sandbox_requested.emit())
+	row.add_child(sandbox_button)
 	var exit_button := Button.new()
 	exit_button.text = "Exit game"
 	exit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

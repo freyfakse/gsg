@@ -1,0 +1,151 @@
+class_name BattleUnit
+extends RefCounted
+## One squad on the battle grid (or a single vehicle, a squad of one).
+##
+## A squad has a number of figures ("models") sharing a pool of health. As it
+## takes damage it loses figures, and its weapons hit as hard as the share of
+## figures it has left. Large units cover size × size cells; `cell` is their
+## top-left corner.
+
+var id: int = 0
+## Key into CombatData.units.
+var type_id: String = ""
+var name: String = ""
+var side: String = ""
+var cell := Vector2i.ZERO
+var hp: int = 1
+var max_hp: int = 1
+var has_moved := false
+var has_acted := false
+## Enemy figures this squad has killed.
+var kills: int = 0
+
+var _type: Dictionary = {}
+
+
+static func create(data: CombatData, type: String, unit_name: String = "") -> BattleUnit:
+	var u := BattleUnit.new()
+	u.type_id = type
+	u._type = data.units[type]
+	u.side = u._type["side"]
+	u.max_hp = u.max_models() * u.hp_per_model()
+	u.hp = u.max_hp
+	u.name = unit_name if unit_name != "" else String(u._type["name"])
+	return u
+
+
+func type_name() -> String:
+	return _type["name"]
+
+
+func letter() -> String:
+	return _type["letter"]
+
+
+func armour() -> int:
+	return int(_type["armour"])
+
+
+func move() -> int:
+	return int(_type["move"])
+
+
+func size() -> int:
+	return int(_type.get("size", 1))
+
+
+func max_models() -> int:
+	return int(_type.get("models", 1))
+
+
+func hp_per_model() -> int:
+	return int(_type.get("hp_per_model", 10))
+
+
+## Figures still standing: a figure counts while any of its health is left.
+func models() -> int:
+	return ceili(float(maxi(hp, 0)) / hp_per_model())
+
+
+## Share of the squad still fighting, which scales its damage.
+func strength() -> float:
+	return float(models()) / max_models()
+
+
+func is_squad() -> bool:
+	return max_models() > 1
+
+
+func ranged() -> Dictionary:
+	return _type["ranged"]
+
+
+func melee() -> Dictionary:
+	return _type["melee"]
+
+
+func has_ranged() -> bool:
+	return int(ranged().get("range", 0)) > 0 and int(ranged().get("power", 0)) > 0
+
+
+func has_melee() -> bool:
+	return int(melee().get("power", 0)) > 0
+
+
+func is_indirect() -> bool:
+	return has_ranged() and bool(ranged().get("indirect", false))
+
+
+func min_range() -> int:
+	return int(ranged().get("min_range", 0))
+
+
+func has_trait(t: String) -> bool:
+	return t in _type["traits"]
+
+
+func is_alive() -> bool:
+	return hp > 0
+
+
+## Every cell the unit covers.
+func cells() -> Array[Vector2i]:
+	return cells_at(cell)
+
+
+func cells_at(anchor: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for dy in size():
+		for dx in size():
+			out.append(anchor + Vector2i(dx, dy))
+	return out
+
+
+func covers(c: Vector2i) -> bool:
+	return c.x >= cell.x and c.y >= cell.y and c.x < cell.x + size() and c.y < cell.y + size()
+
+
+func is_done() -> bool:
+	return has_acted or (has_moved and not can_act_after_moving())
+
+
+func can_act_after_moving() -> bool:
+	return (has_ranged() and not is_indirect()) or has_melee() or has_trait("heal")
+
+
+func to_dict() -> Dictionary:
+	return {
+		"id": id, "type": type_id, "name": name, "x": cell.x, "y": cell.y,
+		"hp": hp, "moved": has_moved, "acted": has_acted, "kills": kills,
+	}
+
+
+static func from_dict(data: CombatData, d: Dictionary) -> BattleUnit:
+	var u := create(data, d["type"], d["name"])
+	u.id = int(d["id"])
+	u.cell = Vector2i(int(d["x"]), int(d["y"]))
+	u.hp = mini(int(d["hp"]), u.max_hp)
+	u.has_moved = d.get("moved", false)
+	u.has_acted = d.get("acted", false)
+	u.kills = int(d.get("kills", 0))
+	return u

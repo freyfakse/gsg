@@ -50,7 +50,48 @@ strategy game: design doc").
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
 
-Battles are abstracted for now: cohorts stationed at a threatened world push
+### Combat sandbox
+
+**Combat sandbox** on the start screen opens a test bench for the battle layer
+(also runnable on its own: `scenes/combat_sandbox.tscn`, F6 in the editor).
+
+- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike,
+  Empty field) or start from scratch. Pick a brush on the left and left-click
+  or drag on the grid to paint terrain or place units for any side;
+  right-click removes a unit. Random terrain, resize, and save/load one layout.
+- **Battle:** Start battle. The Order and Levy move first. Click a unit to see
+  where it can move (blue) and which enemies it can attack (red ring, labelled
+  with the figures it would kill, ✕ if it would wipe them out); click to move,
+  then click a target to attack. Strainkeepers heal a green-ringed ally on
+  right-click. Space ends the turn. The AI plays the enemy by default; tick the
+  second box to let it play your side too, or untick the first to play both
+  sides by hand. "Back to editing" restores the layout.
+- **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
+  health pool (vehicles come in squadrons of 4). Damage kills figures, and a squad
+  hits only as hard as the share of figures it has left. A defender that
+  survives strikes back at once with its remaining strength. Damage is mostly
+  predictable: weapon power, cut by cover, armour, range and Vashari evasion,
+  with ±10% luck. Small arms do 30% to vehicles; anti-vehicle weapons do full
+  damage. Each unit moves once (8 directions, terrain move cost) and then
+  attacks or heals once. Ranged attacks need line of sight (ruins and walls
+  block it).
+- **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
+  cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
+  Vashari strike field one). A Captain gives their own squads within 2 cells
+  +15% damage. The Levy brings platoons of 24 frail troopers and squadrons of
+  4 vehicles.
+- **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
+  artillery** fires indirectly over walls at range 3 to 10, cannot fire after
+  moving, and is never counterattacked.
+- **Bloom spores** choke anyone not Vael-bonded, heal the Bloom, and spore
+  nodes spread them every turn.
+- **Looks:** squads are drawn as clusters of figures (fallen ones faint),
+  vehicles as one large shape, in their side's colour and their race's shape: humans
+  (the Order, Levy and raiders) are squares, the Bloom circles, the Vashari
+  diamonds. Shapes are set per race in `data/combat.json`.
+- **Tuning:** every unit and terrain number lives in `data/combat.json`.
+
+Battles in the campaign are still abstracted for now: cohorts stationed at a threatened world push
 the threat back and sometimes take losses. Autoresolved battles with reports
 are the next milestone.
 
@@ -61,6 +102,8 @@ are the next milestone.
 | `data/sector.json` | Worlds, lanes and starting threats. Edit this to change the map. |
 | `scripts/core/` | Game rules with no UI: `game_state.gd` runs the monthly turn and holds the balance numbers at the top; `save_system.gd` handles save files. |
 | `scripts/ui/` | Setup screen, game screen (banner, pages, world card), Escape menu and the sector map drawing. |
+| `data/combat.json` | Unit types, terrain types and hit-chance rules for battles. |
+| `scripts/combat/` | Battle rules with no UI: grid, units, attacks, turns (`battle.gd`), the AI and sandbox scenarios. |
 | `tests/` | Headless tests. |
 
 ## Tests
@@ -69,4 +112,6 @@ are the next milestone.
 godot --headless --path . --import            # first time only, registers classes
 godot --headless --path . -s tests/run_tests.gd
 godot --headless --path . -s tests/ui_smoke.gd
+godot --headless --path . -s tests/combat_tests.gd
+godot --headless --path . -s tests/sandbox_smoke.gd
 ```

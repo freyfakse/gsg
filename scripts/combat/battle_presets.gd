@@ -1,0 +1,107 @@
+class_name BattlePresets
+extends RefCounted
+## Ready-made sandbox scenarios and a random terrain generator.
+
+const NAMES := ["Raider defence", "Bloom purge", "Vashari strike", "Empty field"]
+
+
+static func build(preset: String, rng_seed: int = 0) -> Battle:
+	var b := Battle.create(22, 14)
+	if rng_seed != 0:
+		b.rng.seed = rng_seed
+	else:
+		b.rng.randomize()
+	match preset:
+		"Raider defence":
+			scatter_terrain(b, 0.10, 0.06)
+			_rect(b, Rect2i(3, 4, 1, 6), "wall")
+			_rect(b, Rect2i(2, 3, 3, 1), "ruins")
+			_rect(b, Rect2i(2, 10, 3, 1), "ruins")
+			_place(b, ["levy_artillery"], Rect2i(0, 6, 2, 2))
+			_place(b, ["line", "heavy", "strainkeeper"], Rect2i(1, 3, 2, 8))
+			_place(b, ["levy_tank", "levy_trooper", "levy_trooper", "levy_trooper"], Rect2i(4, 2, 3, 10))
+			_place(b, ["raider", "raider", "raider", "raider", "raider", "raider", "raider", "raider", "raider", "raider_gunner", "raider_gunner", "raider_gunner", "raider_gunner"], Rect2i(16, 1, 5, 12))
+		"Bloom purge":
+			scatter_terrain(b, 0.08, 0.04)
+			_rect(b, Rect2i(14, 3, 6, 8), "spores")
+			_place(b, ["captain", "line", "line", "line", "assault", "heavy", "scout", "strainkeeper"], Rect2i(1, 2, 3, 10))
+			_place(b, ["spore_node", "spore_node"], Rect2i(17, 5, 2, 4))
+			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn"], Rect2i(12, 1, 8, 12))
+		"Vashari strike":
+			scatter_terrain(b, 0.06, 0.12)
+			_rect(b, Rect2i(10, 0, 2, 4), "water")
+			_rect(b, Rect2i(10, 10, 2, 4), "water")
+			_place(b, ["captain", "line", "line", "line", "heavy", "heavy", "scout", "strainkeeper"], Rect2i(1, 2, 3, 10))
+			_place(b, ["vashari_blade", "vashari_blade", "vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer", "vashari_lancer"], Rect2i(18, 2, 3, 10))
+		_:
+			pass
+	return b
+
+
+## Sprinkles clumps of rough ground and ruins over open ground.
+static func scatter_terrain(b: Battle, rough_share: float, ruins_share: float) -> void:
+	var cells := b.width * b.height
+	for i in roundi(cells * rough_share / 3.0):
+		_clump(b, "rough", 3)
+	for i in roundi(cells * ruins_share / 3.0):
+		_clump(b, "ruins", 3)
+
+
+static func random_map(b: Battle) -> void:
+	b.terrain.fill("open")
+	scatter_terrain(b, 0.12, 0.08)
+	if b.rng.randf() < 0.6:
+		var x := b.rng.randi_range(4, b.width - 6)
+		var y := b.rng.randi_range(1, b.height - 6)
+		_rect(b, Rect2i(x, y, b.rng.randi_range(2, 4), b.rng.randi_range(2, 4)), "water")
+	for i in b.rng.randi_range(1, 3):
+		var x := b.rng.randi_range(3, b.width - 4)
+		var y := b.rng.randi_range(0, b.height - 5)
+		if b.rng.randf() < 0.5:
+			_rect(b, Rect2i(x, y, 1, b.rng.randi_range(3, 5)), "wall")
+		else:
+			_rect(b, Rect2i(x, y, b.rng.randi_range(3, 5), 1), "wall")
+	# Drop anyone now standing in a wall or water.
+	for u in b.units.duplicate():
+		if not b.is_passable(u.cell):
+			b.units.erase(u)
+	b.changed.emit()
+
+
+static func _clump(b: Battle, id: String, size: int) -> void:
+	var c := Vector2i(b.rng.randi_range(0, b.width - 1), b.rng.randi_range(0, b.height - 1))
+	for i in size:
+		if b.in_bounds(c):
+			b.terrain[c.y * b.width + c.x] = id
+		c += Battle.DIRS[b.rng.randi_range(0, 3)]
+
+
+static func _rect(b: Battle, r: Rect2i, id: String) -> void:
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if b.in_bounds(Vector2i(x, y)):
+				b.terrain[y * b.width + x] = id
+
+
+## Places units on random free, passable cells inside the area.
+static func _place(b: Battle, types: Array, area: Rect2i) -> void:
+	var free: Array[Vector2i] = []
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var c := Vector2i(x, y)
+			if not b.in_bounds(c):
+				continue
+			if not b.is_passable(c):
+				b.terrain[y * b.width + x] = "open"
+			free.append(c)
+	for t in types:
+		# Shuffle with the battle's own generator so seeded layouts repeat.
+		for i in range(free.size() - 1, 0, -1):
+			var j := b.rng.randi_range(0, i)
+			var tmp := free[i]
+			free[i] = free[j]
+			free[j] = tmp
+		for i in free.size():
+			if b.add_unit(t, free[i]) != null:
+				free.remove_at(i)
+				break
