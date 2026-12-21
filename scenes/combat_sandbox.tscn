@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://1q6njica0cxt"]
 
-[ext_resource type="Script" path="res://scripts/ui/combat_sandbox.gd" id="1"]
+[ext_resource type="Script" uid="uid://cssmxi8j4o8b2" path="res://scripts/ui/combat_sandbox.gd" id="1"]
 
-[node name="CombatSandbox" type="Control"]
+[node name="CombatSandbox" type="Control" unique_id=1573039449]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
