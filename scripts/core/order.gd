@@ -17,6 +17,8 @@ var cohorts: Array[Cohort] = []
 var ships: Array[Ship] = []
 ## Kinds of squad cohorts can be made of, in the order plans are filled.
 var designs: Array[SquadDesign] = SquadDesign.defaults()
+## Ships being built or refitted at home. They can't move or carry anyone.
+var shipyard: Array[Ship] = []
 ## Passed their trials, waiting to be bonded.
 var candidates: Array[Warrior] = []
 ## Bonded and in the novitiate: [{"warrior": Warrior, "months_left": int}]
@@ -112,8 +114,11 @@ func to_dict() -> Dictionary:
 	var ss: Array = []
 	for s in ships:
 		ss.append(s.to_dict())
+	var yard: Array = []
+	for s in shipyard:
+		yard.append(s.to_dict())
 	return {
-		"ships": ss, "designs": designs.map(func(sd): return sd.to_dict()),
+		"ships": ss, "shipyard": yard, "designs": designs.map(func(sd): return sd.to_dict()),
 		"name": name, "colour": [colour.r, colour.g, colour.b, colour.a], "base": base, "home_world": home_world,
 		"strain": strain, "trials": trials, "cohorts": cs, "candidates": cands,
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
@@ -140,6 +145,8 @@ static func from_dict(d: Dictionary) -> Order:
 		o.designs.clear()
 		for sd in d["designs"]:
 			o.designs.append(SquadDesign.from_dict(sd))
+	for sd in d.get("shipyard", []):
+		o.shipyard.append(Ship.from_dict(sd))
 	for wd in d["candidates"]:
 		o.candidates.append(Warrior.from_dict(wd))
 	for nd in d["novices"]:

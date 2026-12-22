@@ -21,6 +21,7 @@ func _initialize() -> void:
 	world.threat_kind = World.THREAT_RAIDERS
 	world.threat = 30.0
 	var ship: Ship = gs.order.ships[0]
+	ship.fittings = [Ship.DROP_PODS]
 	gs.load_cohort(gs.order.cohort(2), ship)
 	gs.move_ship(ship, "kessaly")
 	game._end_month()
@@ -45,7 +46,11 @@ func _initialize() -> void:
 	check(screen._picked == squad, "clicking a squad picks it up")
 	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_LEFT)
 	check(squad.cell == Vector2i(0, 0), "clicking a free cell places it")
-	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
+	screen._on_cell_pressed(squad.cell, MOUSE_BUTTON_LEFT)
+	var drop: Vector2i = screen._view.drop_cells.keys()[-1]
+	screen._on_cell_pressed(drop, MOUSE_BUTTON_LEFT)
+	check(squad.cell == drop and screen.siege.in_pod(squad), "clicking an amber cell sends it by drop pod")
+	screen._on_cell_pressed(drop, MOUSE_BUTTON_RIGHT)
 	check(not screen.siege.is_deployed(squad), "right-click holds it back")
 
 	var month := gs.month_index

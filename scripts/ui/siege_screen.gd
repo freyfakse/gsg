@@ -155,10 +155,15 @@ func _refresh() -> void:
 func _refresh_deployment() -> void:
 	_view.selected = _picked
 	_view.move_cells = siege.deploy_cells(_picked) if _picked else {}
+	_view.drop_cells = siege.pod_cells(_picked) if _picked else {}
 	var out := siege.deployed().size()
 	_deploy_count.text = "Your squads: %d of %d deployed" % [out, siege.squads.size()]
+	for ship in siege.pod_ships:
+		_deploy_count.text += "\n%s drop pods: %d of %d used" % [ship.name, siege.pods_used(ship), ship.drop_pods()]
 	_begin_button.disabled = out == 0
 	_hint.text = "Click a squad, then a blue cell to place it. Right-click a squad on the map to hold it back."
+	if not siege.pod_ships.is_empty():
+		_hint.text += " Squads aboard a ship with drop pods can also land on any amber cell."
 	for child in _squad_list.get_children():
 		_squad_list.remove_child(child)
 		child.queue_free()
@@ -167,7 +172,7 @@ func _refresh_deployment() -> void:
 		if siege.cohort_of[u.id] != cohort:
 			cohort = siege.cohort_of[u.id]
 			_squad_list.add_child(_heading(cohort.display_name()))
-		var b := _button("%s · %d%s" % [u.name, u.models(), "" if siege.is_deployed(u) else " · in reserve"], _pick.bind(u))
+		var b := _button("%s · %d%s" % [u.name, u.models(), _squad_status(u)], _pick.bind(u))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
 		b.toggle_mode = true
@@ -175,6 +180,12 @@ func _refresh_deployment() -> void:
 		if not siege.is_deployed(u):
 			b.modulate = Color(1, 1, 1, 0.6)
 		_squad_list.add_child(b)
+
+
+func _squad_status(u: BattleUnit) -> String:
+	if not siege.is_deployed(u):
+		return " · in reserve"
+	return " · drop pod" if siege.in_pod(u) else ""
 
 
 # --- Aftermath ---------------------------------------------------------------

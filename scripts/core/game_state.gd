@@ -20,6 +20,8 @@ const UPKEEP_PER_NOVICE := 0.5
 const RAISE_COHORT_COST := 400
 const SHIP_COST := 600
 const SHIP_MATERIEL := 100
+## Months to build a standard hull. Fittings (see Ship.FITTINGS) add to it.
+const SHIP_MONTHS := 6
 const MATERIEL_FROM_FORGES := 10
 ## Placeholder benefits of a home world, until planets get proper holdings.
 const HOME_WORLD_MATERIEL := 10
@@ -132,7 +134,15 @@ func _create_starting_fleet(strength: CampaignSettings.Strength) -> void:
 			_new_ship(order.home_world)
 
 
+## A ship ready for service.
 func _new_ship(world_id: String) -> Ship:
+	var ship := _design_ship(world_id)
+	order.ships.append(ship)
+	return ship
+
+
+## A ship that is not part of the fleet yet.
+func _design_ship(world_id: String) -> Ship:
 	var ship := Ship.new()
 	ship.id = _next_ship_id
 	_next_ship_id += 1
@@ -140,7 +150,6 @@ func _new_ship(world_id: String) -> Ship:
 	if ship.id > Ship.NAMES.size():
 		ship.name += " %s" % ["II", "III", "IV", "V"][mini(floori((ship.id - 1) / float(Ship.NAMES.size())) - 1, 3)]
 	ship.location = world_id
-	order.ships.append(ship)
 	return ship
 
 
@@ -233,7 +242,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	gs.pending_sieges.assign(d.get("pending_sieges", []))
 	gs.order = Order.from_dict(d["order"])
 	gs._next_ship_id = int(d.get("next_ship_id", 1))
-	if gs.order.ships.is_empty():
+	if gs.order.ships.is_empty() and gs.order.shipyard.is_empty():
 		# Saves from before ships existed.
 		gs._create_starting_fleet(CampaignSettings.Strength.HALF)
 	return gs
@@ -355,15 +364,104 @@ func ships_at(world_id: String) -> Array[Ship]:
 	return out
 
 
-func build_ship() -> Ship:
-	if order.credits < SHIP_COST or order.materiel < SHIP_MATERIEL:
+## Price and building time of a new ship: {"credits", "materiel", "months"}.
+func ship_cost(fittings: Array[String]) -> Dictionary:
+	var cost := _fittings_cost(fittings)
+	cost["credits"] += SHIP_COST
+	cost["materiel"] += SHIP_MATERIEL
+	cost["months"] += SHIP_MONTHS
+	return cost
+
+
+## Refits only charge for what is added. Taking fittings out is free, but
+## still takes a month and refunds nothing.
+func refit_cost(ship: Ship, fittings: Array[String]) -> Dictionary:
+	var added := fittings.duplicate()
+	for f in ship.fittings:
+		added.erase(f)
+	var cost := _fittings_cost(added)
+	cost["months"] = maxi(1, cost["months"])
+	return cost
+
+
+func _fittings_cost(fittings: Array[String]) -> Dictionary:
+	var cost := {"credits": 0, "materiel": 0, "months": 0}
+	for f in fittings:
+		for key in cost:
+			cost[key] += Ship.FITTINGS[f][key]
+	return cost
+
+
+func _yard_problem(fittings: Array[String], cost: Dictionary) -> String:
+	if fittings.size() > Ship.SLOTS:
+		return "A ship has room for %d fittings." % Ship.SLOTS
+	if order.credits < cost["credits"]:
+		return "Not enough credits."
+	if order.materiel < cost["materiel"]:
+		return "Not enough materiel."
+	return ""
+
+
+## Why a ship like this can't be built, or "" if it can.
+func build_problem(fittings: Array[String]) -> String:
+	return _yard_problem(fittings, ship_cost(fittings))
+
+
+## Starts building a ship at home. It joins the fleet when the yard is done.
+func build_ship(fittings: Array[String] = []) -> Ship:
+	if build_problem(fittings) != "":
 		return null
-	order.credits -= SHIP_COST
-	order.materiel -= SHIP_MATERIEL
-	var ship := _new_ship(order.home_world)
-	log_event("The %s joins the fleet at %s." % [ship.name, sector.get_world(order.home_world).name])
+	var cost := ship_cost(fittings)
+	order.credits -= cost["credits"]
+	order.materiel -= cost["materiel"]
+	var ship := _lay_down(fittings)
+	log_event("Work begins on the %s at %s (%d months)." % [ship.name, sector.get_world(order.home_world).name, ship.yard_months])
 	changed.emit()
 	return ship
+
+
+func _lay_down(fittings: Array[String]) -> Ship:
+	var ship := _design_ship(order.home_world)
+	ship.fittings = fittings.duplicate()
+	ship.yard_months = ship_cost(fittings)["months"]
+	order.shipyard.append(ship)
+	return ship
+
+
+## Why a ship can't enter the yard at all, or "" if it can.
+func dock_problem(ship: Ship) -> String:
+	if ship.is_travelling() or ship.location != order.home_world:
+		return "Refits are done at %s." % sector.get_world(order.home_world).name
+	if not order.cohorts_aboard(ship).is_empty():
+		return "Unload its cohorts first."
+	return ""
+
+
+## Why a ship can't be given these fittings, or "" if it can.
+func refit_problem(ship: Ship, fittings: Array[String]) -> String:
+	var problem := dock_problem(ship)
+	if problem != "":
+		return problem
+	if Ship.describe(fittings) == ship.fittings_text():
+		return "Nothing to change."
+	return _yard_problem(fittings, refit_cost(ship, fittings))
+
+
+## Takes a ship out of the fleet and into the yard until its refit is done.
+func refit_ship(ship: Ship, fittings: Array[String]) -> bool:
+	if refit_problem(ship, fittings) != "":
+		return false
+	var cost := refit_cost(ship, fittings)
+	order.credits -= cost["credits"]
+	order.materiel -= cost["materiel"]
+	ship.fittings = fittings.duplicate()
+	ship.yard_months = cost["months"]
+	ship.refitting = true
+	order.ships.erase(ship)
+	order.shipyard.append(ship)
+	log_event("The %s enters the yard for a refit (%d months)." % [ship.name, ship.yard_months])
+	changed.emit()
+	return true
 
 
 func raise_cohort_cost() -> int:
@@ -404,7 +502,8 @@ func bond_candidates(count: int) -> int:
 	return survived
 
 
-## Raise a new, empty cohort at home. Fleet-based orders build its ship too.
+## Raise a new, empty cohort at home. Fleet-based orders start on its ship
+## too; the cohort waits at home until the ship is built.
 func raise_cohort() -> Cohort:
 	if order.credits < raise_cohort_cost():
 		return null
@@ -414,9 +513,8 @@ func raise_cohort() -> Cohort:
 	var text := "The %s is raised." % c.display_name()
 	if order.base == CampaignSettings.Base.FLEET:
 		order.credits -= SHIP_COST
-		var ship := _new_ship(order.home_world)
-		c.ship_id = ship.id
-		text += " The %s is built to carry it." % ship.name
+		var ship := _lay_down([])
+		text += " Work begins on the %s to carry it (%d months)." % [ship.name, ship.yard_months]
 	if order.cohorts.size() > SIZE_CAP_COHORTS:
 		text += " The Assembly notes that the order now exceeds its Charter."
 	log_event(text)
@@ -575,7 +673,7 @@ func prepare_siege(world_id: String) -> Siege:
 	if siege_problem(world_id) != "":
 		return null
 	var battle_seed := hash("%s/%d/%d" % [world_id, month_index, rng.seed])
-	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed)
+	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed, ships_at(world_id))
 
 
 ## Carries a finished (or abandoned) battle back into the campaign. Returns
@@ -687,6 +785,7 @@ func _worlds_under_heavy_threat() -> int:
 
 func end_turn() -> void:
 	_advance_travel()
+	_advance_shipyard()
 	_age_and_heal()
 	_grow_vael()
 	_economy()
@@ -711,6 +810,19 @@ func _advance_travel() -> void:
 			log_event("The %s arrives over %s." % [ship.name, sector.get_world(ship.location).name])
 			if not order.cohorts_aboard(ship).is_empty() and not pending_sieges.has(ship.location):
 				pending_sieges.append(ship.location)
+
+
+func _advance_shipyard() -> void:
+	for ship in order.shipyard.duplicate():
+		ship.yard_months -= 1
+		if ship.yard_months > 0:
+			continue
+		ship.yard_months = 0
+		order.shipyard.erase(ship)
+		order.ships.append(ship)
+		log_event("The %s %s at %s." % [ship.name, "returns to service" if ship.refitting else "joins the fleet",
+			sector.get_world(ship.location).name])
+		ship.refitting = false
 
 
 func _age_and_heal() -> void:

@@ -21,13 +21,16 @@ var squads: Array[BattleUnit] = []
 var members: Dictionary = {}
 ## Unit id -> the cohort the squad belongs to.
 var cohort_of: Dictionary = {}
+## Ships overhead whose drop pods can land squads from the cohorts aboard them.
+var pod_ships: Array[Ship] = []
 ## Figures the Levy garrison would have at full strength.
 var levy_full: int = 0
 ## Enemy health when the battle was set up.
 var enemy_hp: int = 0
 
 
-static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[SquadDesign], battle_seed: int) -> Siege:
+static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[SquadDesign], battle_seed: int,
+		ships: Array[Ship] = []) -> Siege:
 	var s := Siege.new()
 	s.world = siege_world
 	s.battle = BattlePresets.build_siege(siege_world.threat_kind, siege_world.threat,
@@ -43,6 +46,9 @@ static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[Sq
 			s.enemy_hp += u.hp
 	for c in cohorts:
 		s._muster(c, designs)
+		for ship in ships:
+			if ship.id == c.ship_id and ship.drop_pods() > 0 and not s.pod_ships.has(ship):
+				s.pod_ships.append(ship)
 	return s
 
 
@@ -92,11 +98,44 @@ func deploy_cells(u: BattleUnit) -> Dictionary:
 
 
 func deploy(u: BattleUnit, c: Vector2i) -> bool:
-	if not deploy_cells(u).has(c):
+	if not deploy_cells(u).has(c) and not pod_cells(u).has(c):
 		return false
 	_place(u, c)
 	battle.changed.emit()
 	return true
+
+
+## The ship whose drop pods this squad can use, or null.
+func pod_ship(u: BattleUnit) -> Ship:
+	for ship in pod_ships:
+		if cohort_of.has(u.id) and cohort_of[u.id].ship_id == ship.id:
+			return ship
+	return null
+
+
+## Whether a squad is set to land by pod: deployed outside the landing zone.
+func in_pod(u: BattleUnit) -> bool:
+	return is_deployed(u) and not BattlePresets.SIEGE_DEPLOY_ZONE.has_point(u.cell)
+
+
+func pods_used(ship: Ship) -> int:
+	return squads.filter(func(u): return in_pod(u) and pod_ship(u) == ship).size()
+
+
+## Free cells outside the landing zone where a drop pod can put this squad.
+func pod_cells(u: BattleUnit) -> Dictionary:
+	var out := {}
+	var ship := pod_ship(u)
+	if not can_command(u) or ship == null:
+		return out
+	if not in_pod(u) and pods_used(ship) >= ship.drop_pods():
+		return out
+	for y in battle.height:
+		for x in battle.width:
+			var c := Vector2i(x, y)
+			if not BattlePresets.SIEGE_DEPLOY_ZONE.has_point(c) and battle.is_free_for(u, c):
+				out[c] = 0
+	return out
 
 
 func _place(u: BattleUnit, c: Vector2i) -> void:
