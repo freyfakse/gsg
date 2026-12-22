@@ -12,6 +12,10 @@ var warriors: Array[Warrior] = []
 var location: String = ""
 ## Id of the ship carrying the cohort, or 0 when it is on the ground.
 var ship_id: int = 0
+## Planned squads: SquadDesign id -> how many. Empty means no plan.
+var makeup: Dictionary = {}
+## Weapon sets the cohort owns: weapon id -> how many squads it can arm.
+var equipment: Dictionary = {}
 
 
 static func create(cohort_number: int, world_id: String) -> Cohort:
@@ -42,6 +46,13 @@ func free_places() -> int:
 	return capacity - warriors.size()
 
 
+func planned_squads() -> int:
+	var n := 0
+	for id in makeup:
+		n += makeup[id]
+	return n
+
+
 func is_aboard() -> bool:
 	return ship_id != 0
 
@@ -70,7 +81,7 @@ func to_dict() -> Dictionary:
 		ws.append(w.to_dict())
 	return {
 		"number": number, "capacity": capacity, "location": location,
-		"ship_id": ship_id, "warriors": ws,
+		"ship_id": ship_id, "warriors": ws, "makeup": makeup, "equipment": equipment,
 	}
 
 
@@ -80,6 +91,11 @@ static func from_dict(d: Dictionary) -> Cohort:
 	c.capacity = int(d["capacity"])
 	c.location = d["location"]
 	c.ship_id = int(d.get("ship_id", 0))
+	# JSON turns whole numbers into floats and number keys into text.
+	for id in d.get("makeup", {}):
+		c.makeup[int(id)] = int(d["makeup"][id])
+	for id in d.get("equipment", {}):
+		c.equipment[id] = int(d["equipment"][id])
 	for wd in d["warriors"]:
 		c.warriors.append(Warrior.from_dict(wd))
 	return c

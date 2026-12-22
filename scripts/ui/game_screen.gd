@@ -38,12 +38,14 @@ var _toast_tween: Tween
 var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
+var _army_page: ArmyPage
 ## The deployment dialogue or battle in progress, if any.
 var _siege_screen: SiegeScreen
 
 
 func setup(game_state: GameState) -> void:
 	state = game_state
+	_army_page = ArmyPage.new(self)
 	_build()
 	state.changed.connect(_refresh)
 	_map.selected_world = state.order.home_world
@@ -316,7 +318,7 @@ func _refresh_page() -> void:
 	_page_title.text = PAGE_TITLES[open_page]
 	match open_page:
 		"HQ": _page_hq()
-		"Army": _page_army()
+		"Army": _army_page.build(_page_body)
 		"Fleet": _page_fleet()
 		"Recruitment": _page_recruitment()
 		"Diplomacy": _page_diplomacy()
@@ -354,42 +356,6 @@ func _page_hq() -> void:
 	_page_body.add_child(_button(raise_text,
 		func(): state.raise_cohort(), o.credits < state.raise_cohort_cost(),
 		"The Charter allows %d cohorts. More is possible, but costs standing every month." % GameState.SIZE_CAP_COHORTS))
-
-
-func _page_army() -> void:
-	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(0, 250)
-	list.focus_mode = Control.FOCUS_NONE
-	for c in state.order.cohorts:
-		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, _cohort_where(c)])
-	if _selected_cohort - 1 < list.item_count:
-		list.select(_selected_cohort - 1)
-	list.item_selected.connect(func(i): _select_cohort(i + 1))
-	_page_body.add_child(list)
-
-	var c := state.order.cohort(_selected_cohort)
-	if c == null:
-		return
-	var actions := HBoxContainer.new()
-	_page_body.add_child(actions)
-	if c.is_aboard():
-		actions.add_child(_button("Select its ship", func(): _select_ship(c.ship_id)))
-		actions.add_child(_button("Unload", func(): state.unload_cohort(c), state.cohort_in_transit(c)))
-	actions.add_child(_button("Promote veterans", func(): state.promote_veterans(c), c.number == 1,
-		"Move this cohort's veterans into the First Cohort (both on the ground at the same world)."))
-
-	var veterans := 0
-	for w in c.warriors:
-		if w.is_veteran():
-			veterans += 1
-	var t := "[b]%s[/b] · %d fit of %d · %d veterans\n" % [c.display_name(), c.fit_strength(), c.strength(), veterans]
-	if c.strength() == 0:
-		t += "[i]This cohort exists only on the rolls. Novices will fill it.[/i]"
-	for i in mini(c.warriors.size(), 150):
-		t += c.warriors[i].summary() + "\n"
-	var detail := _rich()
-	detail.text = t
-	_page_body.add_child(detail)
 
 
 func _page_recruitment() -> void:

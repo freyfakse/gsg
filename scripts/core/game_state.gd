@@ -27,6 +27,9 @@ const HOME_WORLD_RECRUIT_MULT := 2.0
 ## Ships a planet-based order starts with, by Strength setting.
 const HOMEWORLD_START_SHIPS := [3, 2, 1]
 
+## Warriors each cohort can retrain a month to fit its planned makeup.
+const RETRAIN_PER_MONTH := 4
+
 const VAEL_PER_KEEPER_PER_YEAR := 1.5
 const STRAIN_YIELD := [1.0, 0.5, 0.0]
 const BONDING_REJECTION := [0.10, 0.35, 1.0]
@@ -445,6 +448,91 @@ func set_trials(t: Order.Trials) -> void:
 	changed.emit()
 
 
+# --- Squad designs and cohort makeup -----------------------------------------
+
+## A new design, copied from an existing one if given.
+func add_design(from: SquadDesign = null) -> SquadDesign:
+	var id := 1
+	for d in order.designs:
+		id = maxi(id, d.id + 1)
+	var design := SquadDesign.create(id, "New squad", "line")
+	if from:
+		design.name = from.name + " (copy)"
+		design.type = from.type
+		design.weapon = from.weapon
+		design.specialist = from.specialist
+	order.designs.append(design)
+	changed.emit()
+	return design
+
+
+## Changes a design everywhere it is used. A weapon the type can't carry is
+## swapped for standard arms.
+func edit_design(design: SquadDesign, type: String, weapon: String, specialist: String) -> void:
+	design.type = type
+	design.weapon = weapon if CombatData.load_default().weapons_for(type).has(weapon) else ""
+	design.specialist = specialist
+	changed.emit()
+
+
+## Drops a design from the list and from every cohort's plan.
+func remove_design(design: SquadDesign) -> void:
+	order.designs.erase(design)
+	for c in order.cohorts:
+		c.makeup.erase(design.id)
+	changed.emit()
+
+
+## Plans `count` squads of a design in a cohort, as far as there is room.
+func plan_squads(c: Cohort, design: SquadDesign, count: int) -> void:
+	var others: int = c.planned_squads() - c.makeup.get(design.id, 0)
+	count = clampi(count, 0, CohortPlan.max_squads(c) - others)
+	if count == 0:
+		c.makeup.erase(design.id)
+	else:
+		c.makeup[design.id] = count
+	changed.emit()
+
+
+func clear_plan(c: Cohort) -> void:
+	c.makeup.clear()
+	changed.emit()
+
+
+## Gives every other regular cohort the same plan. The First Cohort is twice
+## the size, so it keeps its own.
+func copy_plan(from: Cohort) -> int:
+	var n := 0
+	for c in order.cohorts:
+		if c != from and c.capacity == from.capacity:
+			c.makeup = from.makeup.duplicate()
+			n += 1
+	changed.emit()
+	return n
+
+
+## Materiel it takes to arm every squad a cohort has planned.
+func equip_cost(c: Cohort) -> int:
+	var cost := 0
+	var missing := CohortPlan.missing_weapons(c, order.designs)
+	for id in missing:
+		cost += missing[id] * int(CombatData.load_default().weapon(id)["cost"])
+	return cost
+
+
+## Buys the weapons a cohort's plan lacks. They stay with the cohort for good.
+func equip_cohort(c: Cohort) -> bool:
+	var cost := equip_cost(c)
+	if cost == 0 or cost > order.materiel:
+		return false
+	order.materiel -= cost
+	var missing := CohortPlan.missing_weapons(c, order.designs)
+	for id in missing:
+		c.equipment[id] = int(c.equipment.get(id, 0)) + missing[id]
+	changed.emit()
+	return true
+
+
 # --- Sieges ------------------------------------------------------------------
 
 ## Cohorts that can fight at a world: on the ground there, or in orbit over it.
@@ -487,7 +575,7 @@ func prepare_siege(world_id: String) -> Siege:
 	if siege_problem(world_id) != "":
 		return null
 	var battle_seed := hash("%s/%d/%d" % [world_id, month_index, rng.seed])
-	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), battle_seed)
+	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed)
 
 
 ## Carries a finished (or abandoned) battle back into the campaign. Returns
@@ -604,6 +692,7 @@ func end_turn() -> void:
 	_economy()
 	_recruit_candidates()
 	_advance_novitiate()
+	_retrain_cohorts()
 	_update_threats()
 	_apply_charter()
 	month_index += 1
@@ -735,7 +824,22 @@ func _role_needed(c: Cohort) -> Warrior.Role:
 		return Warrior.Role.STRAINKEEPER
 	if c.count_role(Warrior.Role.ARTIFICER) == 0:
 		return Warrior.Role.ARTIFICER
+	var missing := CohortPlan.shortfall(c, order.designs)
+	missing.erase(Warrior.Role.STRAINKEEPER)
+	if not missing.is_empty():
+		return missing.keys()[0]
 	return _random_line_role()
+
+
+## Cohorts drill warriors in the roles their plan lacks, a few each month.
+func _retrain_cohorts() -> void:
+	for c in order.cohorts:
+		if CohortPlan.retrain(c, order.designs, RETRAIN_PER_MONTH) == 0:
+			continue
+		var missing := CohortPlan.shortfall(c, order.designs)
+		missing.erase(Warrior.Role.STRAINKEEPER)
+		if missing.is_empty():
+			log_event("The %s completes its retraining." % c.display_name())
 
 
 func _update_threats() -> void:

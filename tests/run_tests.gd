@@ -431,3 +431,130 @@ func test_reopening_a_siege_gives_the_same_field() -> void:
 	var b := gs.prepare_siege("kessaly")
 	check(a.battle.to_dict() == b.battle.to_dict(), "declining and coming back changes nothing")
 	check(gs.rng.state == rng_state, "looking at a siege does not disturb the campaign's luck")
+
+
+# --- Squad designs and cohort makeup -----------------------------------------
+
+## A full-strength 60-warrior 2nd Cohort with a warrior of every specialist role.
+func full_cohort(gs: GameState) -> Cohort:
+	var c := gs.order.cohort(2)
+	c.warriors.clear()
+	gs._populate_cohort(c, c.capacity)
+	return c
+
+
+func count_types(squads: Array[Dictionary]) -> Dictionary:
+	var out := {}
+	for s in squads:
+		out[s["type"]] = out.get(s["type"], 0) + 1
+	return out
+
+
+func test_a_plan_shapes_the_cohort_after_retraining() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var c := full_cohort(gs)
+	var designs := gs.order.designs
+	gs.plan_squads(c, designs[2], 5)
+	gs.plan_squads(c, designs[0], 9)
+	check(c.planned_squads() == 7 and c.makeup[designs[0].id] == 2, "a cohort plans at most 7 squads")
+	var need: int = CohortPlan.shortfall(c, designs)[Warrior.Role.HEAVY]
+	var trained := CohortPlan.retrain(c, designs, 4)
+	check(trained == 4 and CohortPlan.shortfall(c, designs)[Warrior.Role.HEAVY] == need - 4, "a few warriors retrain at a time")
+	for i in 20:
+		CohortPlan.retrain(c, designs, 4)
+	check(CohortPlan.shortfall(c, designs).is_empty(), "until the plan is met")
+	check(CohortPlan.retrain(c, designs, 4) == 0, "and then they stop")
+	check(c.count_role(Warrior.Role.STRAINKEEPER) == 1, "keepers are never retrained")
+	var squads := CohortPlan.muster(c, designs)
+	check(count_types(squads) == {"captain": 1, "line": 2, "heavy": 5}, "the cohort fields what was planned: %s" % count_types(squads))
+	var n := 0
+	for s in squads:
+		n += s["warriors"].size()
+		check(s["warriors"].size() == (4 if s["type"] == "captain" else 8), "%s is at full strength" % s["name"])
+	check(n == 60, "with everyone in it")
+
+
+func test_every_plan_gives_every_fit_warrior_one_place() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var designs := gs.order.designs
+	designs[0].specialist = "warden"
+	designs[1].specialist = "strainkeeper"
+	designs[3].specialist = "artificer"
+	designs[4].specialist = "signal_adept"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 200:
+		var c := gs.order.cohort(1 if i % 5 == 0 else 2)
+		c.warriors.clear()
+		gs._populate_cohort(c, rng.randi_range(0, c.capacity))
+		for w in c.warriors:
+			w.wounded_months = 2 if rng.randf() < 0.2 else 0
+		c.makeup.clear()
+		for d in designs:
+			gs.plan_squads(c, d, rng.randi_range(0, 3))
+		CohortPlan.retrain(c, designs, rng.randi_range(0, 60))
+		var seen := {}
+		var ok := true
+		for s in CohortPlan.muster(c, designs):
+			ok = ok and s["warriors"].size() in range(1, 9)
+			for w in s["warriors"]:
+				ok = ok and w.is_fit() and not seen.has(w.id)
+				seen[w.id] = true
+			if s["specialist"] != "":
+				ok = ok and s["warriors"][-1].role == CombatData.load_default().specialist_role(s["specialist"])
+		if not ok or seen.size() != c.fit_strength():
+			check(false, "plan %d leaves nobody out: %d of %d" % [i, seen.size(), c.fit_strength()])
+			return
+	check(true, "every plan gives every fit warrior one place")
+
+
+func test_weapons_are_bought_once_and_carried_into_battle() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var c := gs.order.cohort(2)
+	var d := gs.add_design()
+	gs.edit_design(d, "line", "line_burners", "artificer")
+	gs.plan_squads(c, d, 2)
+	gs.order.materiel = 23
+	check(gs.equip_cost(c) == 24 and not gs.equip_cohort(c), "weapons cost materiel for every squad")
+	check(CohortPlan.muster(c, gs.order.designs)[1]["weapon"] == "", "a squad without its weapons carries standard arms")
+	gs.order.materiel = 30
+	check(gs.equip_cohort(c) and gs.order.materiel == 6 and gs.equip_cost(c) == 0, "they are paid for once")
+	var u: BattleUnit = null
+	for squad in gs.prepare_siege("kessaly").squads:
+		if squad.weapon_id != "" and squad.specialist_id != "":
+			u = squad
+	check(u != null, "a planned squad takes the field with its kit")
+	if u:
+		check(int(u.ranged()["range"]) == 3 and u.armour() == 5, "and its numbers change")
+	check(int(CombatData.load_default().units["line"]["ranged"]["range"]) == 5, "without changing other squads")
+	gs.edit_design(d, "scout", d.weapon, "")
+	check(d.weapon == "", "a scout can't carry a line squad's weapons")
+	gs.edit_design(d, "line", "line_burners", "")
+	check(gs.equip_cost(c) == 0, "the cohort keeps weapons it has bought")
+
+
+func test_plans_survive_saving() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var d := gs.add_design()
+	gs.edit_design(d, "assault", "assault_hammers", "warden")
+	gs.plan_squads(gs.order.cohort(2), d, 3)
+	gs.equip_cohort(gs.order.cohort(2))
+	gs.copy_plan(gs.order.cohort(2))
+	check(gs.order.cohort(5).makeup == {d.id: 3} and gs.order.cohort(1).makeup.is_empty(), "a plan copies to the other regular cohorts")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(gs.to_dict()))
+	var copy := GameState.from_dict(saved)
+	check(copy.order.design(d.id).to_dict() == d.to_dict(), "a save keeps designs")
+	check(copy.order.cohort(2).makeup == {d.id: 3} and copy.order.cohort(2).equipment == {"assault_hammers": 3}, "a save keeps plans and weapons")
+	for i in 6:
+		gs.end_turn()
+		copy.end_turn()
+	check(copy.chronicle == gs.chronicle, "and plays on the same")
+	saved["order"].erase("designs")
+	for cd in saved["order"]["cohorts"]:
+		cd.erase("makeup")
+		cd.erase("equipment")
+	var old := GameState.from_dict(saved)
+	check(old.order.designs.size() == 5 and old.order.cohort(2).makeup.is_empty(), "older saves get the standard designs and no plan")
+	gs.remove_design(d)
+	check(gs.order.cohort(5).makeup.is_empty(), "deleting a design clears it from plans")

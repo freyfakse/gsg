@@ -322,7 +322,11 @@ func _show_info(c: Vector2i) -> void:
 				", indirect" if u.is_indirect() else "", ", anti-vehicle" if w.get("anti_vehicle", false) else ""]
 		if u.has_melee():
 			t += "Melee: power %d%s\n" % [u.melee()["power"], ", anti-vehicle" if u.melee().get("anti_vehicle", false) else ""]
-		var traits: Array = battle.data.units[u.type_id]["traits"]
+		if u.weapon_id != "":
+			t += "Weapons: %s\n" % battle.data.weapon(u.weapon_id)["name"]
+		if u.specialist_id != "":
+			t += "Attached: %s\n" % battle.data.specialists[u.specialist_id]["name"]
+		var traits := u.traits()
 		if not traits.is_empty():
 			t += "Traits: %s\n" % ", ".join(traits)
 		if battle.is_commanded(u, u.cell):

@@ -15,6 +15,8 @@ var trials: Trials = Trials.STANDARD
 
 var cohorts: Array[Cohort] = []
 var ships: Array[Ship] = []
+## Kinds of squad cohorts can be made of, in the order plans are filled.
+var designs: Array[SquadDesign] = SquadDesign.defaults()
 ## Passed their trials, waiting to be bonded.
 var candidates: Array[Warrior] = []
 ## Bonded and in the novitiate: [{"warrior": Warrior, "months_left": int}]
@@ -82,6 +84,13 @@ func cohort(number: int) -> Cohort:
 	return null
 
 
+func design(design_id: int) -> SquadDesign:
+	for d in designs:
+		if d.id == design_id:
+			return d
+	return null
+
+
 func change_opinion(faction: String, amount: float) -> void:
 	opinions[faction] = clampf(opinions.get(faction, 50.0) + amount, 0.0, 100.0)
 
@@ -104,7 +113,7 @@ func to_dict() -> Dictionary:
 	for s in ships:
 		ss.append(s.to_dict())
 	return {
-		"ships": ss,
+		"ships": ss, "designs": designs.map(func(sd): return sd.to_dict()),
 		"name": name, "colour": [colour.r, colour.g, colour.b, colour.a], "base": base, "home_world": home_world,
 		"strain": strain, "trials": trials, "cohorts": cs, "candidates": cands,
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
@@ -127,6 +136,10 @@ static func from_dict(d: Dictionary) -> Order:
 		o.cohorts.append(Cohort.from_dict(cd))
 	for sd in d.get("ships", []):
 		o.ships.append(Ship.from_dict(sd))
+	if d.has("designs"):
+		o.designs.clear()
+		for sd in d["designs"]:
+			o.designs.append(SquadDesign.from_dict(sd))
 	for wd in d["candidates"]:
 		o.candidates.append(Warrior.from_dict(wd))
 	for nd in d["novices"]:

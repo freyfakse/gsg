@@ -7,16 +7,6 @@ extends RefCounted
 ## The Levy garrison is on the field too, but holds its own positions: only
 ## squads listed in `squads` can be placed, moved or pulled back.
 
-const SQUAD_SIZE := 8
-const RETINUE_SIZE := 4
-## A role with fewer warriors left over than this joins the line instead of
-## fielding its own understrength squad.
-const MIN_SPECIAL_SQUAD := 4
-const ROLE_SQUADS := {
-	Warrior.Role.ASSAULT: "assault",
-	Warrior.Role.HEAVY: "heavy",
-	Warrior.Role.SCOUT: "scout",
-}
 ## Columns squads look for a place in when deployed automatically, best first.
 const PREFERRED_COLUMNS := {
 	"line": [3, 2, 1, 0], "assault": [3, 2, 1, 0], "scout": [2, 3, 1, 0],
@@ -37,7 +27,7 @@ var levy_full: int = 0
 var enemy_hp: int = 0
 
 
-static func create(siege_world: World, cohorts: Array[Cohort], battle_seed: int) -> Siege:
+static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[SquadDesign], battle_seed: int) -> Siege:
 	var s := Siege.new()
 	s.world = siege_world
 	s.battle = BattlePresets.build_siege(siege_world.threat_kind, siege_world.threat,
@@ -52,72 +42,25 @@ static func create(siege_world: World, cohorts: Array[Cohort], battle_seed: int)
 		elif u.side == "enemy":
 			s.enemy_hp += u.hp
 	for c in cohorts:
-		s._muster(c)
+		s._muster(c, designs)
 	return s
 
 
 # --- Mustering ---------------------------------------------------------------
 
-## Splits a cohort's fit warriors into a Captain with a retinue, Strainkeepers
-## and squads of eight. Everyone fit gets a place.
-func _muster(c: Cohort) -> void:
-	var by_role := {}
-	for role in Warrior.Role.values():
-		by_role[role] = []
-	var fit := c.warriors.filter(func(w): return w.is_fit())
-	fit.sort_custom(func(a, b): return a.months_service > b.months_service)
-	for w in fit:
-		by_role[w.role].append(w)
-
-	# The most senior warrior leads, with the cohort's specialists beside them.
-	var keepers: Array = by_role[Warrior.Role.STRAINKEEPER]
-	var others := fit.filter(func(w): return w.role != Warrior.Role.STRAINKEEPER)
-	if others.size() > RETINUE_SIZE:
-		var retinue: Array = [others[0]]
-		for role in [Warrior.Role.WARDEN, Warrior.Role.SIGNAL_ADEPT, Warrior.Role.ARTIFICER]:
-			for w in by_role[role]:
-				if retinue.size() < RETINUE_SIZE and not retinue.has(w):
-					retinue.append(w)
-		for w in others:
-			if retinue.size() < RETINUE_SIZE and not retinue.has(w):
-				retinue.append(w)
-		_add_squad("captain", retinue, c)
-		for role in by_role:
-			by_role[role] = by_role[role].filter(func(w): return not retinue.has(w))
-
-	var line: Array = by_role[Warrior.Role.LINE]
-	for role in [Warrior.Role.WARDEN, Warrior.Role.SIGNAL_ADEPT, Warrior.Role.ARTIFICER]:
-		line.append_array(by_role[role])
-	for role in ROLE_SQUADS:
-		var pool: Array = by_role[role]
-		while pool.size() >= MIN_SPECIAL_SQUAD:
-			_add_squad(ROLE_SQUADS[role], _take(pool, SQUAD_SIZE), c)
-		line.append_array(pool)
-	# A cohort has only a keeper or two, so line warriors fill out their squad.
-	while not keepers.is_empty():
-		var squad := _take(keepers, SQUAD_SIZE)
-		squad.append_array(_take(line, SQUAD_SIZE - squad.size()))
-		_add_squad("strainkeeper", squad, c)
-	while not line.is_empty():
-		_add_squad("line", _take(line, SQUAD_SIZE), c)
-
-
-static func _take(pool: Array, count: int) -> Array:
-	var out := pool.slice(0, count)
-	for w in out:
-		pool.erase(w)
-	return out
-
-
-func _add_squad(type: String, warriors: Array, c: Cohort) -> void:
-	var u := battle.make_unit(type)
-	u.name = "%s (%s)" % [u.type_name(), warriors[0].name.split(" ")[-1]]
-	# Healing must not raise more figures than there are warriors.
-	u.max_hp = warriors.size() * u.hp_per_model()
-	u.hp = u.max_hp
-	squads.append(u)
-	members[u.id] = warriors
-	cohort_of[u.id] = c
+## Musters a cohort's fit warriors by its planned makeup (see CohortPlan).
+func _muster(c: Cohort, designs: Array[SquadDesign]) -> void:
+	for squad in CohortPlan.muster(c, designs):
+		var warriors: Array = squad["warriors"]
+		var u := battle.make_unit(squad["type"])
+		u.fit_out(battle.data, squad["weapon"], squad["specialist"])
+		u.name = "%s (%s)" % [squad["name"], warriors[0].name.split(" ")[-1]]
+		# Healing must not raise more figures than there are warriors.
+		u.max_hp = warriors.size() * u.hp_per_model()
+		u.hp = u.max_hp
+		squads.append(u)
+		members[u.id] = warriors
+		cohort_of[u.id] = c
 
 
 # --- Deployment --------------------------------------------------------------

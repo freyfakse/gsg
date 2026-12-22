@@ -352,13 +352,17 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 		dmg *= 1.0 + data.rule("command_bonus") / 100.0
 	if target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
 		dmg *= data.rule("vs_vehicle_factor")
+	for t in weapon.get("bonus_vs", {}):
+		if target.has_trait(t):
+			dmg *= float(weapon["bonus_vs"][t])
 	if mode == "ranged":
-		dmg *= 1.0 - unit_cover(target, target.cell) / 100.0
+		if not weapon.get("ignores_cover", false):
+			dmg *= 1.0 - unit_cover(target, target.cell) / 100.0
 		var dist := unit_distance(attacker, from, target)
 		var falloff := maxf(0.0, dist - data.rule("falloff_starts_at")) * data.rule("range_falloff_per_cell")
 		if not attacker.is_indirect():
 			dmg *= maxf(0.2, 1.0 - falloff / 100.0)
-		if target.has_trait("evasive"):
+		if target.has_trait("evasive") and not weapon.get("ignores_evasion", false):
 			dmg *= 1.0 - data.rule("evasive_reduction") / 100.0
 	return maxf(0.0, dmg - target.armour())
 
@@ -464,7 +468,7 @@ func can_heal(healer: BattleUnit, target: BattleUnit) -> bool:
 func heal(healer: BattleUnit, target: BattleUnit) -> bool:
 	if not can_act(healer) or not can_heal(healer, target):
 		return false
-	var amount := mini(int(data.rule("heal_amount")), target.max_hp - target.hp)
+	var amount := mini(healer.heal_amount(data), target.max_hp - target.hp)
 	var before := target.models()
 	target.hp += amount
 	healer.has_acted = true

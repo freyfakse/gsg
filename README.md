@@ -37,8 +37,8 @@ strategy game: design doc").
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:
   - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.
-  - **Army:** every cohort, where it is, and its warriors; promote veterans
-    into the First Cohort.
+  - **Army:** every cohort, where it is, its makeup and its warriors; promote
+    veterans into the First Cohort; design squads (see below).
   - **Fleet:** every ship, its cargo, boarding and unloading, building ships.
   - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
   - **Diplomacy:** how the Assembly, Levy, Gatewrights, Techguilds, sister
@@ -49,6 +49,22 @@ strategy game: design doc").
 - **End month** (or Space) advances time.
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
+
+### Custom squads and cohorts
+
+- **Squad designs** (Army page): pick a squad type, its weapons and an attached
+  specialist, and name it. A Strainkeeper lets the squad heal, an Artificer adds
+  armour, a Signal-Adept adds range, a Warden adds melee power. The specialist
+  is one of the squad's eight.
+- **Makeup** (Army page, Cohorts): plan how many squads of each design a cohort
+  fields, up to 7 (14 for the First Cohort) beside its Captain. Without a plan,
+  squads form by what each warrior is trained for.
+- **Retraining:** warriors retrain to fit the plan, 4 a month per cohort, and
+  novices join in the roles it lacks. Strainkeepers can't be retrained.
+- **Weapons** cost materiel once per squad and then belong to the cohort. Until
+  they are issued, a squad carries standard arms.
+- **Tuning:** weapons and specialists are in `data/wargear.json`, mustering
+  rules in `scripts/core/cohort_plan.gd`.
 
 ### Combat sandbox
 
@@ -97,7 +113,7 @@ strategy game: design doc").
   carrying a cohort arrives at one, the deployment dialogue opens. "Not now"
   closes it; "Deploy for battle" on the world card opens it again.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
-  ground) musters into squads by role. Click a squad, then a blue cell in the
+  ground) musters into squads by its cohort's makeup. Click a squad, then a blue cell in the
   landing zone; right-click holds a squad in reserve, out of danger. The Levy
   garrison is on the field but can't be moved or deployed. Bigger worlds have a
   bigger garrison; tiny or disloyal ones have none.
@@ -133,4 +149,5 @@ godot --headless --path . -s tests/ui_smoke.gd
 godot --headless --path . -s tests/combat_tests.gd
 godot --headless --path . -s tests/sandbox_smoke.gd
 godot --headless --path . -s tests/siege_smoke.gd
+godot --headless --path . -s tests/army_smoke.gd
 ```

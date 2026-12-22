@@ -4,12 +4,17 @@ extends RefCounted
 ## data/combat.json so they can be tuned without touching code.
 
 const DEFAULT_PATH := "res://data/combat.json"
+const WARGEAR_PATH := "res://data/wargear.json"
 
 var terrain: Dictionary = {}
 var units: Dictionary = {}
 var sides: Dictionary = {}
 var races: Dictionary = {}
 var rules: Dictionary = {}
+## Squad type -> {weapon id -> weapon}, besides the type's standard arms.
+var weapons: Dictionary = {}
+## Specialists that can be attached to a squad.
+var specialists: Dictionary = {}
 
 static var _cache: CombatData
 
@@ -28,6 +33,9 @@ static func load_from_file(path: String) -> CombatData:
 	cd.sides = d["sides"]
 	cd.races = d.get("races", {})
 	cd.rules = d["rules"]
+	var gear: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(WARGEAR_PATH))
+	cd.weapons = gear["weapons"]
+	cd.specialists = gear["specialists"]
 	return cd
 
 
@@ -45,6 +53,24 @@ func unit_ids_for_side(side: String) -> Array[String]:
 		if units[id]["side"] == side:
 			out.append(id)
 	return out
+
+
+func weapons_for(type_id: String) -> Dictionary:
+	return weapons.get(type_id, {})
+
+
+func weapon(weapon_id: String) -> Dictionary:
+	for type_id in weapons:
+		if weapons[type_id].has(weapon_id):
+			return weapons[type_id][weapon_id]
+	return {}
+
+
+## Warrior.Role of a specialist, or -1 if there is no such specialist.
+func specialist_role(specialist_id: String) -> int:
+	if not specialists.has(specialist_id):
+		return -1
+	return Warrior.Role[specialists[specialist_id]["role"]]
 
 
 func team_of_side(side: String) -> String:

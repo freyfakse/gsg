@@ -19,6 +19,9 @@ var has_moved := false
 var has_acted := false
 ## Enemy figures this squad has killed.
 var kills: int = 0
+## Special weapons and attached specialist, "" for none. See fit_out().
+var weapon_id: String = ""
+var specialist_id: String = ""
 
 var _type: Dictionary = {}
 
@@ -32,6 +35,41 @@ static func create(data: CombatData, type: String, unit_name: String = "") -> Ba
 	u.hp = u.max_hp
 	u.name = unit_name if unit_name != "" else String(u._type["name"])
 	return u
+
+
+## Arms the squad with special weapons and attaches a specialist, on top of
+## its type's standard numbers. Call once, on a new unit.
+func fit_out(data: CombatData, weapon: String, specialist: String) -> void:
+	var gear: Dictionary = data.weapons_for(type_id).get(weapon, {})
+	var expert: Dictionary = data.specialists.get(specialist, {})
+	if gear.is_empty() and expert.is_empty():
+		return
+	weapon_id = weapon if not gear.is_empty() else ""
+	specialist_id = specialist if not expert.is_empty() else ""
+	_type = _type.duplicate(true)
+	for mode in ["ranged", "melee"]:
+		if gear.has(mode):
+			_type[mode] = gear[mode].duplicate(true)
+	for mod in [gear, expert]:
+		_type["move"] += mod.get("move_change", 0)
+		_type["armour"] += mod.get("armour_change", 0)
+	if has_ranged():
+		_type["ranged"]["range"] += expert.get("range_change", 0)
+	_type["melee"]["power"] = roundi(_type["melee"]["power"] * (1.0 + expert.get("melee_percent", 0) / 100.0))
+	for t in expert.get("traits", []):
+		if not has_trait(t):
+			_type["traits"].append(t)
+			if expert.has("heal"):
+				_type["heal"] = expert["heal"]
+
+
+func traits() -> Array:
+	return _type["traits"]
+
+
+## Health the squad restores when it heals.
+func heal_amount(data: CombatData) -> int:
+	return int(_type.get("heal", data.rule("heal_amount")))
 
 
 func type_name() -> String:
@@ -137,11 +175,13 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "type": type_id, "name": name, "x": cell.x, "y": cell.y,
 		"hp": hp, "moved": has_moved, "acted": has_acted, "kills": kills,
+		"weapon": weapon_id, "specialist": specialist_id,
 	}
 
 
 static func from_dict(data: CombatData, d: Dictionary) -> BattleUnit:
 	var u := create(data, d["type"], d["name"])
+	u.fit_out(data, d.get("weapon", ""), d.get("specialist", ""))
 	u.id = int(d["id"])
 	u.cell = Vector2i(int(d["x"]), int(d["y"]))
 	u.hp = mini(int(d["hp"]), u.max_hp)
