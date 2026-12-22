@@ -39,7 +39,7 @@ strategy game: design doc").
   - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.
   - **Army:** every cohort, where it is, and its warriors; promote veterans
     into the First Cohort.
-  - **Fleet:** every ship, its cargo, boarding and unloading, building ships.
+  - **Fleet:** every ship, its cargo, boarding and unloading, and the shipyard.
   - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
   - **Diplomacy:** how the Assembly, Levy, Gatewrights, Techguilds, sister
     orders and Vashari feel about the order, and what each wants.
@@ -49,6 +49,22 @@ strategy game: design doc").
 - **End month** (or Space) advances time.
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
+
+### The shipyard
+
+At the bottom of the Fleet page. A bare hull costs 600 credits and 100 materiel
+and takes 6 months; the ship joins the fleet at home when it is done.
+
+- **Fittings:** each ship has 3 slots, and the same fitting can be taken more
+  than once. Each adds to the price and 2 months to the work. Extra stowage
+  carries one more regular cohort (60 warriors). Drop pods land 3 squads per
+  battle anywhere on the map. Torpedo tubes do nothing until space combat exists.
+- **Refits:** a ship at home with nobody aboard can change its fittings. It is
+  out of service meanwhile. Only added fittings cost anything; removed ones are
+  not refunded.
+- Fleet-based orders wait for a new cohort's ship to be built like any other.
+- **Tuning:** fittings are in `scripts/core/ship.gd`, hull price and time at the
+  top of `scripts/core/game_state.gd`.
 
 ### Combat sandbox
 
@@ -98,7 +114,8 @@ strategy game: design doc").
   closes it; "Deploy for battle" on the world card opens it again.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
   ground) musters into squads by role. Click a squad, then a blue cell in the
-  landing zone; right-click holds a squad in reserve, out of danger. The Levy
+  landing zone; right-click holds a squad in reserve, out of danger. Squads
+  aboard a ship with drop pods can also land on any amber cell. The Levy
   garrison is on the field but can't be moved or deployed. Bigger worlds have a
   bigger garrison; tiny or disloyal ones have none.
 - **Battle:** same rules as the sandbox. You command the Levy too once the

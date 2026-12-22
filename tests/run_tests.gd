@@ -128,7 +128,10 @@ func test_fleet_orders_have_a_ship_per_cohort() -> void:
 	check(aboard == gs.order.cohorts.size(), "fleet-based cohorts start embarked")
 	gs.order.credits = 5000
 	gs.raise_cohort()
-	check(gs.order.ships.size() == gs.order.cohorts.size(), "a new cohort comes with its own ship")
+	check(gs.order.shipyard.size() == 1, "a new cohort's ship is laid down")
+	for i in GameState.SHIP_MONTHS:
+		gs.end_turn()
+	check(gs.order.ships.size() == gs.order.cohorts.size(), "and joins the fleet when it is built")
 
 
 func test_ships_have_limited_room() -> void:
@@ -138,6 +141,70 @@ func test_ships_have_limited_room() -> void:
 	check(not gs.load_cohort(gs.order.cohort(2), ship), "nothing else fits beside it")
 	var other: Ship = gs.order.ships[1]
 	check(gs.load_cohort(gs.order.cohort(2), other) and gs.load_cohort(gs.order.cohort(3), other), "two regular cohorts share a ship")
+
+
+func rich_state() -> GameState:
+	var gs := make_state("Full Charter (easy)")
+	gs.order.credits = 10000
+	gs.order.materiel = 2000
+	return gs
+
+
+func test_ships_take_time_to_build() -> void:
+	var gs := rich_state()
+	var ship := gs.build_ship([Ship.DROP_PODS, Ship.EXTRA_STOWAGE])
+	check(gs.order.credits == 10000 - 600 - 250 - 150 and gs.order.materiel == 2000 - 100 - 60 - 40, "fittings add to the price")
+	check(ship.yard_months == 10 and not gs.order.ships.has(ship), "and to the building time")
+	for i in 9:
+		gs.end_turn()
+	check(not gs.order.ships.has(ship), "the ship isn't ready early")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.shipyard.size() == 1 and copy.order.shipyard[0].fittings == ship.fittings, "a save keeps the yard")
+	copy.end_turn()
+	check(copy.order.shipyard.is_empty() and copy.order.ships[-1].drop_pods() == 3, "and work goes on after loading")
+	gs.end_turn()
+	check(gs.order.ships.has(ship) and gs.order.shipyard.is_empty(), "the ship joins the fleet on time")
+
+
+func test_ship_designs_have_limits() -> void:
+	var gs := rich_state()
+	var tubes := Ship.TORPEDO_TUBES
+	check(gs.build_ship([tubes, tubes, tubes, tubes]) == null, "a ship has three slots")
+	gs.order.materiel = 100
+	check(gs.build_ship([tubes]) == null and gs.order.credits == 10000, "a ship nobody can pay for isn't started")
+	check(gs.build_ship() != null, "a bare hull is cheaper")
+
+
+func test_extra_stowage_carries_another_cohort() -> void:
+	var gs := rich_state()
+	var ship := gs.order.ships[0]
+	ship.fittings = [Ship.EXTRA_STOWAGE]
+	check(gs.load_cohort(gs.order.cohort(1), ship) and gs.load_cohort(gs.order.cohort(2), ship), "the First Cohort and another fit")
+	check(not gs.load_cohort(gs.order.cohort(3), ship), "but not a third")
+
+
+func test_refits_take_a_ship_out_of_service() -> void:
+	var gs := rich_state()
+	var ship := gs.order.ships[0]
+	gs.load_cohort(gs.order.cohort(2), ship)
+	check(not gs.refit_ship(ship, [Ship.DROP_PODS]), "a ship with cohorts aboard can't be refitted")
+	gs.unload_all(ship)
+	check(not gs.refit_ship(ship, []), "a refit has to change something")
+	check(gs.refit_ship(ship, [Ship.DROP_PODS]) and gs.order.credits == 9750, "a refit costs what is added")
+	check(gs.ships_at("halveth").size() == 2, "the ship is out of service")
+	gs.end_turn()
+	gs.end_turn()
+	check(gs.order.ships.has(ship) and ship.drop_pods() == 3, "and comes back refitted")
+	check(gs.refit_ship(ship, []) and ship.yard_months == 1 and gs.order.credits > 9000, "stripping it is free but takes a month")
+
+
+func test_only_ship_in_the_yard_survives_saving() -> void:
+	var gs := make_state("Remnant (hard)")
+	gs.order.credits = 5000
+	gs.order.materiel = 500
+	gs.refit_ship(gs.order.ships[0], [Ship.TORPEDO_TUBES])
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.ships.is_empty() and copy.order.shipyard.size() == 1, "loading doesn't hand out free ships")
 
 
 func test_embarked_cohorts_do_not_fight() -> void:
@@ -360,6 +427,28 @@ func test_squads_deploy_only_in_the_landing_zone() -> void:
 	check(not s.deploy(s.squads[1], Vector2i(2, 2)), "or onto another squad")
 	s.deploy_all()
 	check(s.deployed().size() == s.squads.size(), "a cohort fits in the zone")
+
+
+func test_drop_pods_land_squads_anywhere() -> void:
+	var gs := siege_state()
+	gs.order.ships[0].fittings = [Ship.DROP_PODS]
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	check(s.pod_ships.size() == 1, "the ship overhead brings its pods")
+	for i in 3:
+		check(s.deploy(s.squads[i], s.pod_cells(s.squads[i]).keys()[-1]), "a squad lands outside the zone")
+	check(s.pods_used(s.pod_ships[0]) == 3 and s.pod_cells(s.squads[3]).is_empty(), "three pods carry three squads")
+	check(not s.pod_cells(s.squads[0]).is_empty(), "a squad in a pod can still be moved")
+	var enemy: BattleUnit = s.battle.team_units(Battle.TEAM_ENEMY)[0]
+	check(not s.deploy(s.squads[0], enemy.cell), "but not on top of the enemy")
+	s.hold_back(s.squads[0])
+	check(not s.pod_cells(s.squads[3]).is_empty(), "holding a squad back frees its pod")
+	for u in s.battle.units:
+		if u.side == "levy":
+			check(s.pod_cells(u).is_empty(), "the Levy get no pods")
+	gs.unload_all(gs.order.ships[0])
+	var landed := gs.prepare_siege("kessaly")
+	check(landed.pod_ships.is_empty(), "cohorts on the ground can't use the pods")
 
 
 func test_small_worlds_have_no_levy() -> void:

@@ -17,6 +17,19 @@ func _initialize() -> void:
 		game._open(page)
 		await process_frame
 	game._open("Fleet")
+	var refit: Ship = main.state.order.ships[-1]
+	main.state.order.credits += 5000
+	main.state.order.materiel += 500
+	game._ship_design.append(Ship.DROP_PODS)
+	game._refresh()
+	game._commit_design(null)
+	check(main.state.order.shipyard[0].drop_pods() == 3, "the Fleet page builds the ship as designed")
+	game._select_ship(refit.id)
+	game._start_design(refit)
+	game._ship_design.append(Ship.TORPEDO_TUBES)
+	game._refresh()
+	game._commit_design(refit)
+	check(main.state.order.shipyard.has(refit), "and sends ships to be refitted")
 	game._select_ship(main.state.order.ships[0].id)
 	main.state.load_cohort(main.state.order.cohort(2), main.state.order.ships[0])
 	game._map.selected_world = "kessaly"

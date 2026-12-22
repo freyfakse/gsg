@@ -38,6 +38,9 @@ var _toast_tween: Tween
 var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
+## Fittings picked in the shipyard, for a new ship or the one being refitted.
+var _ship_design: Array[String] = []
+var _refitting: bool = false
 ## The deployment dialogue or battle in progress, if any.
 var _siege_screen: SiegeScreen
 
@@ -333,7 +336,7 @@ func _page_hq() -> void:
 	else:
 		t += "Homeworld: [b]%s[/b]. Its forges add %d materiel a month and it sends twice the recruits.\n\n" % [
 			home, GameState.HOME_WORLD_MATERIEL]
-	t += "[b]Fleet[/b]: %d ships\n\n" % o.ships.size()
+	t += "[b]Fleet[/b]: %d ships, %d in the yard\n\n" % [o.ships.size(), o.shipyard.size()]
 	t += "[b]Monthly ledger[/b]\n"
 	t += "Assembly tithe  +%d\n" % state.monthly_tithe()
 	t += "Upkeep  -%d\n" % state.monthly_upkeep()
@@ -496,7 +499,7 @@ func _page_chronicle() -> void:
 func _page_fleet() -> void:
 	var o := state.order
 	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(0, 220)
+	list.custom_minimum_size = Vector2(0, 150)
 	list.focus_mode = Control.FOCUS_NONE
 	for ship in o.ships:
 		list.add_item("%s   %d/%d   %s" % [ship.name, o.space_used(ship), ship.capacity, _ship_where(ship)])
@@ -506,9 +509,18 @@ func _page_fleet() -> void:
 	list.item_selected.connect(func(i): _select_ship(o.ships[i].id))
 	_page_body.add_child(list)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_page_body.add_child(scroll)
+	var cargo := VBoxContainer.new()
+	cargo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(cargo)
+
 	var ship := o.ship(_selected_ship)
 	if ship:
-		var t := "[b]%s[/b] · %s\nCarrying %d of %d warriors.\n" % [ship.name, _ship_where(ship), o.space_used(ship), ship.capacity]
+		var t := "[b]%s[/b] · %s\nCarrying %d of %d warriors · %s\n" % [
+			ship.name, _ship_where(ship), o.space_used(ship), ship.capacity, ship.fittings_text()]
 		if ship.is_travelling():
 			t += "Cohorts can't land until it arrives.\n"
 		else:
@@ -517,28 +529,84 @@ func _page_fleet() -> void:
 		info.fit_content = true
 		info.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		info.text = t
-		_page_body.add_child(info)
+		cargo.add_child(info)
 		for c in o.cohorts_aboard(ship):
-			_page_body.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
+			cargo.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
 				[_button("Unload", func(): state.unload_cohort(c), ship.is_travelling())]))
 		if not ship.is_travelling():
 			for c in state.cohorts_on_ground(ship.location):
 				if c.strength() == 0:
 					continue
 				var problem := state.load_problem(c, ship)
-				_page_body.add_child(_row("%s on the ground (%d)" % [c.display_name(), c.strength()],
+				cargo.add_child(_row("%s on the ground (%d)" % [c.display_name(), c.strength()],
 					[_button("Board", func(): state.load_cohort(c, ship), problem != "", problem)]))
 	else:
 		var hint := Label.new()
-		hint.text = "Select a ship to see its cargo."
-		_page_body.add_child(hint)
+		hint.text = "Select a ship to see its cargo or refit it."
+		cargo.add_child(hint)
+	_shipyard(ship)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page_body.add_child(spacer)
-	_page_body.add_child(_button("Build a ship (%d credits, %d materiel)" % [GameState.SHIP_COST, GameState.SHIP_MATERIEL],
-		func(): state.build_ship(), o.credits < GameState.SHIP_COST or o.materiel < GameState.SHIP_MATERIEL,
-		"New ships are commissioned at %s." % state.sector.get_world(o.home_world).name))
+
+## The bottom of the Fleet page: ships in the yard, and the design of a new
+## ship or of the selected ship's refit.
+func _shipyard(ship: Ship) -> void:
+	var o := state.order
+	if ship == null:
+		_refitting = false
+	_page_body.add_child(HSeparator.new())
+	for s in o.shipyard:
+		_page_body.add_child(_dim_label("%s: %s, %d mo left · %s" % [
+			s.name, "refitting" if s.refitting else "building", s.yard_months, s.fittings_text()]))
+	var mode: Button
+	if _refitting:
+		mode = _button("New ship instead", _start_design.bind(null))
+	elif ship:
+		var problem := state.dock_problem(ship)
+		mode = _button("Refit the %s" % ship.name, _start_design.bind(ship), problem != "", problem)
+	var title := _row("Refit the %s" % ship.name if _refitting else "Build a ship", [mode] if mode else [])
+	title.get_child(0).add_theme_font_size_override("font_size", 16)
+	_page_body.add_child(title)
+
+	var full := _ship_design.size() >= Ship.SLOTS
+	for id in Ship.FITTINGS:
+		var f: Dictionary = Ship.FITTINGS[id]
+		var n := _ship_design.count(id)
+		var row := _row("%s ×%d" % [f["name"], n] if n > 0 else f["name"], [
+			_button(" − ", func(): _ship_design.erase(id); _refresh_page(), n == 0),
+			_button(" + ", func(): _ship_design.append(id); _refresh_page(), full,
+				"All %d slots are taken." % Ship.SLOTS if full else ""),
+		])
+		row.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
+		row.get_child(0).tooltip_text = "%s\n%d credits, %d materiel, %d months each." % [
+			f["about"], f["credits"], f["materiel"], f["months"]]
+		_page_body.add_child(row)
+	_page_body.add_child(_dim_label("%d of %d slots used · carries %d warriors" % [_ship_design.size(), Ship.SLOTS,
+		Ship.CAPACITY + Ship.STOWAGE_CAPACITY * _ship_design.count(Ship.EXTRA_STOWAGE)]))
+
+	var cost := state.refit_cost(ship, _ship_design) if _refitting else state.ship_cost(_ship_design)
+	var problem := state.refit_problem(ship, _ship_design) if _refitting else state.build_problem(_ship_design)
+	_page_body.add_child(_button("%s (%d credits, %d materiel, %d months)" % [
+		"Refit" if _refitting else "Build", cost["credits"], cost["materiel"], cost["months"]],
+		_commit_design.bind(ship), problem != "",
+		problem if problem != "" else "The work is done at %s." % state.sector.get_world(o.home_world).name))
+
+
+## Starts a design from a ship's current fittings, or a bare new hull.
+func _start_design(ship: Ship) -> void:
+	_refitting = ship != null
+	_ship_design.assign(ship.fittings if ship else [])
+	_refresh_page()
+
+
+func _commit_design(ship: Ship) -> void:
+	var design := _ship_design.duplicate()
+	var refit := _refitting
+	_refitting = false
+	_ship_design.clear()
+	if refit:
+		state.refit_ship(ship, design)
+	else:
+		state.build_ship(design)
 
 
 func _row(text: String, buttons: Array) -> HBoxContainer:
@@ -700,11 +768,17 @@ func _ship_where(ship: Ship) -> String:
 
 func _select_cohort(n: int) -> void:
 	_selected_cohort = n
+	if _refitting:
+		_refitting = false
+		_ship_design.clear()
 	_selected_ship = 0
 	_refresh()
 
 
 func _select_ship(id: int) -> void:
+	if _refitting and id != _selected_ship:
+		_refitting = false
+		_ship_design.clear()
 	_selected_ship = id
 	_refresh()
 

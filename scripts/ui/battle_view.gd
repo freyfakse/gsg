@@ -12,6 +12,7 @@ signal cell_hovered(cell: Vector2i)
 
 const GRID_LINE := Color(0, 0, 0, 0.25)
 const MOVE_TINT := Color(0.55, 0.8, 1.0, 0.22)
+const DROP_TINT := Color(1.0, 0.7, 0.3, 0.2)
 const SELECT := Color(1, 1, 1)
 const TARGET := Color(1.0, 0.3, 0.25)
 const HEAL_TARGET := Color(0.4, 1.0, 0.5)
@@ -22,6 +23,8 @@ var battle: Battle
 var selected: BattleUnit
 ## Cells the selected unit can move to.
 var move_cells: Dictionary = {}
+## Cells the selected squad can reach by drop pod, before a siege battle.
+var drop_cells: Dictionary = {}
 ## Unit -> attack forecast, for enemies the selected unit can attack.
 var targets: Dictionary = {}
 ## Units the selected unit can heal.
@@ -48,6 +51,7 @@ func set_battle(b: Battle) -> void:
 func clear_selection() -> void:
 	selected = null
 	move_cells = {}
+	drop_cells = {}
 	targets = {}
 	heal_targets = []
 	queue_redraw()
@@ -123,6 +127,8 @@ func _draw() -> void:
 			draw_rect(r, GRID_LINE, false, 1.0)
 	for c in move_cells:
 		draw_rect(cell_rect(c).grow(-1), MOVE_TINT)
+	for c in drop_cells:
+		draw_rect(cell_rect(c).grow(-1), DROP_TINT)
 	if hover != NO_CELL:
 		draw_rect(cell_rect(hover).grow(-1), Color(1, 1, 1, 0.5), false, 2.0)
 
