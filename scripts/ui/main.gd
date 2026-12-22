@@ -61,7 +61,7 @@ func _open_menu() -> void:
 	_menu.game_loaded.connect(_show_game)
 	add_child(_menu)
 	if _game:
-		_game.set_process_unhandled_key_input(false)
+		_game.set_paused(true)
 
 
 func _close_menu() -> void:
@@ -69,7 +69,7 @@ func _close_menu() -> void:
 		_menu.queue_free()
 		_menu = null
 	if _game:
-		_game.set_process_unhandled_key_input(true)
+		_game.set_paused(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:

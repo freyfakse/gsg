@@ -275,3 +275,159 @@ func test_opinions_survive_saving() -> void:
 	gs.order.change_opinion(Factions.TECHGUILDS, -17.0)
 	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
 	check(is_equal_approx(copy.order.opinions[Factions.TECHGUILDS], 33.0), "a save keeps faction opinions")
+
+
+# --- Sieges ------------------------------------------------------------------
+
+## A campaign with a cohort aboard a ship one month away from besieged Kessaly.
+func siege_state(threat := 30.0, cohort_number := 2) -> GameState:
+	var gs := make_state("Full Charter (easy)")
+	var w := gs.sector.get_world("kessaly")
+	w.threat_kind = World.THREAT_RAIDERS
+	w.threat = threat
+	gs.load_cohort(gs.order.cohort(cohort_number), gs.order.ships[0])
+	gs.move_ship(gs.order.ships[0], "kessaly")
+	return gs
+
+
+func test_arriving_at_a_siege_asks_for_deployment() -> void:
+	var gs := siege_state()
+	check(gs.next_pending_siege() == "", "nothing is asked before the ship arrives")
+	gs.end_turn()
+	check(gs.next_pending_siege() == "kessaly", "arriving with a cohort asks for a deployment")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.next_pending_siege() == "kessaly", "a save keeps the pending siege")
+	gs.dismiss_siege("kessaly")
+	check(gs.next_pending_siege() == "", "the player can decline")
+	check(gs.siege_problem("kessaly") == "", "and fight later")
+
+
+func test_no_deployment_without_a_siege_or_cohorts() -> void:
+	var calm := siege_state()
+	calm.sector.get_world("kessaly").clear_threat()
+	calm.end_turn()
+	check(calm.next_pending_siege() == "", "a calm world asks for nothing")
+	var empty := siege_state()
+	empty.order.cohort(2).ship_id = 0
+	empty.end_turn()
+	check(empty.next_pending_siege() == "", "an empty ship asks for nothing")
+
+
+func test_every_fit_warrior_musters_once() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var c := gs.order.cohort(2)
+	for i in 5:
+		c.warriors[i].wounded_months = 3
+	var s := gs.prepare_siege("kessaly")
+	var seen := {}
+	for u in s.squads:
+		check(s.members[u.id].size() == u.models(), "%s has a figure per warrior" % u.name)
+		check(u.max_hp == u.hp, "%s can't be healed past its headcount" % u.name)
+		for w in s.members[u.id]:
+			check(w.is_fit() and not seen.has(w.id), "a warrior stands in one squad, and only if fit")
+			seen[w.id] = true
+	check(seen.size() == c.fit_strength(), "every fit warrior has a place")
+	check(s.squads[0].type_id == "captain", "a cohort brings its Captain")
+
+
+func test_levy_cannot_be_deployed_by_the_player() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	var levy: BattleUnit = null
+	for u in s.battle.units:
+		if u.side == "levy":
+			levy = u
+	check(levy != null, "Kessaly has a Levy garrison")
+	var before := levy.cell
+	check(s.deploy_cells(levy).is_empty(), "the Levy has nowhere the player may put it")
+	check(not s.deploy(levy, Vector2i(0, 0)) and levy.cell == before, "the player can't move the Levy")
+	check(not s.hold_back(levy) and s.battle.units.has(levy), "or pull it back")
+	s.deploy_all()
+	s.hold_back_all()
+	check(s.deployed().is_empty() and s.battle.units.has(levy), "holding all back leaves the Levy in place")
+
+
+func test_squads_deploy_only_in_the_landing_zone() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	var u := s.squads[0]
+	check(s.deploy(u, Vector2i(1, 1)) and s.is_deployed(u), "a squad deploys in the zone")
+	check(s.deploy(u, Vector2i(2, 2)) and u.cell == Vector2i(2, 2), "and can be moved")
+	check(not s.deploy(u, Vector2i(10, 5)), "but not outside the zone")
+	check(not s.deploy(s.squads[1], Vector2i(2, 2)), "or onto another squad")
+	s.deploy_all()
+	check(s.deployed().size() == s.squads.size(), "a cohort fits in the zone")
+
+
+func test_small_worlds_have_no_levy() -> void:
+	var gs := make_state("Full Charter (easy)")
+	check(gs.sector.get_world("vey").levy_garrison().is_empty(), "tiny Vey has no garrison")
+	check(gs.sector.get_world("halveth").levy_garrison().size() > 4, "a hive world has a big one")
+
+
+func test_victory_lifts_the_siege_and_costs_warriors() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var c := gs.order.cohort(2)
+	var before := c.strength()
+	var renown := gs.order.renown
+	var s := gs.prepare_siege("kessaly")
+	s.deploy_all()
+	var reserve := s.squads[-1]
+	s.hold_back(reserve)
+	s.battle.start()
+	var hurt := s.squads[0]
+	hurt.hp -= hurt.hp_per_model() * 2
+	for u in s.battle.team_units(Battle.TEAM_ENEMY):
+		s.battle.units.erase(u)
+	hurt.kills = 7
+	var kills := 0
+	for w in s.members[hurt.id]:
+		kills -= w.kills
+	var r := gs.resolve_siege(s)
+	for w in s.members[hurt.id]:
+		kills += w.kills
+	check(r["victory"] and r["dead"] + r["wounded"] == 2, "two missing figures are two casualties")
+	check(c.strength() == before - r["dead"], "the dead leave the cohort, reserves are safe")
+	check(kills == 7, "the squad's warriors are credited with its kills")
+	check(not gs.sector.get_world("kessaly").has_threat() and gs.order.renown > renown, "the siege is lifted")
+	check(gs.next_pending_siege() == "", "and no longer pending")
+
+
+func test_withdrawing_leaves_a_weakened_siege() -> void:
+	var gs := siege_state(60.0)
+	gs.end_turn()
+	var w := gs.sector.get_world("kessaly")
+	var before := w.threat
+	var s := gs.prepare_siege("kessaly")
+	s.deploy_all()
+	s.battle.start()
+	var enemies := s.battle.team_units(Battle.TEAM_ENEMY)
+	for i in enemies.size() / 2:
+		s.battle.units.erase(enemies[i])
+	for u in s.battle.team_units(Battle.TEAM_PLAYER):
+		if u.side == "levy":
+			s.battle.units.erase(u)
+	var r := gs.resolve_siege(s)
+	check(not r["victory"] and w.is_besieged(), "the siege goes on")
+	check(w.threat < before * 0.7, "but the threat has lost what fell in battle")
+	check(w.levy_strength == 0.0, "the Levy's losses last")
+	check(gs.prepare_siege("kessaly") == null, "only one battle a month")
+	gs.end_turn()
+	check(gs.siege_problem("kessaly") == "", "the order can try again next month")
+	w.clear_threat()
+	gs.end_turn()
+	check(w.levy_strength > 0.0, "the garrison refills in peace")
+
+
+func test_reopening_a_siege_gives_the_same_field() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var rng_state := gs.rng.state
+	var a := gs.prepare_siege("kessaly")
+	var b := gs.prepare_siege("kessaly")
+	check(a.battle.to_dict() == b.battle.to_dict(), "declining and coming back changes nothing")
+	check(gs.rng.state == rng_state, "looking at a siege does not disturb the campaign's luck")

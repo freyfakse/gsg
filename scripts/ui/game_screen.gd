@@ -38,6 +38,8 @@ var _toast_tween: Tween
 var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
+## The deployment dialogue or battle in progress, if any.
+var _siege_screen: SiegeScreen
 
 
 func setup(game_state: GameState) -> void:
@@ -46,6 +48,14 @@ func setup(game_state: GameState) -> void:
 	state.changed.connect(_refresh)
 	_map.selected_world = state.order.home_world
 	_refresh()
+	_prompt_sieges()
+
+
+## Stops keys and any battle while a menu covers the screen.
+func set_paused(paused: bool) -> void:
+	set_process_unhandled_key_input(not paused)
+	if _siege_screen:
+		_siege_screen.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
 
 
 ## Closes the open page. Returns false if no page was open.
@@ -78,7 +88,8 @@ func _build() -> void:
 	end_turn.text = "End month  (Space)"
 	end_turn.custom_minimum_size = Vector2(340, 48)
 	end_turn.add_theme_font_size_override("font_size", 18)
-	end_turn.pressed.connect(func(): state.end_turn())
+	end_turn.focus_mode = Control.FOCUS_NONE
+	end_turn.pressed.connect(_end_month)
 	add_child(end_turn)
 	end_turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	end_turn.offset_left = -352
@@ -569,8 +580,12 @@ func _refresh_world_card() -> void:
 		var lane := state.sector.lane_between(w.id, n)
 		t += "%s · %s · %d mo\n" % [state.sector.get_world(n).name, lane["kind"], state.sector.lane_months(lane)]
 	if w.has_threat() and not w.in_bloom:
-		t += "\n[i]Land cohorts here to push the threat back. Expect losses.[/i]"
+		t += "\n[b]Under siege.[/b] " + _levy_text(w)
+		t += "\n[i]Fight a battle to lift the siege, or land cohorts to wear the threat down month by month. Expect losses.[/i]"
 	_world_card.text = t
+	if w.is_besieged():
+		var problem := state.siege_problem(w.id)
+		_world_actions.add_child(_button("Deploy for battle", open_siege.bind(w.id), problem != "", problem))
 
 	var ships := state.ships_at(w.id)
 	_world_actions.add_child(HSeparator.new())
@@ -606,6 +621,49 @@ func _refresh_world_card() -> void:
 	if active and not active.is_travelling() and active.location != w.id:
 		_world_actions.add_child(HSeparator.new())
 		_world_actions.add_child(_button("Send the %s here" % active.name, func(): _order_move(w.id)))
+
+
+func _levy_text(w: World) -> String:
+	if w.levy_garrison().is_empty():
+		return "No Levy garrison holds here."
+	return "The Levy garrison stands at %d%% strength." % roundi(w.levy_strength * 100.0)
+
+
+# --- Sieges ------------------------------------------------------------------
+
+func _end_month() -> void:
+	if _siege_screen:
+		return
+	state.end_turn()
+	_prompt_sieges()
+
+
+## Opens the deployment dialogue for the next besieged world just reached.
+func _prompt_sieges() -> void:
+	var world_id := state.next_pending_siege()
+	if world_id != "":
+		open_siege(world_id)
+
+
+func open_siege(world_id: String) -> void:
+	var siege := state.prepare_siege(world_id)
+	if siege == null or _siege_screen:
+		return
+	_map.selected_world = world_id
+	open_page = ""
+	_refresh()
+	_siege_screen = SiegeScreen.new()
+	_siege_screen.setup(state, siege)
+	_siege_screen.closed.connect(_close_siege)
+	add_child(_siege_screen)
+	_siege_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _close_siege() -> void:
+	_siege_screen.queue_free()
+	_siege_screen = null
+	_refresh()
+	_prompt_sieges()
 
 
 func _dim_label(text: String) -> Label:
@@ -681,4 +739,4 @@ func show_toast(text: String) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and event is InputEventKey and event.keycode == KEY_SPACE:
 		get_viewport().set_input_as_handled()
-		state.end_turn()
+		_end_month()

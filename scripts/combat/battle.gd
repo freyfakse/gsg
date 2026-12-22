@@ -132,6 +132,14 @@ func is_free_for(u: BattleUnit, anchor: Vector2i) -> bool:
 	return true
 
 
+## A unit with an id of its own that is not on the map yet.
+func make_unit(type: String) -> BattleUnit:
+	var u := BattleUnit.create(data, type)
+	u.id = _next_id
+	_next_id += 1
+	return u
+
+
 func add_unit(type: String, c: Vector2i) -> BattleUnit:
 	var u := BattleUnit.create(data, type)
 	u.cell = c

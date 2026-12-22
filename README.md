@@ -91,9 +91,27 @@ strategy game: design doc").
   diamonds. Shapes are set per race in `data/combat.json`.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
-Battles in the campaign are still abstracted for now: cohorts stationed at a threatened world push
-the threat back and sometimes take losses. Autoresolved battles with reports
-are the next milestone.
+### Sieges in the campaign
+
+- **Arrival:** any world with an active threat is under siege. When a ship
+  carrying a cohort arrives at one, the deployment dialogue opens. "Not now"
+  closes it; "Deploy for battle" on the world card opens it again.
+- **Deployment:** every fit warrior of the cohorts there (in orbit or on the
+  ground) musters into squads by role. Click a squad, then a blue cell in the
+  landing zone; right-click holds a squad in reserve, out of danger. The Levy
+  garrison is on the field but can't be moved or deployed. Bigger worlds have a
+  bigger garrison; tiny or disloyal ones have none.
+- **Battle:** same rules as the sandbox. You command the Levy too once the
+  battle starts. The size of the threat sets the size of the enemy force.
+- **Outcome:** missing figures become named dead and wounded, and kills are
+  credited. Victory lifts the siege. If you lose or withdraw, the threat shrinks
+  by the share of the enemy you destroyed. Levy losses last until the world has
+  been at peace for a while. One battle per world per month.
+- Cohorts left on the ground at a threatened world still push the threat back
+  every month and sometimes take losses, without a battle.
+- **Tuning:** enemy forces and the battlefield are in
+  `scripts/combat/battle_presets.gd`, casualty rules at the top of
+  `scripts/core/game_state.gd`, garrisons in `scripts/core/world.gd`.
 
 ## Project layout
 
@@ -114,4 +132,5 @@ godot --headless --path . -s tests/run_tests.gd
 godot --headless --path . -s tests/ui_smoke.gd
 godot --headless --path . -s tests/combat_tests.gd
 godot --headless --path . -s tests/sandbox_smoke.gd
+godot --headless --path . -s tests/siege_smoke.gd
 ```

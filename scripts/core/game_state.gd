@@ -3,9 +3,9 @@ extends RefCounted
 ## The whole campaign and the rules that advance it one month at a time.
 ##
 ## Everything here is plain logic with no UI, so it can be tested headless.
-## Battles are abstracted: a cohort stationed at a threatened world pushes the
-## threat down and occasionally takes losses. Proper autoresolve battles with
-## reports are the next milestone.
+## Cohorts that reach a besieged world can fight a battle for it (see Siege).
+## Cohorts merely stationed at a threatened world still push the threat down
+## month by month and occasionally take losses.
 
 signal changed
 
@@ -40,6 +40,16 @@ const SUPPRESSION_PER_WARRIOR := 0.12
 const BLOOM_SPREAD_CHANCE := 0.08
 const NEW_THREAT_CHANCE := 0.05
 
+## Share of a squad's fallen who die; the rest are wounded. Losing the field
+## means leaving more of them behind.
+const BATTLE_DEATH_SHARE := 0.5
+const BATTLE_DEATH_SHARE_LOST := 0.75
+const VAEL_RECOVERY_CHANCE := 0.6
+## A threat that survives a battle never drops below this.
+const THREAT_AFTER_DEFEAT_MIN := 5.0
+const LOYALTY_LOST_ON_DEFEAT := 3.0
+const LEVY_RECOVERY_PER_MONTH := 0.05
+
 var rng := RandomNumberGenerator.new()
 var sector: Sector
 var order: Order
@@ -48,6 +58,8 @@ var start_year: int = 312
 var month_index: int = 0
 ## Newest entries last.
 var chronicle: Array[String] = []
+## Besieged worlds the order has just reached and not yet decided about.
+var pending_sieges: Array[String] = []
 var _next_id: int = 1
 var _next_ship_id: int = 1
 var sector_path: String = "res://data/sector.json"
@@ -195,6 +207,7 @@ func to_dict() -> Dictionary:
 		"rng_seed": str(rng.seed),
 		"rng_state": str(rng.state),
 		"chronicle": chronicle,
+		"pending_sieges": pending_sieges,
 		"worlds": worlds,
 		"order": order.to_dict(),
 	}
@@ -214,6 +227,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	gs.rng.seed = String(d["rng_seed"]).to_int()
 	gs.rng.state = String(d["rng_state"]).to_int()
 	gs.chronicle.assign(d["chronicle"])
+	gs.pending_sieges.assign(d.get("pending_sieges", []))
 	gs.order = Order.from_dict(d["order"])
 	gs._next_ship_id = int(d.get("next_ship_id", 1))
 	if gs.order.ships.is_empty():
@@ -431,6 +445,107 @@ func set_trials(t: Order.Trials) -> void:
 	changed.emit()
 
 
+# --- Sieges ------------------------------------------------------------------
+
+## Cohorts that can fight at a world: on the ground there, or in orbit over it.
+func cohorts_for_siege(world_id: String) -> Array[Cohort]:
+	var out: Array[Cohort] = []
+	for c in order.cohorts:
+		if cohort_world(c) == world_id and c.fit_strength() > 0:
+			out.append(c)
+	return out
+
+
+## Why no battle can be fought at a world, or "" if one can.
+func siege_problem(world_id: String) -> String:
+	var world := sector.get_world(world_id)
+	if not world.is_besieged():
+		return "%s is not under siege." % world.name
+	if cohorts_for_siege(world_id).is_empty():
+		return "No fit warriors at %s." % world.name
+	if world.last_battle_month == month_index:
+		return "The order has already fought here this month."
+	return ""
+
+
+## The next besieged world waiting for the player's decision, or "".
+func next_pending_siege() -> String:
+	while not pending_sieges.is_empty():
+		if siege_problem(pending_sieges[0]) == "":
+			return pending_sieges[0]
+		pending_sieges.pop_front()
+	return ""
+
+
+func dismiss_siege(world_id: String) -> void:
+	pending_sieges.erase(world_id)
+
+
+## Sets up the battle for a besieged world. The same month always gives the
+## same battlefield, so closing the dialogue and coming back changes nothing.
+func prepare_siege(world_id: String) -> Siege:
+	if siege_problem(world_id) != "":
+		return null
+	var battle_seed := hash("%s/%d/%d" % [world_id, month_index, rng.seed])
+	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), battle_seed)
+
+
+## Carries a finished (or abandoned) battle back into the campaign. Returns
+## {"victory", "dead", "wounded", "recovered"}.
+func resolve_siege(siege: Siege) -> Dictionary:
+	var world := siege.world
+	var victory := siege.battle.winner() == Battle.TEAM_PLAYER
+	var result := {"victory": victory, "dead": 0, "wounded": 0, "recovered": 0}
+	# Strainkeepers can only save the Vael of the dead if the field is held.
+	var keepers := false
+	for u in siege.deployed():
+		keepers = keepers or u.has_trait("heal")
+	var fought: Array[String] = []
+	for u in siege.squads:
+		if not siege.is_deployed(u) and not siege.battle.fallen.has(u):
+			continue  # held in reserve
+		var cohort: Cohort = siege.cohort_of[u.id]
+		if not fought.has(cohort.display_name()):
+			fought.append(cohort.display_name())
+		_squad_aftermath(siege.members[u.id].duplicate(), u, cohort, victory, keepers, result)
+
+	world.last_battle_month = month_index
+	world.levy_strength = siege.levy_share_left()
+	dismiss_siege(world.id)
+	var who := ", ".join(fought)
+	var toll := "%d fall and %d are wounded." % [result["dead"], result["wounded"]]
+	if result["recovered"] > 0:
+		toll += " Strainkeepers recover %d Vael cultures." % result["recovered"]
+	if victory:
+		log_event("The siege of %s is lifted by the %s. %s" % [world.name, who, toll])
+		_reward_broken_threat(world)
+	else:
+		world.threat = maxf(THREAT_AFTER_DEFEAT_MIN, world.threat * siege.enemy_share_left())
+		world.loyalty = maxf(0.0, world.loyalty - LOYALTY_LOST_ON_DEFEAT)
+		log_event("The %s is driven back at %s. %s" % [who, world.name, toll])
+	changed.emit()
+	return result
+
+
+## Turns a squad's missing figures into dead and wounded warriors, and shares
+## its kills among those who stood in it.
+func _squad_aftermath(warriors: Array, u: BattleUnit, cohort: Cohort, victory: bool, keepers: bool, result: Dictionary) -> void:
+	for i in u.kills:
+		warriors[rng.randi_range(0, warriors.size() - 1)].kills += 1
+	var death_share := BATTLE_DEATH_SHARE if victory else BATTLE_DEATH_SHARE_LOST
+	for i in warriors.size() - u.models():
+		var w: Warrior = warriors.pop_at(rng.randi_range(0, warriors.size() - 1))
+		if rng.randf() >= death_share:
+			w.wounded_months = rng.randi_range(2, 8)
+			result["wounded"] += 1
+			continue
+		cohort.warriors.erase(w)
+		result["dead"] += 1
+		if victory and keepers and rng.randf() < VAEL_RECOVERY_CHANCE:
+			order.vael_cultures += 1
+			result["recovered"] += 1
+
+
 # --- Charter -----------------------------------------------------------------
 
 ## The clauses of the Charter of Arms, whether each is kept, and what it does.
@@ -505,6 +620,8 @@ func _advance_travel() -> void:
 			ship.destination = ""
 			ship.months_to_arrive = 0
 			log_event("The %s arrives over %s." % [ship.name, sector.get_world(ship.location).name])
+			if not order.cohorts_aboard(ship).is_empty() and not pending_sieges.has(ship.location):
+				pending_sieges.append(ship.location)
 
 
 func _age_and_heal() -> void:
@@ -623,6 +740,8 @@ func _role_needed(c: Cohort) -> Warrior.Role:
 
 func _update_threats() -> void:
 	for world in sector.all_worlds():
+		if not world.has_threat():
+			world.levy_strength = minf(1.0, world.levy_strength + LEVY_RECOVERY_PER_MONTH)
 		if world.in_bloom:
 			if rng.randf() < BLOOM_SPREAD_CHANCE:
 				_spread_bloom_from(world)
@@ -641,10 +760,7 @@ func _update_threats() -> void:
 		if world.threat <= 0.0:
 			var who := defenders[0].display_name() if not defenders.is_empty() else "time"
 			log_event("The %s threat at %s is broken by the %s." % [World.THREAT_NAMES[world.threat_kind], world.name, who])
-			_opinions_after_victory(world.threat_kind)
-			world.clear_threat()
-			world.loyalty = minf(100.0, world.loyalty + 5.0)
-			order.renown += 3
+			_reward_broken_threat(world)
 		elif world.threat >= 100.0:
 			if world.threat_kind == World.THREAT_BLOOM:
 				world.in_bloom = true
@@ -664,6 +780,13 @@ func _update_threats() -> void:
 			order.charter_standing -= 0.2
 	if rng.randf() < NEW_THREAT_CHANCE:
 		_spawn_threat()
+
+
+func _reward_broken_threat(world: World) -> void:
+	_opinions_after_victory(world.threat_kind)
+	world.clear_threat()
+	world.loyalty = minf(100.0, world.loyalty + 5.0)
+	order.renown += 3
 
 
 func _opinions_after_victory(kind: String) -> void:

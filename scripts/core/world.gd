@@ -36,10 +36,34 @@ var threat_kind: String = THREAT_NONE
 var in_bloom: bool = false
 ## Granted by the Assembly as a recruiting world for the order.
 var recruiting: bool = false
+## Share of the Levy garrison still standing, 0 to 1. It refills over time.
+var levy_strength: float = 1.0
+## Month the order last fought a battle here, or -1.
+var last_battle_month: int = -1
 
 
 func has_threat() -> bool:
 	return threat_kind != THREAT_NONE
+
+
+## Under siege: an active threat that has not yet taken the world.
+func is_besieged() -> bool:
+	return has_threat() and not in_bloom
+
+
+## Units the Concord Levy keeps here at full strength. Bigger worlds have more;
+## tiny or disloyal ones have none.
+func levy_garrison() -> Array[String]:
+	var out: Array[String] = []
+	if population < 100 or loyalty < 25.0:
+		return out
+	for i in mini(4, 1 + floori(population / 700.0)):
+		out.append("levy_trooper")
+	if population >= 800:
+		out.append("levy_tank")
+	if population >= 2500:
+		out.append("levy_artillery")
+	return out
 
 
 func threat_label() -> String:
@@ -60,6 +84,7 @@ func state_to_dict() -> Dictionary:
 	return {
 		"loyalty": loyalty, "threat": threat, "threat_kind": threat_kind,
 		"in_bloom": in_bloom, "recruiting": recruiting,
+		"levy_strength": levy_strength, "last_battle_month": last_battle_month,
 	}
 
 
@@ -69,3 +94,5 @@ func load_state(d: Dictionary) -> void:
 	threat_kind = d["threat_kind"]
 	in_bloom = bool(d["in_bloom"])
 	recruiting = bool(d["recruiting"])
+	levy_strength = float(d.get("levy_strength", 1.0))
+	last_battle_month = int(d.get("last_battle_month", -1))

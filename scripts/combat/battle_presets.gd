@@ -1,6 +1,7 @@
 class_name BattlePresets
 extends RefCounted
-## Ready-made sandbox scenarios and a random terrain generator.
+## Ready-made sandbox scenarios, siege battlefields for the campaign, and a
+## random terrain generator.
 
 const NAMES := ["Raider defence", "Bloom purge", "Vashari strike", "Empty field"]
 
@@ -35,6 +36,53 @@ static func build(preset: String, rng_seed: int = 0) -> Battle:
 			_place(b, ["vashari_blade", "vashari_blade", "vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer", "vashari_lancer"], Rect2i(18, 2, 3, 10))
 		_:
 			pass
+	return b
+
+
+# --- Sieges ------------------------------------------------------------------
+
+const SIEGE_SIZE := Vector2i(24, 14)
+## Where the player may deploy.
+const SIEGE_DEPLOY_ZONE := Rect2i(0, 0, 4, 14)
+const SIEGE_LEVY_ZONE := Rect2i(5, 1, 4, 12)
+const SIEGE_ENEMY_ZONE := Rect2i(16, 1, 7, 12)
+## Share of ruins on the field, by the world's culture.
+const SIEGE_RUINS := {
+	"hive": 0.16, "industrial": 0.14, "void": 0.12, "ocean": 0.06, "agri": 0.05, "frontier": 0.06,
+}
+
+
+## The enemy force a threat of this kind and size (0 to 100) puts in the field.
+static func siege_enemies(kind: String, threat: float) -> Array[String]:
+	var out: Array[String] = []
+	match kind:
+		World.THREAT_RAIDERS:
+			for i in 2 + roundi(threat / 7.0):
+				out.append("raider_gunner" if i % 3 == 2 else "raider")
+		World.THREAT_BLOOM:
+			for i in 1 + floori(threat / 40.0):
+				out.append("spore_node")
+			for i in 2 + roundi(threat / 6.0):
+				out.append("bloomborn")
+		World.THREAT_VASHARI:
+			for i in 2 + roundi(threat / 9.0):
+				out.append("vashari_lancer" if i % 2 == 1 else "vashari_blade")
+	return out
+
+
+## A besieged world's battlefield: the enemy on the right, the Levy garrison
+## dug in left of the middle, and an empty landing zone on the left edge.
+static func build_siege(kind: String, threat: float, levy: Array[String], culture: String, rng_seed: int) -> Battle:
+	var b := Battle.create(SIEGE_SIZE.x, SIEGE_SIZE.y)
+	b.rng.seed = rng_seed
+	scatter_terrain(b, 0.10, SIEGE_RUINS.get(culture, 0.08))
+	if kind == World.THREAT_BLOOM:
+		_rect(b, Rect2i(17, 3, 5, 8), "spores")
+	# Vehicles first: they need the most room.
+	var ordered := levy.duplicate()
+	ordered.sort_custom(func(a, c): return int(b.data.units[a].get("size", 1)) > int(b.data.units[c].get("size", 1)))
+	_place(b, ordered, SIEGE_LEVY_ZONE)
+	_place(b, siege_enemies(kind, threat), SIEGE_ENEMY_ZONE)
 	return b
 
 
