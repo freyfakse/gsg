@@ -101,7 +101,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
 - **Range and status:** the amber outline is the selected unit's weapon range
-  (any unit's, enemies too), with cells it can't see darkened; point at a blue
+  (any unit's, enemies too), with cells it has no
+  clear shot at darkened; point at a blue
   cell to see its range from there. The strip under a unit that has moved but
   not yet attacked turns amber if somebody is in reach, light grey if not. Units that are
   done go dark.
@@ -112,8 +113,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   predictable: weapon power, cut by cover, armour, range and Vashari evasion,
   with ±10% luck. Small arms do 30% to vehicles; anti-vehicle weapons do full
   damage. Each unit moves once (8 directions, terrain move cost) and then
-  attacks or heals once. Ranged attacks need line of sight (ruins and walls
-  block it).
+  attacks or heals once. Ranged attacks need a clear line of fire: ruins,
+  walls and units of the shooter's own team (Order and Levy alike) block it.
+  Indirect weapons fire over everything.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells

@@ -66,6 +66,32 @@ func test_line_of_sight() -> void:
 	check(b.line_of_sight(Vector2i(0, 3), Vector2i(8, 3)), "water does not block sight")
 
 
+func test_own_side_blocks_direct_fire() -> void:
+	var b := field(16, 8)
+	var line := b.add_unit("line", Vector2i(0, 3))
+	var heavy := b.add_unit("heavy", Vector2i(0, 4))
+	var raider := b.add_unit("raider", Vector2i(4, 3))
+	check(b.attack_mode(line, raider) == "ranged", "a clear shot")
+	var levy := b.add_unit("levy_trooper", Vector2i(2, 3))
+	check(b.attack_mode(line, raider) == "", "no shooting through the Levy")
+	check(b.attack_mode(raider, line) == "ranged", "the enemy may shoot past them")
+	check(b.attack_mode(levy, raider) == "ranged", "the front rank still fires")
+	check(b.attack_mode(heavy, raider) == "ranged", "indirect weapons fire over them")
+	check(b.attack_mode(line, raider, Vector2i(0, 1)) == "ranged", "stepping aside clears the shot")
+
+
+func test_one_squad_holds_a_choke_point() -> void:
+	var b := field(16, 7)
+	for y in 7:
+		if y != 3:
+			b.set_terrain(Vector2i(5, y), "wall")
+	var line := b.add_unit("line", Vector2i(4, 3))
+	for x in range(6, 10):
+		b.add_unit("raider", Vector2i(x, 3))
+	var able := b.team_units(Battle.TEAM_ENEMY).filter(func(r): return b.attack_mode(r, line) != "")
+	check(able.size() == 1, "only the first gang in the column can attack")
+
+
 func test_cover_and_range_lower_damage() -> void:
 	var b := field()
 	var shooter := b.add_unit("line", Vector2i(0, 0))
@@ -369,6 +395,7 @@ func test_range_shown_matches_what_can_be_shot() -> void:
 		var u := b.add_unit(type, Vector2i(2, 5))
 		for y in range(3, 7):
 			b.set_terrain(Vector2i(6, y), "wall")
+		b.add_unit("levy_trooper", Vector2i(4, 8))
 		var shown := b.cells_in_range(u, u.cell)
 		var ok := true
 		for y in b.height:

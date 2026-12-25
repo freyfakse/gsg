@@ -343,8 +343,9 @@ func units_adjacent(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
 	return false
 
 
-## True when no sight-blocking cell lies strictly between the two cells.
-func line_of_sight(from: Vector2i, to: Vector2i) -> bool:
+## True when no sight-blocking cell, nor any cell in `also_blocked`, lies
+## strictly between the two cells.
+func line_of_sight(from: Vector2i, to: Vector2i, also_blocked: Dictionary = {}) -> bool:
 	var steps := maxi(absi(to.x - from.x), absi(to.y - from.y)) * 2
 	if steps == 0:
 		return true
@@ -357,15 +358,27 @@ func line_of_sight(from: Vector2i, to: Vector2i) -> bool:
 		if is_zero_approx(p.x - roundf(p.x)) and is_zero_approx(p.y - roundf(p.y)):
 			continue
 		var c := Vector2i(floori(p.x), floori(p.y))
-		if c != from and c != to and blocks_sight(c):
+		if c != from and c != to and (blocks_sight(c) or also_blocked.has(c)):
 			return false
 	return true
 
 
-func units_see(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
+## Cells held by the rest of the unit's team. It can't fire through them.
+func friends_in_the_way(u: BattleUnit) -> Dictionary:
+	var out := {}
+	for other in units:
+		if other != u and not are_enemies(u, other):
+			for c in other.cells():
+				out[c] = true
+	return out
+
+
+## Whether `a` has a clear line of fire to `b`: past walls and its own side.
+func has_clear_shot(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
+	var friends := friends_in_the_way(a)
 	for ca in a.cells_at(a_anchor):
 		for cb in b.cells():
-			if line_of_sight(ca, cb):
+			if line_of_sight(ca, cb, friends):
 				return true
 	return false
 
@@ -383,18 +396,19 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 		return "melee"
 	if attacker.has_ranged():
 		if attacker.reaches(unit_distance(attacker, from, target)):
-			if attacker.is_indirect() or units_see(attacker, from, target):
+			if attacker.is_indirect() or has_clear_shot(attacker, from, target):
 				return "ranged"
 	return ""
 
 
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
-## can also see them. Indirect weapons need no sight.
+## also has a clear shot at them. Indirect weapons always do.
 func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 	var out := {}
 	if not u.has_ranged():
 		return out
 	var own := u.cells_at(from)
+	var friends := friends_in_the_way(u)
 	for y in height:
 		for x in width:
 			var c := Vector2i(x, y)
@@ -402,7 +416,7 @@ func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 			for mine in own:
 				best = minf(best, distance(mine, c))
 			if best > 0.0 and u.reaches(best):
-				out[c] = u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c))
+				out[c] = u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c, friends))
 	return out
 
 

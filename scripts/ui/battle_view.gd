@@ -14,7 +14,7 @@ const GRID_LINE := Color(0, 0, 0, 0.16)
 const MOVE_TINT := Color(0.55, 0.8, 1.0, 0.22)
 const DROP_TINT := Color(1.0, 0.7, 0.3, 0.2)
 const RANGE_LINE := Color(1.0, 0.72, 0.25, 0.9)
-## Laid over cells in range that the weapon can't see.
+## Laid over cells in range that the weapon has no clear shot at.
 const UNSEEN_TINT := Color(0.0, 0.0, 0.0, 0.32)
 ## Strip under a unit that has moved but can still act: with somebody in reach,
 ## and with nobody.
@@ -210,7 +210,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(label.position.x, label.end.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs, Color(1, 0.55, 0.5))
 
 
-## Outlines the cells a weapon reaches and darkens those out of its sight.
+## Outlines the cells a weapon reaches and darkens those it has no clear shot at.
 func _draw_range(cells: Dictionary, cs: float) -> void:
 	for c: Vector2i in cells:
 		var r := cell_rect(c)
