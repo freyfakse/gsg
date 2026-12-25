@@ -1,8 +1,8 @@
 class_name BattleView
 extends Control
-## Draws a Battle: terrain cells, and units in their side's colour and their
-## race's shape. A squad is a cluster of small figures, with fallen figures
-## shown faintly; a vehicle is one large shape with a health bar.
+## Draws a Battle: the ground (shaders/battlefield.gdshader), walls, ruins and
+## rocks on it, and units as groups of figures in their side's colour (see
+## Sprites). Fallen figures leave a dark mark where they stood.
 ## Reports clicks, drags and hovers as grid cells; the screen decides what
 ## they mean.
 
@@ -10,7 +10,7 @@ signal cell_pressed(cell: Vector2i, button: int)
 signal cell_dragged(cell: Vector2i, button: int)
 signal cell_hovered(cell: Vector2i)
 
-const GRID_LINE := Color(0, 0, 0, 0.25)
+const GRID_LINE := Color(0, 0, 0, 0.16)
 const MOVE_TINT := Color(0.55, 0.8, 1.0, 0.22)
 const DROP_TINT := Color(1.0, 0.7, 0.3, 0.2)
 const SELECT := Color(1, 1, 1)
@@ -18,6 +18,13 @@ const TARGET := Color(1.0, 0.3, 0.25)
 const HEAL_TARGET := Color(0.4, 1.0, 0.5)
 const TEXT := Color(0.95, 0.95, 0.95)
 const NO_CELL := Vector2i(-1, -1)
+const GROUND_SHADER := preload("res://shaders/battlefield.gdshader")
+## Terrain id -> index the ground shader knows it by. Others are open ground.
+const GROUND_KINDS := {"rough": 1, "ruins": 2, "wall": 2, "water": 3, "spores": 4}
+## Drawings to pick from for terrain with something standing on it.
+const PROPS := {"ruins": ["ruins_0", "ruins_1", "ruins_2"], "rough": ["rough_0", "rough_1"]}
+const WALL_TOP := Color(0.44, 0.45, 0.48)
+const WALL_FACE := Color(0.23, 0.24, 0.27)
 
 var battle: Battle
 var selected: BattleUnit
@@ -32,12 +39,27 @@ var heal_targets: Array = []
 var hover := NO_CELL
 
 var _held_button := 0
+var _ground: ColorRect
+var _ground_cells: PackedByteArray
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	resized.connect(queue_redraw)
+	_ground = ColorRect.new()
+	_ground.show_behind_parent = true
+	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ground.material = ShaderMaterial.new()
+	(_ground.material as ShaderMaterial).shader = GROUND_SHADER
+	add_child(_ground)
+
+
+## Colours the open ground, for battles on a particular world.
+func set_ground_colours(ground: Color, patches: Color) -> void:
+	var m := _ground.material as ShaderMaterial
+	m.set_shader_parameter("col_ground", ground)
+	m.set_shader_parameter("col_patch", patches)
 
 
 func set_battle(b: Battle) -> void:
@@ -116,15 +138,14 @@ func _draw() -> void:
 		return
 	var cs := cell_size()
 	var font := get_theme_default_font()
-	draw_rect(Rect2(origin() - Vector2(3, 3), Vector2(battle.width, battle.height) * cs + Vector2(6, 6)), Color(0, 0, 0, 0.5))
+	_update_ground(cs)
+	draw_rect(Rect2(origin(), Vector2(battle.width, battle.height) * cs).grow(2), Color(0, 0, 0, 0.8), false, 4.0)
 	for y in battle.height:
 		for x in battle.width:
-			var c := Vector2i(x, y)
-			var r := cell_rect(c)
-			var id := battle.terrain_at(c)
-			draw_rect(r, battle.data.terrain_colour(id))
-			_draw_terrain_mark(id, r)
-			draw_rect(r, GRID_LINE, false, 1.0)
+			draw_rect(cell_rect(Vector2i(x, y)), GRID_LINE, false, 1.0)
+	for y in battle.height:
+		for x in battle.width:
+			_draw_prop(Vector2i(x, y))
 	for c in move_cells:
 		draw_rect(cell_rect(c).grow(-1), MOVE_TINT)
 	for c in drop_cells:
@@ -136,7 +157,10 @@ func _draw() -> void:
 	if selected and move_cells.has(hover) and selected.size() > 1:
 		draw_rect(unit_rect(selected, hover).grow(-2), Color(1, 1, 1, 0.25))
 
-	for u in battle.units:
+	# From the back of the field to the front, so nearer figures overlap.
+	var order := battle.units.duplicate()
+	order.sort_custom(func(a, b): return a.cell.y + a.size() < b.cell.y + b.size())
+	for u in order:
 		_draw_unit(u, font, cs)
 
 	if selected and battle.units.has(selected):
@@ -164,49 +188,80 @@ func unit_rect(u: BattleUnit, anchor: Vector2i) -> Rect2:
 func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 	var r := unit_rect(u, u.cell)
 	var col := battle.data.colour_of_side(u.side)
-	if battle.started and battle.team_of(u) == battle.turn_team and u.is_done():
-		col = col.darkened(0.45)
-	var shape := battle.data.unit_shape(u.type_id)
-	if not u.is_squad():
-		var body := r.grow(-cs * 0.14)
-		draw_shape(self, shape, body, col)
-		var fs := maxi(8, int(cs * 0.42 * u.size()))
-		draw_string(font, body.position + Vector2(0, body.size.y * 0.5 + fs * 0.35), u.letter(), HORIZONTAL_ALIGNMENT_CENTER, body.size.x, fs, TEXT)
-		var bar := Rect2(body.position.x, body.end.y + 2, body.size.x, maxf(3.0, cs * 0.08))
-		draw_rect(bar, Color(0, 0, 0, 0.7))
-		var frac := float(u.hp) / u.max_hp
-		bar.size.x *= frac
-		draw_rect(bar, Color(0.4, 0.85, 0.4) if frac > 0.5 else (Color(0.95, 0.75, 0.25) if frac > 0.25 else Color(0.95, 0.3, 0.25)))
-		return
-	# A squad: a tinted plate, then one small figure per member.
+	var done := battle.started and battle.team_of(u) == battle.turn_team and u.is_done()
+	var shade := Color(0.5, 0.5, 0.52) if done else Color.WHITE
+
+	# The unit's ground, so sides can be told apart at a glance.
 	var plate := r.grow(-2)
-	draw_rect(plate, Color(col, 0.22))
-	draw_rect(plate, Color(col, 0.7), false, 1.0)
-	var n := u.max_models()
-	var cols := ceili(sqrt(float(n)))
-	var rows := ceili(float(n) / cols)
-	var inner := plate.grow(-cs * 0.08)
-	inner.position.y += cs * 0.1
-	inner.size.y -= cs * 0.1
-	var step := minf(inner.size.x / cols, inner.size.y / rows)
-	var pip := step * 0.72
-	var start := inner.get_center() - Vector2(cols * step, rows * step) * 0.5
+	draw_rect(plate, Color(col * shade, 0.24))
+	draw_rect(plate, Color(col * shade, 0.75), false, 1.0)
+
+	var badge_font := maxi(8, int(cs * 0.23))
+	var badge_height := badge_font + 2.0
+	var area := Rect2(plate.position, plate.size - Vector2(0, badge_height * 0.7)).grow_individual(-cs * 0.03, 0, -cs * 0.03, 0)
+	var cols := ceili(sqrt(float(u.max_models())))
+	var ranks := ceili(float(u.max_models()) / cols)
+	var room := area.size.x / cols
+	# Figures stand taller than the gap between ranks, and neighbours may
+	# overlap a little without hiding each other. Vehicles need clear space.
+	var height := area.size.y / (1.0 + (ranks - 1) * (0.42 if u.size() == 1 else 0.85))
+	var most := room * (1.7 if u.size() == 1 else 1.0)
+	var drawn := Sprites.unit(u.type_id, roundi(height), col)
+	if drawn and drawn.get_width() > most:
+		height *= most / drawn.get_width()
+	var rank_step := (area.size.y - height) / maxi(1, ranks - 1)
 	var alive := u.models()
-	for i in n:
-		var gx := i % cols
-		var gy := i / cols
-		var centre := start + Vector2(gx + 0.5, gy + 0.5) * step
-		var pr := Rect2(centre - Vector2(pip, pip) * 0.5, Vector2(pip, pip))
+	var facing_left := battle.team_of(u) != Battle.TEAM_PLAYER
+	for i in u.max_models():
+		var rank := i / cols
+		# A last rank that isn't full stands in the middle.
+		var in_rank := mini(cols, u.max_models() - rank * cols)
+		var x := (i % cols) + 0.5 + (cols - in_rank) * 0.5
+		# Every other rank stands in the gaps of the one before.
+		if ranks > 2 and in_rank == cols:
+			x += 0.2 if rank % 2 == 0 else -0.2
+		var feet := area.position + Vector2(x * room, height + rank * rank_step)
 		if i < alive:
-			draw_shape(self, shape, pr, col)
+			_draw_figure(u, i, feet, height, col, facing_left, shade)
 		else:
-			draw_shape(self, shape, pr, Color(0, 0, 0, 0.25))
-	var fs := maxi(8, int(cs * 0.24))
-	draw_string(font, plate.position + Vector2(2, fs), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
-	draw_string(font, plate.position + Vector2(0, fs), str(alive), HORIZONTAL_ALIGNMENT_RIGHT, plate.size.x - 2, fs, TEXT)
+			draw_set_transform(feet - Vector2(0, height * 0.1), 0.0, Vector2(1.0, 0.4))
+			draw_circle(Vector2.ZERO, minf(room, height) * 0.34, Color(0.1, 0.03, 0.02, 0.5))
+			draw_set_transform(Vector2.ZERO)
+
+	_draw_badge(u, plate, font, badge_font, badge_height, col * shade)
 
 
-## Draws a filled, outlined unit shape filling the rectangle.
+func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color) -> void:
+	# The Captain leads a retinue of ordinary warriors.
+	var type := "line" if u.type_id == "captain" and index > 0 else u.type_id
+	var tex := Sprites.unit(type, roundi(height), col, facing_left)
+	if tex == null:
+		var side := height * 0.6
+		draw_shape(self, battle.data.unit_shape(u.type_id), Rect2(feet - Vector2(side * 0.5, side), Vector2(side, side)), col * shade)
+		return
+	draw_set_transform(feet, 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, tex.get_width() * 0.36, Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO)
+	draw_texture(tex, (feet - Vector2(tex.get_width() * 0.5, tex.get_height() - 1)).round(), shade)
+
+
+## The unit's letter and either its figures left or, for a lone unit, its health.
+func _draw_badge(u: BattleUnit, plate: Rect2, font: Font, fs: int, height: float, col: Color) -> void:
+	var strip := Rect2(plate.position.x, plate.end.y - height, plate.size.x, height)
+	draw_rect(strip, Color(0.05, 0.05, 0.07, 0.78))
+	var baseline := strip.end.y - height * 0.18
+	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45))
+	if u.is_squad():
+		draw_string(font, Vector2(strip.position.x, baseline), str(u.models()), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT)
+		return
+	var frac := float(u.hp) / u.max_hp
+	var bar := Rect2(strip.position + Vector2(fs + 2, height * 0.35), Vector2(strip.size.x - fs - 5, height * 0.3))
+	bar.size.x *= frac
+	draw_rect(bar, Color(0.4, 0.85, 0.4) if frac > 0.5 else (Color(0.95, 0.75, 0.25) if frac > 0.25 else Color(0.95, 0.3, 0.25)))
+
+
+## Draws a filled, outlined shape filling the rectangle, for unit types that
+## have no drawing in assets/units.
 static func draw_shape(ci: CanvasItem, shape: String, r: Rect2, col: Color) -> void:
 	var outline := Color(0, 0, 0, 0.6)
 	if shape == "square":
@@ -245,19 +300,59 @@ static func shape_points(shape: String, r: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 
 
-func _draw_terrain_mark(id: String, r: Rect2) -> void:
-	match id:
-		"rough":
-			for p in [Vector2(0.25, 0.3), Vector2(0.7, 0.55), Vector2(0.35, 0.75)]:
-				draw_circle(r.position + r.size * p, r.size.x * 0.06, Color(0, 0, 0, 0.25))
-		"ruins":
-			draw_rect(Rect2(r.position + r.size * 0.15, r.size * Vector2(0.35, 0.25)), Color(0, 0, 0, 0.3))
-			draw_rect(Rect2(r.position + r.size * Vector2(0.55, 0.5), r.size * Vector2(0.3, 0.35)), Color(0, 0, 0, 0.3))
-		"wall":
-			draw_line(r.position, r.end, Color(1, 1, 1, 0.08), 1.0)
-			draw_line(Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y), Color(1, 1, 1, 0.08), 1.0)
-		"water":
-			draw_line(r.position + r.size * Vector2(0.2, 0.45), r.position + r.size * Vector2(0.8, 0.45), Color(1, 1, 1, 0.15), 1.0)
-		"spores":
-			for p in [Vector2(0.2, 0.2), Vector2(0.65, 0.3), Vector2(0.4, 0.6), Vector2(0.8, 0.8), Vector2(0.15, 0.85)]:
-				draw_circle(r.position + r.size * p, r.size.x * 0.05, Color(0.8, 1.0, 0.4, 0.45))
+## Fits the ground under the grid and tells its shader what lies where.
+func _update_ground(cs: float) -> void:
+	_ground.position = origin()
+	_ground.size = Vector2(battle.width, battle.height) * cs
+	var kinds := PackedByteArray()
+	for id in battle.terrain:
+		kinds.append(GROUND_KINDS.get(id, 0))
+	var m := _ground.material as ShaderMaterial
+	var grid := Vector2(battle.width, battle.height)
+	if kinds == _ground_cells and m.get_shader_parameter("grid") == grid:
+		return
+	_ground_cells = kinds
+	m.set_shader_parameter("grid", grid)
+	m.set_shader_parameter("cells", ImageTexture.create_from_image(
+		Image.create_from_data(battle.width, battle.height, false, Image.FORMAT_R8, kinds)))
+
+
+func _draw_prop(c: Vector2i) -> void:
+	var id := battle.terrain_at(c)
+	var r := cell_rect(c)
+	if id == "wall":
+		_draw_wall(c, r)
+	elif PROPS.has(id):
+		var choices: Array = PROPS[id]
+		var tex := Sprites.terrain(choices[(hash(str(c)) >> 9) % choices.size()], int(r.size.y))
+		if tex:
+			draw_texture(tex, r.position)
+
+
+## Walls join up with their neighbours; the side facing the viewer shows.
+func _draw_wall(c: Vector2i, r: Rect2) -> void:
+	var wall_at := func(d: Vector2i) -> bool: return battle.in_bounds(c + d) and battle.terrain_at(c + d) == "wall"
+	var top := r
+	if not wall_at.call(Vector2i.DOWN):
+		top.size.y *= 0.62
+		var face := Rect2(r.position.x, top.end.y, r.size.x, r.size.y - top.size.y)
+		draw_rect(Rect2(face.position + Vector2(0, face.size.y), Vector2(r.size.x, r.size.y * 0.14)), Color(0, 0, 0, 0.3))
+		draw_rect(face, WALL_FACE)
+		for i in 3:
+			var x := face.position.x + face.size.x * (i + 0.5) / 3.0
+			draw_line(Vector2(x, face.position.y), Vector2(x, face.end.y), Color(0, 0, 0, 0.3), 1.0)
+	draw_rect(top, WALL_TOP)
+	# Slabs along the walkway.
+	for i in 2:
+		var y := r.position.y + r.size.y * (0.25 + i * 0.5)
+		if y < top.end.y:
+			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), WALL_TOP.darkened(0.25), 1.0)
+	draw_line(Vector2(r.get_center().x, top.position.y), Vector2(r.get_center().x, top.end.y), WALL_TOP.darkened(0.25), 1.0)
+	var edge := Color(0.08, 0.08, 0.1)
+	var light := WALL_TOP.lightened(0.3)
+	if not wall_at.call(Vector2i.UP):
+		draw_line(top.position, Vector2(top.end.x, top.position.y), light, 2.0)
+	if not wall_at.call(Vector2i.LEFT):
+		draw_line(r.position, Vector2(r.position.x, r.end.y), edge, 1.5)
+	if not wall_at.call(Vector2i.RIGHT):
+		draw_line(Vector2(r.end.x, r.position.y), r.end, edge, 1.5)

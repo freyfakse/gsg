@@ -301,6 +301,11 @@ func test_races_have_shapes() -> void:
 		check(d.races.has(d.units[t].get("race", "")), "%s has a known race" % t)
 
 
+func test_units_have_drawings() -> void:
+	for t in CombatData.load_default().unit_ids():
+		check(Sprites.unit(t, 20, Color.RED) != null, "%s has a drawing" % t)
+
+
 func test_captain_commands_nearby_squads() -> void:
 	var b := field(14, 8)
 	var line := b.add_unit("line", Vector2i(0, 0))

@@ -30,6 +30,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	super()
 	_set_battle(siege.battle)
+	var ground := PlanetLook.ground_colours(siege.world)
+	_view.set_ground_colours(ground[0], ground[1])
 	siege.deploy_all()
 	_log.append_text("[i]Your cohorts have reached %s. Deploy them before the battle begins.[/i]\n" % siege.world.name)
 

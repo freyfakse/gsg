@@ -1,5 +1,7 @@
 # Godot 4 generated files
 .godot/
 *.import
+# These say "keep": Sprites reads the drawings as text.
+!assets/**/*.svg.import
 export_presets.cfg
 *.tmp

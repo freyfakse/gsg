@@ -95,7 +95,7 @@ func _build_left() -> Control:
 		ugrid.columns = 2
 		_edit_box.add_child(ugrid)
 		for t in data.unit_ids_for_side(side):
-			ugrid.add_child(_brush_button("unit:" + t, data.units[t]["name"], data.colour_of_side(side), data.unit_shape(t)))
+			ugrid.add_child(_brush_button("unit:" + t, data.units[t]["name"], data.colour_of_side(side), t))
 	_edit_box.add_child(_heading("Remove"))
 	_edit_box.add_child(_brush_button(ERASE, "Eraser", Color(0.4, 0.4, 0.45)))
 
@@ -118,7 +118,7 @@ func _spin(lo: int, hi: int, v: int) -> SpinBox:
 	return s
 
 
-func _brush_button(brush: String, text: String, colour: Color, shape: String = "") -> Button:
+func _brush_button(brush: String, text: String, colour: Color, unit_type: String = "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.toggle_mode = true
@@ -127,33 +127,19 @@ func _brush_button(brush: String, text: String, colour: Color, shape: String = "
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
-	b.icon = _swatch(colour, shape)
+	b.icon = _swatch(colour, unit_type)
 	b.toggled.connect(func(on): if on: _brush = brush)
 	return b
 
 
-## A small icon: a colour bar for terrain, or the unit's shape in its side's colour.
-func _swatch(colour: Color, shape: String) -> Texture2D:
-	if shape == "":
-		var bar := Image.create(10, 18, false, Image.FORMAT_RGBA8)
-		bar.fill(colour)
-		return ImageTexture.create_from_image(bar)
-	var n := 16
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var r := Rect2(3, 3, n - 6, n - 6)
-	var poly := BattleView.shape_points(shape, r)
-	for y in n:
-		for x in n:
-			var p := Vector2(x + 0.5, y + 0.5)
-			var inside := false
-			if shape == "circle":
-				inside = p.distance_to(r.get_center()) <= r.size.x * 0.55
-			else:
-				inside = Geometry2D.is_point_in_polygon(p, poly)
-			if inside:
-				img.set_pixel(x, y, colour)
-	return ImageTexture.create_from_image(img)
+## A small icon: the unit's figure in its side's colour, or a colour bar.
+func _swatch(colour: Color, unit_type: String) -> Texture2D:
+	var figure := Sprites.unit(unit_type, 22, colour) if unit_type != "" else null
+	if figure:
+		return figure
+	var bar := Image.create(10, 18, false, Image.FORMAT_RGBA8)
+	bar.fill(colour)
+	return ImageTexture.create_from_image(bar)
 
 
 # --- Editing -----------------------------------------------------------------

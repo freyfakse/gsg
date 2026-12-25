@@ -117,10 +117,13 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   moving, and is never counterattacked.
 - **Bloom spores** choke anyone not Vael-bonded, heal the Bloom, and spore
   nodes spread them every turn.
-- **Looks:** squads are drawn as clusters of figures (fallen ones faint),
-  vehicles as one large shape, in their side's colour and their race's shape: humans
-  (the Order, Levy and raiders) are squares, the Bloom circles, the Vashari
-  diamonds. Shapes are set per race in `data/combat.json`.
+- **Looks:** squads are drawn as groups of figures in their side's colour, each
+  unit type with its own drawing; the fallen leave dark marks. Your side faces
+  right, the enemy left. Drawings are SVG files in `assets/units/`, named after
+  the unit's id in `data/combat.json`. Pure magenta (`#ff00ff`, light `#ff80ff`,
+  dark `#800080`) marks the parts that take the side's colour. A unit type
+  without a drawing falls back to its race's plain shape. The ground is
+  `shaders/battlefield.gdshader`; in a siege it takes the world's land colours.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
 ### Sieges in the campaign
@@ -155,6 +158,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 | `scripts/ui/` | Setup screen, game screen (banner, pages, world card), Escape menu and the sector map drawing. |
 | `data/combat.json` | Unit types, terrain types and hit-chance rules for battles. |
 | `scripts/combat/` | Battle rules with no UI: grid, units, attacks, turns (`battle.gd`), the AI and sandbox scenarios. |
+| `assets/` | SVG drawings of units and terrain. Keep their `.import` files on "keep": `scripts/ui/sprites.gd` reads them as text to recolour them. |
 | `tests/` | Headless tests. |
 
 ## Tests
