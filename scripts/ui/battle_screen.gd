@@ -235,6 +235,8 @@ func _ai_step() -> void:
 func _select(u: BattleUnit) -> void:
 	_view.clear_selection()
 	if u == null:
+		_update_unload_button()
+		_show_info(_view.hover)
 		return
 	_view.selected = u
 	if battle.team_of(u) == battle.turn_team and not _ai_controls(battle.turn_team):
@@ -251,6 +253,7 @@ func _select(u: BattleUnit) -> void:
 		if _view.move_cells.is_empty():
 			_view.drop_cells = battle.unload_cells(u)
 	_update_unload_button()
+	_show_info(_view.hover)
 	_view.queue_redraw()
 
 
@@ -309,6 +312,7 @@ func _refresh_play() -> void:
 	_update_unload_button()
 	_end_turn_button.disabled = w != "" or _ai_running()
 	_hint.text = "Left-click selects a unit. Right-click a blue cell to move there, a red-ringed enemy to attack (the label shows figures it would kill), a green-ringed ally to heal or a green-ringed Stormcraft to board. Space ends the turn. A click on the field skips an animation."
+	_show_info(_view.hover)
 
 
 # --- Events ------------------------------------------------------------------
@@ -349,6 +353,19 @@ func _figures_text(u: BattleUnit, kills: int, destroys: bool) -> String:
 	return ", %d %s" % [kills, "figure falls" if kills == 1 else "figures fall"]
 
 
+## The cover the whole unit gets where it stands, and where it would go if
+## the pointer is on a cell it can move to.
+func _cover_text(u: BattleUnit, pointed_at: Vector2i) -> String:
+	if u.is_flyer():
+		return "Cover: none, it flies"
+	var t := "Cover %d%%" % battle.unit_cover(u, u.cell)
+	if u == _view.selected and pointed_at != u.cell and (_view.move_cells.has(pointed_at) or _view.drop_cells.has(pointed_at)):
+		t += ", %d%% if it moves here" % battle.unit_cover(u, pointed_at)
+	if u.size() > 1:
+		t += " (its most exposed square counts)"
+	return t
+
+
 func _show_info(c: Vector2i) -> void:
 	var u: BattleUnit = null
 	if c != BattleView.NO_CELL:
@@ -366,6 +383,7 @@ func _show_info(c: Vector2i) -> void:
 		else:
 			t += "Health %d/%d\n" % [u.hp, u.max_hp]
 		t += "Armour %d · Move %d%s\n" % [u.armour(), u.move(), " · %d×%d cells" % [u.size(), u.size()] if u.size() > 1 else ""]
+		t += _cover_text(u, c) + "\n"
 		if u.has_ranged():
 			var w := u.ranged()
 			t += "Ranged: power %d, range %s%d%s%s\n" % [w["power"], "%d–" % u.min_range() if u.min_range() > 0 else "", w["range"],
@@ -402,6 +420,6 @@ func _show_info(c: Vector2i) -> void:
 				t += "[color=#999999]No counterattack.[/color]\n"
 	if c != BattleView.NO_CELL:
 		var info := battle.terrain_info(c)
-		t += "\n[color=#999999]%s · move cost %d · cover %d%%%s[/color]" % [
+		t += "\n[color=#999999]This square: %s · move cost %d · cover %d%%%s[/color]" % [
 			info["name"], info["move_cost"], info["cover"], " · blocks sight" if info["blocks_sight"] else ""]
 	_info.text = t

@@ -150,6 +150,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   amber cell, which show up once it has flown or with "Set down squad". A squad
   that lands can attack at once, unless it boarded that same turn. If the craft
   is shot down, half the squad aboard is lost, or all of it over walls or water.
+- **Cover** cuts ranged damage. A unit larger than one cell only gets as much as
+  its most exposed cell; the unit panel shows what it gets where it stands and
+  on a cell it could move to.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 5 to 20, cannot fire after
   moving, and is never counterattacked.
