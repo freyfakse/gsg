@@ -87,6 +87,7 @@ func set_battle(b: Battle) -> void:
 	battle.changed.connect(_on_battle_changed)
 	_useful.clear()
 	animator.watch(battle)
+	_ground_cells.clear()
 	clear_selection()
 
 
@@ -442,7 +443,9 @@ static func shape_points(shape: String, r: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 
 
-## Fits the ground under the grid and tells its shader what lies where.
+## Fits the ground under the grid and tells its shader what lies where. While
+## an animation plays the ground stays as it was, so that spores don't show
+## before the shot that brings them has landed.
 func _update_ground(cs: float) -> void:
 	_ground.position = origin()
 	_ground.size = Vector2(battle.width, battle.height) * cs
@@ -451,7 +454,7 @@ func _update_ground(cs: float) -> void:
 		kinds.append(GROUND_KINDS.get(id, 0))
 	var m := _ground.material as ShaderMaterial
 	var grid := Vector2(battle.width, battle.height)
-	if kinds == _ground_cells and m.get_shader_parameter("grid") == grid:
+	if m.get_shader_parameter("grid") == grid and (kinds == _ground_cells or (animator.is_playing() and not _ground_cells.is_empty())):
 		return
 	_ground_cells = kinds
 	m.set_shader_parameter("grid", grid)

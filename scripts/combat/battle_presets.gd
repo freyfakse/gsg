@@ -27,7 +27,8 @@ static func build(preset: String, rng_seed: int = 0) -> Battle:
 			_rect(b, Rect2i(14, 3, 6, 8), "spores")
 			_place(b, ["captain", "line", "line", "line+strainkeeper", "line", "assault", "heavy", "scout"], Rect2i(1, 2, 3, 10))
 			_place(b, ["spore_node", "spore_node"], Rect2i(17, 5, 2, 4))
-			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn"], Rect2i(12, 1, 8, 12))
+			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloom_brute", "bloom_brute", "bloom_spitter", "bloom_spitter"], Rect2i(12, 1, 8, 12))
+			_place(b, ["bloom_cannon"], Rect2i(18, 1, 3, 12))
 		"Vashari strike":
 			scatter_terrain(b, 0.06, 0.12)
 			_rect(b, Rect2i(10, 0, 2, 4), "water")
@@ -62,8 +63,16 @@ static func siege_enemies(kind: String, threat: float) -> Array[String]:
 		World.THREAT_BLOOM:
 			for i in 1 + floori(threat / 40.0):
 				out.append("spore_node")
-			for i in 2 + roundi(threat / 6.0):
-				out.append("bloomborn")
+			for i in floori(threat / 40.0):
+				out.append("bloom_cannon")
+			# Every third squad shoots; shock troops come with a grown infestation.
+			for i in 2 + roundi(threat / 8.0):
+				if i % 3 == 2:
+					out.append("bloom_spitter")
+				elif i % 5 == 4:
+					out.append("bloom_brute")
+				else:
+					out.append("bloomborn")
 		World.THREAT_VASHARI:
 			for i in 2 + roundi(threat / 9.0):
 				out.append("vashari_lancer" if i % 2 == 1 else "vashari_blade")

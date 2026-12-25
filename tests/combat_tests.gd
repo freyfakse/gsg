@@ -296,6 +296,40 @@ func test_spore_node_spreads() -> void:
 	check(b.terrain.count("spores") == 1, "a spore node spreads one cell of spores a turn")
 
 
+func test_brutes_burst_into_spores() -> void:
+	var b := field()
+	var line := b.add_unit("line", Vector2i(2, 3))
+	var brute := b.add_unit("bloom_brute", Vector2i(3, 3))
+	brute.hp = 1
+	b.start()
+	b.attack(line, brute)
+	check(not brute.is_alive() and b.terrain_at(Vector2i(3, 3)) == "spores", "shock troops leave spores where they die")
+	check(b.terrain.count("spores") == 1, "and nowhere else")
+
+
+func test_living_guns() -> void:
+	var b := field(16, 8)
+	var tank := b.add_unit("levy_tank", Vector2i(1, 3))
+	var line := b.add_unit("line", Vector2i(5, 0))
+	var cannon := b.add_unit("bloom_cannon", Vector2i(10, 3))
+	var spitter := b.add_unit("bloom_spitter", Vector2i(9, 0))
+	b.set_terrain(Vector2i(6, 3), "wall")
+	b.set_terrain(Vector2i(6, 4), "wall")
+	b.start()
+	b.end_turn()
+	check(b.attack(cannon, tank).get("damage", 0) > 0, "a Cannoncap fires over walls")
+	check(tank.cells().all(func(c): return b.terrain_at(c) == "spores"), "and leaves spores under its target")
+	check(b.attack(spitter, line).get("mode", "") == "ranged", "Spitcaps shoot from afar")
+	check(b.terrain_at(line.cell) == "open", "their spit leaves no spores")
+
+
+func test_bloom_threats_bring_guns() -> void:
+	var small := BattlePresets.siege_enemies(World.THREAT_BLOOM, 15.0)
+	check(small.has("bloom_spitter") and not small.has("bloom_cannon"), "a small infestation has gunners but no artillery")
+	var big := BattlePresets.siege_enemies(World.THREAT_BLOOM, 80.0)
+	check(big.count("bloom_cannon") == 2 and big.has("bloom_brute"), "a big one has it all")
+
+
 func test_strainkeeper_heals() -> void:
 	var b := field()
 	var keeper := b.add_unit("line", Vector2i(0, 0), "strainkeeper")

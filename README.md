@@ -132,10 +132,13 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   cornered, they fight. The Bloom never flees, nor do the Order and
   the Levy. The breaking point is `breaks_at` in `data/combat.json`.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
-  artillery** fires indirectly over walls at range 3 to 10, cannot fire after
+  artillery** fires indirectly over walls at range 5 to 20, cannot fire after
   moving, and is never counterattacked.
 - **Bloom spores** choke anyone not Vael-bonded, heal the Bloom, and spore
-  nodes spread them every turn.
+  nodes spread them every turn. Bracketback brutes, its shock troops, are tough,
+  hit hard hand to hand and burst into spores when wiped out. Spitcap gunners
+  spit acid from an arm grown into a gun. Cannoncaps are living artillery whose
+  spore balls also leave spores where they land.
 - **Looks:** squads are drawn as groups of figures in their side's colour, each
   unit type with its own drawing; the fallen leave dark marks. Your side faces
   right, the enemy left. Drawings are SVG files in `assets/units/`, named after

@@ -557,6 +557,8 @@ func _strike(attacker: BattleUnit, target: BattleUnit, mode: String, counter := 
 		else:
 			what += ", %d %s" % [killed, "figure falls" if killed == 1 else "figures fall"]
 	_log("%s %s %s: %s." % [attacker.name, verb, target.name, what])
+	if mode == "ranged" and attacker.ranged().get("seeds_spores", false):
+		_seed_spores(target)
 	if not target.is_alive():
 		_kill(target)
 	return amount
@@ -587,6 +589,9 @@ func _kill(u: BattleUnit) -> void:
 	units.erase(u)
 	fallen.append(u)
 	_log("%s %s." % [u.name, "is destroyed" if u.has_trait("vehicle") or not u.is_squad() else "is wiped out"])
+	if u.has_trait("bursts"):
+		_log("%s burst into spores." % u.name)
+		_seed_spores(u)
 
 
 # --- Turns -------------------------------------------------------------------
@@ -641,6 +646,12 @@ func end_turn() -> void:
 	if w != "":
 		_log("The battle is over: %s." % ("victory" if w == TEAM_PLAYER else "defeat"))
 	changed.emit()
+
+
+## Covers the ground a unit stands on in spores.
+func _seed_spores(under: BattleUnit) -> void:
+	for c in under.cells():
+		terrain[c.y * width + c.x] = "spores"
 
 
 func _spread_spores(from: Vector2i) -> void:
