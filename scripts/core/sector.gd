@@ -77,12 +77,15 @@ func subsector_of(world: World) -> Dictionary:
 	return {}
 
 
-func lane_months(lane: Dictionary) -> int:
+## How long a ship takes over a lane. Its speed only counts where it uses its
+## own drive.
+func lane_months(lane: Dictionary, speed := 1.0) -> int:
 	if lane["kind"] == GATE:
 		return 1
 	var a: World = worlds[lane["a"]]
 	var b: World = worlds[lane["b"]]
-	return maxi(2, ceili(a.position.distance_to(b.position) / DRIVE_UNITS_PER_MONTH))
+	var months := maxi(2, ceili(a.position.distance_to(b.position) / DRIVE_UNITS_PER_MONTH))
+	return maxi(1, ceili(months / speed))
 
 
 func neighbours(id: String) -> Array[String]:
@@ -103,7 +106,7 @@ func lane_between(a: String, b: String) -> Dictionary:
 
 
 ## The quickest way between two worlds, both ends included. Empty if there is none.
-func route(from_id: String, to_id: String) -> Array[String]:
+func route(from_id: String, to_id: String, speed := 1.0) -> Array[String]:
 	var best := {from_id: 0}
 	var came_from := {}
 	var open: Array[String] = [from_id]
@@ -123,7 +126,7 @@ func route(from_id: String, to_id: String) -> Array[String]:
 		for n in neighbours(current):
 			if done.has(n):
 				continue
-			var cost: int = best[current] + lane_months(lane_between(current, n))
+			var cost: int = best[current] + lane_months(lane_between(current, n), speed)
 			if not best.has(n) or cost < best[n]:
 				best[n] = cost
 				came_from[n] = current
@@ -138,18 +141,18 @@ func travel_months(from_id: String, to_id: String) -> int:
 	return -1 if path.is_empty() else route_months(path)
 
 
-func route_months(path: Array[String]) -> int:
+func route_months(path: Array[String], speed := 1.0) -> int:
 	var months := 0
 	for i in path.size() - 1:
-		months += lane_months(lane_between(path[i], path[i + 1]))
+		months += lane_months(lane_between(path[i], path[i + 1]), speed)
 	return months
 
 
 ## Where something is after so many months on a route: {"from", "to", "done",
 ## "months"}, being the lane's two ends, the months spent on it and its length.
-func place_on_route(path: Array[String], months: float) -> Dictionary:
+func place_on_route(path: Array[String], months: float, speed := 1.0) -> Dictionary:
 	for i in path.size() - 1:
-		var length := lane_months(lane_between(path[i], path[i + 1]))
+		var length := lane_months(lane_between(path[i], path[i + 1]), speed)
 		if months < length or i == path.size() - 2:
 			return {"from": path[i], "to": path[i + 1], "done": minf(months, length), "months": length}
 		months -= length

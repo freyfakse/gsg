@@ -8,7 +8,7 @@ func _initialize() -> void:
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	main._show_sandbox()
+	main._show_sandbox(CombatSandbox)
 	await process_frame
 	var sb: CombatSandbox = main._sandbox
 	check(sb != null and sb.battle != null, "the sandbox opens with a scenario")

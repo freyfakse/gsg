@@ -3,10 +3,31 @@ extends RefCounted
 ## A ship of the order's fleet. Ships move between worlds; cohorts only travel
 ## aboard them, loading and unloading where a ship is in orbit.
 
-## Warriors a standard hull can carry: two regular cohorts, or the First Cohort.
-const CAPACITY := 120
-## Fittings a hull has room for. The same fitting can be taken more than once.
-const SLOTS := 3
+const CORVETTE := "corvette"
+const CRUISER := "cruiser"
+const CAPITAL := "capital"
+## The types of ship. "capacity" is in warriors: a regular cohort is 60, the
+## First Cohort 120. "slots" is how many fittings it has room for; the same
+## fitting can be taken more than once. "speed" is that of its own drive, which
+## counts on lanes without gates. "length" is how long it is drawn, next to a
+## cruiser.
+const HULLS := {
+	CORVETTE: {
+		"name": "Corvette", "credits": 300, "materiel": 50, "months": 3,
+		"capacity": 60, "slots": 1, "speed": 2.0, "length": 0.75,
+		"about": "Small and quick. Crosses drive lanes in half the time, but has no room for the First Cohort.",
+	},
+	CRUISER: {
+		"name": "Cruiser", "credits": 600, "materiel": 100, "months": 6,
+		"capacity": 120, "slots": 3, "speed": 1.0, "length": 1.0,
+		"about": "The order's workhorse, for two regular cohorts or the First Cohort.",
+	},
+	CAPITAL: {
+		"name": "Capital ship", "credits": 1400, "materiel": 260, "months": 12,
+		"capacity": 240, "slots": 5, "speed": 0.7, "length": 1.35,
+		"about": "Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
+	},
+}
 ## Extra warriors each stowage bay carries: one regular cohort.
 const STOWAGE_CAPACITY := 60
 ## Squads each drop pod bay can land anywhere on the battle map, per battle.
@@ -20,7 +41,7 @@ const STORMCRAFT_BAY := "stormcraft_bay"
 const FITTINGS := {
 	TORPEDO_TUBES: {
 		"name": "Torpedo tubes", "credits": 200, "materiel": 60, "months": 2,
-		"about": "Ship-killing torpedoes. No effect until space combat arrives.",
+		"about": "Ship-killing torpedoes. No effect in the campaign yet; try them in the fleet sandbox.",
 	},
 	EXTRA_STOWAGE: {
 		"name": "Extra stowage", "credits": 150, "materiel": 40, "months": 2,
@@ -44,11 +65,13 @@ const NAMES := [
 
 var id: int = 0
 var name: String = ""
-## Keys of FITTINGS, at most SLOTS of them.
+## Key of HULLS.
+var hull: String = CRUISER
+## Keys of FITTINGS, at most slots() of them.
 var fittings: Array[String] = []
 var capacity: int:
 	get:
-		return CAPACITY + STOWAGE_CAPACITY * fittings.count(EXTRA_STOWAGE)
+		return capacity_of(hull, fittings)
 ## World id where the ship is in orbit, or where its route starts while travelling.
 var location: String = ""
 var destination: String = ""
@@ -62,6 +85,22 @@ var travel_total: int = 0
 var yard_months: int = 0
 ## In the yard to change its fittings, rather than being built.
 var refitting: bool = false
+
+
+static func capacity_of(hull_id: String, fitted: Array[String]) -> int:
+	return HULLS[hull_id]["capacity"] + STOWAGE_CAPACITY * fitted.count(EXTRA_STOWAGE)
+
+
+func hull_name() -> String:
+	return HULLS[hull]["name"]
+
+
+func slots() -> int:
+	return HULLS[hull]["slots"]
+
+
+func speed() -> float:
+	return HULLS[hull]["speed"]
 
 
 func is_travelling() -> bool:
@@ -97,7 +136,7 @@ static func describe(list: Array[String]) -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"id": id, "name": name, "fittings": fittings, "location": location,
+		"id": id, "name": name, "hull": hull, "fittings": fittings, "location": location,
 		"destination": destination, "months_to_arrive": months_to_arrive,
 		"travel_total": travel_total, "route": route,
 		"yard_months": yard_months, "refitting": refitting,
@@ -108,6 +147,8 @@ static func from_dict(d: Dictionary) -> Ship:
 	var s := Ship.new()
 	s.id = int(d["id"])
 	s.name = d["name"]
+	if HULLS.has(d.get("hull", "")):
+		s.hull = d["hull"]
 	for f in d.get("fittings", []):
 		if FITTINGS.has(f):
 			s.fittings.append(f)
