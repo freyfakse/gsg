@@ -361,8 +361,15 @@ func test_who_can_hit_a_flyer() -> void:
 	check(b.attack_mode(ship, blade) == "ranged" and not b.is_pinned(ship, ship.cell), "melee doesn't pin it")
 	var on_ground := b.damage_estimate(gang, ship, "ranged", gang.cell, 1.0)
 	check(is_equal_approx(on_ground, 16 * b.data.rule("vs_flyer_factor") - ship.armour()), "ordinary guns lose some power")
-	var flak := b.damage_estimate(gunner, ship, "ranged", gunner.cell, 1.0)
-	check(flak > 20.0, "anti-air guns don't")
+	var heavy := b.damage_estimate(gunner, ship, "ranged", gunner.cell, 1.0)
+	check(heavy > on_ground * 2.0 and heavy < ship.max_hp * 0.6, "anti-vehicle guns lose less")
+	var line := b.add_unit("line", Vector2i(9, 0))
+	var seekers := b.make_unit("line")
+	seekers.fit_out(b.data, "line_seekers", "")
+	seekers.cell = line.cell
+	b.units.erase(line)
+	b.units.append(seekers)
+	check(b.damage_estimate(seekers, ship, "ranged", seekers.cell, 1.0) > b.damage_estimate(line, ship, "ranged", line.cell, 1.0) * 1.8, "anti-air guns lose nothing")
 
 
 func test_skimmers_hit_and_run() -> void:

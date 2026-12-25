@@ -16,7 +16,7 @@ const COVER_WEIGHT := 0.05
 const COUNTER_WEIGHT := 0.8
 const DESTROY_BONUS := 10.0
 ## How much a hit-and-run unit minds each step it won't have for getting away.
-const STEP_WEIGHT := 0.3
+const STEP_WEIGHT := 1.0
 
 
 ## Plays every unit of the team whose turn it is, then ends the turn.

@@ -477,9 +477,9 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 	if is_commanded(attacker, from):
 		dmg *= 1.0 + data.rule("command_bonus") / 100.0
 	if target.is_flyer():
-		# Hard to hit, but too light to shrug off small arms.
-		if mode == "ranged" and not attacker.is_flyer() and not weapon.get("anti_air", false):
-			dmg *= data.rule("vs_flyer_factor")
+		# Hard to hit from the ground.
+		if mode == "ranged" and not attacker.is_flyer():
+			dmg *= _share_against_flyers(attacker)
 	elif target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
 		dmg *= data.rule("vs_vehicle_factor")
 	for t in weapon.get("bonus_vs", {}):
@@ -495,6 +495,15 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 		if target.has_trait("evasive") and not weapon.get("ignores_evasion", false):
 			dmg *= 1.0 - data.rule("evasive_reduction") / 100.0
 	return maxf(MIN_DAMAGE, dmg - target.armour())
+
+
+## How much of its damage a unit on the ground does to flyers.
+func _share_against_flyers(shooter: BattleUnit) -> float:
+	if shooter.ranged().get("anti_air", false):
+		return 1.0
+	if shooter.ranged().get("anti_vehicle", false):
+		return data.rule("heavy_vs_flyer_factor")
+	return data.rule("vael_vs_flyer_factor" if shooter.has_trait("vael") else "vs_flyer_factor")
 
 
 ## True when a Captain of the unit's own side stands within command range

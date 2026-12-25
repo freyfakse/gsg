@@ -132,9 +132,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   cornered, they fight. The Bloom never flees, nor do the Order and
   the Levy. The breaking point is `breaks_at` in `data/combat.json`.
 - **Flyers** cross any terrain, but never get cover. Ground melee and indirect
-  weapons can't hit them, walls don't hide them, and most ground guns do 70%
-  to them. Raider gunners, Spitcaps, Seeker rifles, Autocannons and Marksman
-  rifles are anti-air and do full damage. **Levy gunships** hit everything on
+  weapons can't hit them, walls don't hide them, and small arms do 30%
+  to them (45% for the Order's), anti-vehicle weapons 60%. Spitcaps, Seeker
+  rifles, Autocannons and Marksman rifles are anti-air and do full damage. **Levy gunships** hit everything on
   the ground hard and break easily. **Vashari skimmers** can split their move
   around their attack: strike, then slip away. Raiders and Vashari left with
   nobody they could ever harm flee.

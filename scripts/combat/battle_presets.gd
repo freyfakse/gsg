@@ -35,7 +35,7 @@ static func build(preset: String, rng_seed: int = 0) -> Battle:
 			_rect(b, Rect2i(10, 0, 2, 4), "water")
 			_rect(b, Rect2i(10, 10, 2, 4), "water")
 			_place(b, ["captain", "line", "line", "line+strainkeeper", "line", "heavy", "heavy", "scout"], Rect2i(1, 2, 3, 10))
-			_place(b, ["vashari_blade", "vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer", "vashari_skimmer", "vashari_skimmer"], Rect2i(18, 2, 3, 10))
+			_place(b, ["vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer", "vashari_skimmer", "vashari_skimmer"], Rect2i(18, 2, 3, 10))
 		_:
 			pass
 	return b

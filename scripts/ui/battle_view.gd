@@ -308,13 +308,14 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 	var badge_font := maxi(8, int(cs * 0.23))
 	var badge_height := badge_font + 2.0
 	var area := Rect2(plate.position, plate.size - Vector2(0, badge_height * 0.7)).grow_individual(-cs * 0.03, 0, -cs * 0.03, 0)
-	var cols := ceili(sqrt(float(u.max_models())))
+	# A pair of flyers goes one behind the other.
+	var cols := 1 if u.is_flyer() and u.max_models() == 2 else ceili(sqrt(float(u.max_models())))
 	var ranks := ceili(float(u.max_models()) / cols)
 	var room := area.size.x / cols
 	# Figures stand taller than the gap between ranks, and neighbours may
 	# overlap a little without hiding each other. Vehicles need clear space.
 	var height := area.size.y / (1.0 + (ranks - 1) * (0.42 if u.size() == 1 else 0.85))
-	var most := room * (1.7 if u.size() == 1 else 1.0)
+	var most := room * (1.7 if u.size() == 1 and not u.is_flyer() else 1.0)
 	var drawn := Sprites.unit(u.type_id, roundi(height), col)
 	if drawn and drawn.get_width() > most:
 		height *= most / drawn.get_width()
