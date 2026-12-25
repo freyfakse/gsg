@@ -11,6 +11,11 @@ const BULLET := Color(1.0, 0.88, 0.5)
 const BOLT := Color(1.0, 0.93, 0.72)
 const BEAM := Color(0.55, 1.0, 1.0)
 const FIRE := Color(1.0, 0.55, 0.15)
+## Artillery and Heavies share a cannon and its shells; tank shells are smaller.
+const ARTILLERY_STEEL := Color(0.5, 0.53, 0.56)
+const ARTILLERY_BAND := Color(0.85, 0.5, 0.22)
+const TANK_BRASS := Color(0.72, 0.56, 0.24)
+const TANK_BAND := Color(0.62, 0.16, 0.12)
 const HEAL := Color(0.45, 1.0, 0.6)
 ## Share of a shot step after which hits have landed and figures fall.
 const IMPACT := 0.45
@@ -18,8 +23,11 @@ const IMPACT := 0.45
 
 static func draw_shot(ci: CanvasItem, shooter: BattleUnit, figures: int, from: Rect2, to: Rect2, t: float, cs: float) -> void:
 	var effect: String = "arc" if shooter.is_indirect() else shooter.ranged().get("effect", "bolt" if shooter.has_trait("vael") else "bullets")
-	# One shot for every figure still standing.
+	# One shot for every figure still standing, but it takes two warriors to
+	# serve a shoulder-borne cannon.
 	var rounds := figures
+	if effect == "arc" and not shooter.has_trait("vehicle"):
+		rounds = ceili(figures * 0.5)
 	for i in rounds:
 		var a := _spot(from, i, 0.0)
 		var b := _spot(to, i, 5.0)
@@ -108,7 +116,10 @@ static func _shell(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: floa
 			if back > 0.0:
 				ci.draw_circle(at.call(back), cs * (0.05 + 0.012 * i), Color(0.75, 0.72, 0.68, 0.4 - i * 0.065))
 		var heading: Vector2 = at.call(age + 0.01) - at.call(age - 0.01)
-		_draw_shell(ci, at.call(age), heading.angle(), cs)
+		if height > 0.0:
+			_draw_shell(ci, at.call(age), heading.angle(), cs, ARTILLERY_STEEL, ARTILLERY_BAND)
+		else:
+			_draw_shell(ci, at.call(age), heading.angle(), cs * 0.78, TANK_BRASS, TANK_BAND)
 		return
 	var blast := (t - start - flight) / 0.25
 	if blast < 1.0:
@@ -116,16 +127,16 @@ static func _shell(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: floa
 		ci.draw_circle(b, cs * 0.24 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
 
 
-## An artillery shell: steel with a pointed nose and a copper band.
-static func _draw_shell(ci: CanvasItem, centre: Vector2, angle: float, cs: float) -> void:
-	var l := maxf(6.0, cs * 0.24)  # half its length
+## A shell with a pointed nose and a coloured band.
+static func _draw_shell(ci: CanvasItem, centre: Vector2, angle: float, cs: float, metal: Color, band: Color) -> void:
+	var l := maxf(5.0, cs * 0.24)  # half its length
 	var w := maxf(2.5, cs * 0.09)  # half its width
 	ci.draw_set_transform(centre, angle)
 	var body := PackedVector2Array([Vector2(-l, -w), Vector2(l * 0.15, -w), Vector2(l * 0.65, -w * 0.62),
 		Vector2(l, 0), Vector2(l * 0.65, w * 0.62), Vector2(l * 0.15, w), Vector2(-l, w)])
-	ci.draw_colored_polygon(body, Color(0.5, 0.53, 0.56))
-	ci.draw_rect(Rect2(-l * 0.9, -w * 0.7, l * 1.1, w * 0.55), Color(0.78, 0.81, 0.84))
-	ci.draw_rect(Rect2(-l * 0.72, -w, l * 0.3, w * 2.0), Color(0.85, 0.5, 0.22))
+	ci.draw_colored_polygon(body, metal)
+	ci.draw_rect(Rect2(-l * 0.9, -w * 0.7, l * 1.1, w * 0.55), metal.lightened(0.45))
+	ci.draw_rect(Rect2(-l * 0.72, -w, l * 0.3, w * 2.0), band)
 	body.append(body[0])
 	ci.draw_polyline(body, Color(0.08, 0.07, 0.06), 1.2, true)
 	ci.draw_set_transform(Vector2.ZERO)
