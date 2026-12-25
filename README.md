@@ -102,8 +102,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   sides by hand. "Back to editing" restores the layout.
 - **Range and status:** the amber outline is the selected unit's weapon range
   (any unit's, enemies too), with cells it can't see darkened; point at a blue
-  cell to see its range from there. A crosshair marks units that have moved but
-  not yet attacked: amber if somebody is in reach, grey if not. Units that are
+  cell to see its range from there. The strip under a unit that has moved but
+  not yet attacked turns amber if somebody is in reach, light grey if not. Units that are
   done go dark.
 - **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
   health pool (vehicles come in squadrons of 4). Damage kills figures, and a squad

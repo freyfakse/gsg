@@ -16,7 +16,11 @@ const DROP_TINT := Color(1.0, 0.7, 0.3, 0.2)
 const RANGE_LINE := Color(1.0, 0.72, 0.25, 0.9)
 ## Laid over cells in range that the weapon can't see.
 const UNSEEN_TINT := Color(0.0, 0.0, 0.0, 0.32)
-const READY := Color(1.0, 0.78, 0.25)
+## Strip under a unit that has moved but can still act: with somebody in reach,
+## and with nobody.
+const READY := Color(1.0, 0.74, 0.2)
+const READY_IDLE := Color(0.66, 0.67, 0.7)
+const STRIP := Color(0.05, 0.05, 0.07, 0.78)
 const SELECT := Color(1, 1, 1)
 const TARGET := Color(1.0, 0.3, 0.25)
 const HEAL_TARGET := Color(0.4, 1.0, 0.5)
@@ -324,9 +328,10 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 
 	if u.fleeing:
 		_draw_white_flag(plate, cs)
+	var strip := STRIP
 	if not animator.is_playing() and u.has_moved and not done and battle.can_act(u):
-		_draw_ready_mark(plate, cs, battle.has_use_for_action(u))
-	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade)
+		strip = READY if battle.has_use_for_action(u) else READY_IDLE
+	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade, strip)
 
 
 func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color, fall := 0.0) -> void:
@@ -354,18 +359,6 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 		draw_texture(tex, (feet - offset).round(), shade)
 
 
-## A crosshair on a unit that has moved but not yet attacked or healed: bright
-## when there is somebody in reach, grey when there isn't.
-func _draw_ready_mark(plate: Rect2, cs: float, useful: bool) -> void:
-	var rad := maxf(5.0, cs * 0.17)
-	var c := plate.position + Vector2(rad, rad)
-	var col := READY if useful else Color(0.72, 0.72, 0.72)
-	draw_circle(c, rad + 1.5, Color(0.05, 0.05, 0.07, 0.9))
-	draw_arc(c, rad * 0.62, 0, TAU, 20, col, maxf(1.5, cs * 0.045), true)
-	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		draw_line(c + d * rad * 0.35, c + d * rad, col, maxf(1.5, cs * 0.045))
-
-
 ## Marks a squad whose nerve has broken.
 func _draw_white_flag(plate: Rect2, cs: float) -> void:
 	var foot := plate.position + Vector2(plate.size.x - cs * 0.3, cs * 0.34)
@@ -378,13 +371,15 @@ func _draw_white_flag(plate: Rect2, cs: float) -> void:
 
 
 ## The unit's letter and either its figures left or, for a lone unit, its health.
-func _draw_badge(u: BattleUnit, hp: int, plate: Rect2, font: Font, fs: int, height: float, col: Color) -> void:
+func _draw_badge(u: BattleUnit, hp: int, plate: Rect2, font: Font, fs: int, height: float, col: Color, background: Color) -> void:
 	var strip := Rect2(plate.position.x, plate.end.y - height, plate.size.x, height)
-	draw_rect(strip, Color(0.05, 0.05, 0.07, 0.78))
+	draw_rect(strip, background)
+	var on_dark := background == STRIP
+	var ink := Color(0.08, 0.06, 0.04)
 	var baseline := strip.end.y - height * 0.18
-	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45))
+	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45) if on_dark else ink)
 	if u.is_squad():
-		draw_string(font, Vector2(strip.position.x, baseline), str(u.models_at(hp)), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT)
+		draw_string(font, Vector2(strip.position.x, baseline), str(u.models_at(hp)), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT if on_dark else ink)
 		return
 	var frac := float(hp) / u.max_hp
 	var bar := Rect2(strip.position + Vector2(fs + 2, height * 0.35), Vector2(strip.size.x - fs - 5, height * 0.3))
