@@ -53,7 +53,8 @@ var _bond_count: int = 5
 var _army_page: ArmyPage
 const FLEET_TABS := ["Ships", "Order a new ship"]
 var _fleet_tab: int = 0
-## Fittings picked for a new ship.
+## Type and fittings picked for a new ship.
+var _new_hull: String = Ship.CRUISER
 var _new_design: Array[String] = []
 ## Fittings picked for the selected ship, while it is being refitted on paper.
 var _refit_design: Array[String] = []
@@ -318,11 +319,11 @@ func _open(page: String) -> void:
 # --- Refresh -----------------------------------------------------------------
 
 func _refresh() -> void:
+	_map.selected_cohort = _selected_cohort
+	_map.selected_ship = _selected_ship
 	_refresh_banner()
 	_refresh_page()
 	_refresh_world_card()
-	_map.selected_cohort = _selected_cohort
-	_map.selected_ship = _selected_ship
 	_map.queue_redraw()
 
 
@@ -577,7 +578,7 @@ func _fleet_ships() -> void:
 	list.custom_minimum_size = Vector2(0, 180)
 	list.focus_mode = Control.FOCUS_NONE
 	for ship in o.ships:
-		list.add_item("%s   %d/%d   %s" % [ship.name, o.space_used(ship), ship.capacity, _ship_where(ship)])
+		list.add_item("%s   %s   %d/%d   %s" % [ship.name, ship.hull_name(), o.space_used(ship), ship.capacity, _ship_where(ship)])
 	for i in o.ships.size():
 		if o.ships[i].id == _selected_ship:
 			list.select(i)
@@ -594,7 +595,7 @@ func _fleet_ships() -> void:
 	if _refitting:
 		_refit_editor(col, ship)
 		return
-	col.add_child(UiKit.section(ship.name))
+	col.add_child(UiKit.section(ship.name, ship.hull_name()))
 	col.add_child(UiKit.entry(_upper_first(_ship_where(ship)), "%d/%d warriors" % [o.space_used(ship), ship.capacity], "fleet"))
 	col.add_child(UiKit.entry("Fittings", ship.fittings_text(), "materiel"))
 	col.add_child(UiKit.label("Right-click a world on the map to change its course. Cohorts can't land until it arrives." if ship.is_travelling() \
@@ -632,7 +633,7 @@ func _yard_list(parent: Control) -> void:
 		return
 	parent.add_child(UiKit.section("In the yard"))
 	for s in state.order.shipyard:
-		var row := UiKit.entry("%s · %s" % [s.name, "refitting" if s.refitting else "new ship"], "%d mo left" % s.yard_months, "fleet")
+		var row := UiKit.entry("%s · %s" % [s.name, ("%s, refitting" if s.refitting else "new %s") % s.hull_name().to_lower()], "%d mo left" % s.yard_months, "fleet")
 		row.tooltip_text = s.fittings_text()
 		parent.add_child(row)
 
@@ -642,16 +643,24 @@ func _fleet_order() -> void:
 	var home := state.sector.get_world(state.order.home_world).name
 	var col := _scroller(_page_body)
 	col.add_child(UiKit.label("A new ship is built at %s and joins the fleet when it is done." % home, "Dim", true))
-	col.add_child(UiKit.entry("Hull", "%d credits, %d materiel" % [GameState.SHIP_COST, GameState.SHIP_MATERIEL], "fleet"))
-	col.add_child(UiKit.section("Fittings", "%d of %d slots" % [_new_design.size(), Ship.SLOTS]))
-	_fitting_rows(col, _new_design)
-	col.add_child(UiKit.entry("Carries", "%d warriors" % (Ship.CAPACITY + Ship.STOWAGE_CAPACITY * _new_design.count(Ship.EXTRA_STOWAGE)), "warriors"))
+	var types := Ship.HULLS.keys()
+	col.add_child(_tabs(types.map(func(id): return Ship.HULLS[id]["name"]), types.find(_new_hull), func(i):
+		_new_hull = types[i]
+		if _new_design.size() > Ship.HULLS[_new_hull]["slots"]:
+			_new_design.resize(Ship.HULLS[_new_hull]["slots"])
+		_refresh_page()))
+	var hull: Dictionary = Ship.HULLS[_new_hull]
+	col.add_child(UiKit.label(hull["about"], "Dim", true))
+	col.add_child(UiKit.entry("Bare hull", _cost_text(hull), "fleet"))
+	col.add_child(UiKit.entry("Carries", "%d warriors" % Ship.capacity_of(_new_hull, _new_design), "warriors"))
+	col.add_child(UiKit.section("Fittings", "%d of %d slots" % [_new_design.size(), hull["slots"]]))
+	_fitting_rows(col, _new_design, hull["slots"])
 	_yard_list(col)
-	var cost := state.ship_cost(_new_design)
-	var problem := state.build_problem(_new_design)
+	var cost := state.ship_cost(_new_design, _new_hull)
+	var problem := state.build_problem(_new_design, _new_hull)
 	if problem != "":
 		_page_body.add_child(UiKit.tinted(problem, UiKit.WARN))
-	_page_body.add_child(_primary("Order new ship (%s)" % _cost_text(cost), _order_ship, problem != "", problem))
+	_page_body.add_child(_primary("Order %s (%s)" % [String(hull["name"]).to_lower(), _cost_text(cost)], _order_ship, problem != "", problem))
 
 
 func _cost_text(cost: Dictionary) -> String:
@@ -661,15 +670,15 @@ func _cost_text(cost: Dictionary) -> String:
 func _order_ship() -> void:
 	var design := _new_design.duplicate()
 	_new_design.clear()
-	state.build_ship(design)
+	state.build_ship(design, _new_hull)
 
 
 ## Takes the place of the ship's details while its refit is planned.
 func _refit_editor(col: VBoxContainer, ship: Ship) -> void:
-	col.add_child(UiKit.section("Refit of the %s" % ship.name, "%d of %d slots" % [_refit_design.size(), Ship.SLOTS]))
+	col.add_child(UiKit.section("Refit of the %s" % ship.name, "%d of %d slots" % [_refit_design.size(), ship.slots()]))
 	col.add_child(UiKit.entry("Now", ship.fittings_text()))
 	col.add_child(UiKit.entry("After the refit", Ship.describe(_refit_design), "", UiKit.BRASS))
-	_fitting_rows(col, _refit_design)
+	_fitting_rows(col, _refit_design, ship.slots())
 	col.add_child(UiKit.label("Only added fittings cost anything. The ship is out of service until the work is done.", "Dim", true))
 	var problem := state.refit_problem(ship, _refit_design)
 	if problem != "":
@@ -681,15 +690,15 @@ func _refit_editor(col: VBoxContainer, ship: Ship) -> void:
 		_refresh_page()))
 
 
-func _fitting_rows(parent: Control, design: Array[String]) -> void:
-	var full := design.size() >= Ship.SLOTS
+func _fitting_rows(parent: Control, design: Array[String], slots: int) -> void:
+	var full := design.size() >= slots
 	for id in Ship.FITTINGS:
 		var f: Dictionary = Ship.FITTINGS[id]
 		var n := design.count(id)
 		var row := _row("%s ×%d" % [f["name"], n] if n > 0 else f["name"], [
 			_button(" − ", func(): design.erase(id); _refresh_page(), n == 0),
 			_button(" + ", func(): design.append(id); _refresh_page(), full,
-				"All %d slots are taken." % Ship.SLOTS if full else ""),
+				("All %d slots are taken." % slots if slots > 1 else "Its only slot is taken.") if full else ""),
 		])
 		row.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
 		row.get_child(0).tooltip_text = "%s\n%d credits, %d materiel, %d months each." % [
@@ -774,10 +783,11 @@ func _refresh_world_card() -> void:
 		var problem := state.siege_problem(w.id)
 		_world_card.add_child(_primary("Deploy for battle", open_siege.bind(w.id), problem != "", problem))
 
-	_world_actions.add_child(UiKit.section("Lanes"))
+	var active := _map.active_ship()
+	_world_actions.add_child(UiKit.section("Lanes", "for the %s" % active.name if active else ""))
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)
-		_world_actions.add_child(UiKit.entry(state.sector.get_world(n).name, "%d mo" % state.sector.lane_months(lane), lane["kind"]))
+		_world_actions.add_child(UiKit.entry(state.sector.get_world(n).name, "%d mo" % state.sector.lane_months(lane, active.speed() if active else 1.0), lane["kind"]))
 
 	var ships := state.ships_at(w.id)
 	_world_actions.add_child(UiKit.section("Ships in orbit"))
@@ -808,7 +818,6 @@ func _refresh_world_card() -> void:
 				"No ship in orbit has room." if not ships.is_empty() else "No ship in orbit.")
 		_world_actions.add_child(_row("%s (%d)" % [c.display_name(), c.strength()], [board]))
 
-	var active := _map.active_ship()
 	if active and w.id != (active.destination if active.is_travelling() else active.location):
 		var send := _primary(("Redirect the %s here" if active.is_travelling() else "Send the %s here") % active.name,
 			func(): _order_move(w.id))
