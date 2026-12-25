@@ -301,6 +301,20 @@ func test_races_have_shapes() -> void:
 		check(d.races.has(d.units[t].get("race", "")), "%s has a known race" % t)
 
 
+func test_moves_report_their_path() -> void:
+	var b := Battle.create(8, 5)
+	var u := b.add_unit("line", Vector2i(1, 2))
+	b.add_unit("raider", Vector2i(7, 2))
+	b.set_terrain(Vector2i(2, 2), "wall")
+	b.start()
+	var paths := []
+	b.moved.connect(func(_u, path): paths.append(path))
+	check(b.move_unit(u, Vector2i(3, 2)), "the squad can get around the wall")
+	check(paths.size() == 1 and paths[0][0] == Vector2i(1, 2) and paths[0][-1] == Vector2i(3, 2), "the path runs from start to end")
+	for i in range(1, paths[0].size()):
+		check(Battle.is_adjacent(paths[0][i - 1], paths[0][i]) and b.is_passable(paths[0][i]), "each step is to a free neighbour")
+
+
 func test_units_have_drawings() -> void:
 	for t in CombatData.load_default().unit_ids():
 		check(Sprites.unit(t, 20, Color.RED) != null, "%s has a drawing" % t)

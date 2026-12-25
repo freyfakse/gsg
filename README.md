@@ -124,6 +124,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   dark `#800080`) marks the parts that take the side's colour. A unit type
   without a drawing falls back to its race's plain shape. The ground is
   `shaders/battlefield.gdshader`; in a siege it takes the world's land colours.
+- **Animations:** units walk their path, then shots, blows and casualties play
+  out one after another. Clicking the field skips ahead; "Show animations" turns
+  them off. A weapon's `effect` in the data files picks how its shots look.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
 ### Sieges in the campaign

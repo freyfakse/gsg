@@ -4,7 +4,8 @@ extends Control
 ## the log on the right, turn controls on the left, and the AI's pacing.
 ## CombatSandbox adds editing before the battle, SiegeScreen adds deployment.
 
-const AI_STEP_SECONDS := 0.25
+## Pause between the AI's units, after their animations.
+const AI_STEP_SECONDS := 0.15
 
 var battle: Battle
 var _view: BattleView
@@ -13,6 +14,7 @@ var _turn_label: Label
 var _end_turn_button: Button
 var _enemy_ai: CheckBox
 var _player_ai: CheckBox
+var _animations: CheckBox
 var _info: RichTextLabel
 var _log: RichTextLabel
 var _hint: Label
@@ -42,6 +44,7 @@ func _ready() -> void:
 	_view.cell_pressed.connect(_on_cell_pressed)
 	_view.cell_dragged.connect(_on_cell_dragged)
 	_view.cell_hovered.connect(_on_cell_hovered)
+	_view.animator.finished.connect(func(): if battle: _refresh())
 	middle.add_child(_view)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -119,7 +122,16 @@ func _build_play_box() -> VBoxContainer:
 	_player_ai = _check("AI plays the Order and Levy", false)
 	_play_box.add_child(_player_ai)
 	_play_box.add_child(_button("AI plays this turn", _start_ai_turn))
+	_animations = _check("Show animations", BattleAnimator.enabled)
+	_animations.toggled.connect(_set_animated)
+	_play_box.add_child(_animations)
 	return _play_box
+
+
+func _set_animated(on: bool) -> void:
+	BattleAnimator.enabled = on
+	if not on:
+		_view.animator.finish()
 
 
 func _check(text: String, on: bool) -> CheckBox:
@@ -169,6 +181,7 @@ func _ai_controls(team: String) -> bool:
 func _end_turn() -> void:
 	if not battle.started or _ai_running():
 		return
+	_view.animator.finish()
 	_view.clear_selection()
 	battle.end_turn()
 	_maybe_run_ai()
@@ -201,6 +214,8 @@ func _stop_ai() -> void:
 
 
 func _ai_step() -> void:
+	if _view.animator.is_playing():
+		return
 	while not _ai_queue.is_empty():
 		var u := battle.unit_by_id(_ai_queue.pop_front())
 		if u and battle.winner() == "":
@@ -251,14 +266,19 @@ func _play_click(c: Vector2i, button: int) -> void:
 	_select(clicked)
 
 
+## The winner, once the last blow has been shown.
+func _shown_winner() -> String:
+	return "" if _view.animator.is_playing() else battle.winner()
+
+
 func _refresh_play() -> void:
-	var w := battle.winner()
+	var w := _shown_winner()
 	if w != "":
 		_turn_label.text = "Victory" if w == Battle.TEAM_PLAYER else "Defeat"
 	else:
 		_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
 	_end_turn_button.disabled = w != "" or _ai_running()
-	_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack (the label shows figures it would kill). Right-click a green-ringed ally to heal. Space ends the turn."
+	_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack (the label shows figures it would kill). Right-click a green-ringed ally to heal. Space ends the turn. A click on the field skips an animation."
 
 
 # --- Events ------------------------------------------------------------------

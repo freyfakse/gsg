@@ -102,7 +102,12 @@ func hp_per_model() -> int:
 
 ## Figures still standing: a figure counts while any of its health is left.
 func models() -> int:
-	return ceili(float(maxi(hp, 0)) / hp_per_model())
+	return models_at(hp)
+
+
+## Figures standing if the unit had this much health.
+func models_at(health: int) -> int:
+	return ceili(float(maxi(health, 0)) / hp_per_model())
 
 
 ## Share of the squad still fighting, which scales its damage.

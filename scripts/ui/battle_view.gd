@@ -37,6 +37,7 @@ var targets: Dictionary = {}
 ## Units the selected unit can heal.
 var heal_targets: Array = []
 var hover := NO_CELL
+var animator := BattleAnimator.new()
 
 var _held_button := 0
 var _ground: ColorRect
@@ -53,6 +54,13 @@ func _ready() -> void:
 	_ground.material = ShaderMaterial.new()
 	(_ground.material as ShaderMaterial).shader = GROUND_SHADER
 	add_child(_ground)
+	animator.finished.connect(queue_redraw)
+
+
+func _process(delta: float) -> void:
+	if animator.is_playing():
+		animator.advance(delta)
+		queue_redraw()
 
 
 ## Colours the open ground, for battles on a particular world.
@@ -67,6 +75,7 @@ func set_battle(b: Battle) -> void:
 		battle.changed.disconnect(queue_redraw)
 	battle = b
 	battle.changed.connect(queue_redraw)
+	animator.watch(battle)
 	clear_selection()
 
 
@@ -108,7 +117,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+		if mb.pressed and animator.is_playing():
+			# Choices are hidden meanwhile, so a click only skips ahead.
+			animator.finish()
+		elif mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
 			_held_button = mb.button_index
 			var c := cell_at(mb.position)
 			if c != NO_CELL:
@@ -146,25 +158,31 @@ func _draw() -> void:
 	for y in battle.height:
 		for x in battle.width:
 			_draw_prop(Vector2i(x, y))
-	for c in move_cells:
-		draw_rect(cell_rect(c).grow(-1), MOVE_TINT)
-	for c in drop_cells:
-		draw_rect(cell_rect(c).grow(-1), DROP_TINT)
+	var playing := animator.is_playing()
+	if not playing:
+		for c in move_cells:
+			draw_rect(cell_rect(c).grow(-1), MOVE_TINT)
+		for c in drop_cells:
+			draw_rect(cell_rect(c).grow(-1), DROP_TINT)
 	if hover != NO_CELL:
 		draw_rect(cell_rect(hover).grow(-1), Color(1, 1, 1, 0.5), false, 2.0)
 
 	# Ghost of a large unit's footprint where it would land.
-	if selected and move_cells.has(hover) and selected.size() > 1:
+	if not playing and selected and move_cells.has(hover) and selected.size() > 1:
 		draw_rect(unit_rect(selected, hover).grow(-2), Color(1, 1, 1, 0.25))
 
 	# From the back of the field to the front, so nearer figures overlap.
-	var order := battle.units.duplicate()
-	order.sort_custom(func(a, b): return a.cell.y + a.size() < b.cell.y + b.size())
+	var order := battle.units + animator.ghosts
+	order.sort_custom(func(a, b): return animator.cell_of(a).y + a.size() < animator.cell_of(b).y + b.size())
 	for u in order:
 		_draw_unit(u, font, cs)
+	if playing:
+		_draw_effects(cs)
 
 	if selected and battle.units.has(selected):
-		draw_rect(unit_rect(selected, selected.cell).grow(-1), SELECT, false, 3.0)
+		draw_rect(shown_rect(selected).grow(-1), SELECT, false, 3.0)
+	if playing:
+		return
 	for u in heal_targets:
 		draw_rect(unit_rect(u, u.cell).grow(-1), HEAL_TARGET, false, 2.0)
 	for u in targets:
@@ -185,10 +203,44 @@ func unit_rect(u: BattleUnit, anchor: Vector2i) -> Rect2:
 	return Rect2(origin() + Vector2(anchor) * cs, Vector2(cs, cs) * u.size())
 
 
+## Where the unit is drawn, which lags behind the rules while it animates.
+func shown_rect(u: BattleUnit) -> Rect2:
+	var cs := cell_size()
+	var r := Rect2(origin() + animator.cell_of(u) * cs, Vector2(cs, cs) * u.size())
+	var step := animator.step_of(u)
+	if step.is_empty() or step["kind"] == BattleAnimator.Kind.MOVE or step["kind"] == BattleAnimator.Kind.HEAL:
+		return r
+	var t := animator.progress()
+	if step["unit"] == u and step["kind"] == BattleAnimator.Kind.MELEE:
+		# Charge into the enemy and fall back.
+		var to := unit_centre(step["target"]) - unit_centre(u)
+		r.position += to.normalized() * cs * 0.45 * sin(t * PI)
+	elif step["unit"] != u and t > 0.3 and t < 0.8:
+		r.position.x += sin(t * 70.0) * cs * 0.03
+	return r
+
+
+func unit_centre(u: BattleUnit) -> Vector2:
+	return origin() + (animator.cell_of(u) + Vector2.ONE * u.size() * 0.5) * cell_size()
+
+
+func _draw_effects(cs: float) -> void:
+	var step: Dictionary = animator.steps[0]
+	var u: BattleUnit = step["unit"]
+	var t := animator.progress()
+	match step["kind"]:
+		BattleAnimator.Kind.SHOT:
+			BattleEffects.draw_shot(self, u, u.models_at(animator.hp_of(u)), shown_rect(u), shown_rect(step["target"]), t, cs)
+		BattleAnimator.Kind.MELEE:
+			BattleEffects.draw_blows(self, shown_rect(step["target"]), t, cs)
+		BattleAnimator.Kind.HEAL:
+			BattleEffects.draw_healing(self, shown_rect(step["target"]), t, cs)
+
+
 func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
-	var r := unit_rect(u, u.cell)
+	var r := shown_rect(u)
 	var col := battle.data.colour_of_side(u.side)
-	var done := battle.started and battle.team_of(u) == battle.turn_team and u.is_done()
+	var done := battle.started and battle.team_of(u) == battle.turn_team and u.is_done() and not animator.has_steps_left(u)
 	var shade := Color(0.5, 0.5, 0.52) if done else Color.WHITE
 
 	# The unit's ground, so sides can be told apart at a glance.
@@ -210,8 +262,17 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 	if drawn and drawn.get_width() > most:
 		height *= most / drawn.get_width()
 	var rank_step := (area.size.y - height) / maxi(1, ranks - 1)
-	var alive := u.models()
-	var facing_left := battle.team_of(u) != Battle.TEAM_PLAYER
+	var facing_left := animator.facing_left(u)
+	var step := animator.step_of(u)
+	var t := animator.progress()
+	var hp := animator.hp_of(u)
+	var alive := u.models_at(hp)
+	var standing := alive  # those who will still be standing after this step
+	if step.get("target") == u:
+		standing = mini(alive, u.models_at(step["hp_to"]))
+		if t > 0.7:
+			hp = step["hp_to"]
+	var walking: bool = step.get("kind") == BattleAnimator.Kind.MOVE and not u.has_trait("vehicle")
 	for i in u.max_models():
 		var rank := i / cols
 		# A last rank that isn't full stands in the middle.
@@ -221,17 +282,24 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 		if ranks > 2 and in_rank == cols:
 			x += 0.2 if rank % 2 == 0 else -0.2
 		var feet := area.position + Vector2(x * room, height + rank * rank_step)
-		if i < alive:
-			_draw_figure(u, i, feet, height, col, facing_left, shade)
+		var fall := 0.0
+		if i >= standing and i < alive:
+			# Figures fall one after another once hits start landing.
+			var order := float(i - standing) / (alive - standing)
+			fall = clampf((t - BattleEffects.IMPACT - order * 0.3) / 0.22, 0.0, 1.0)
+		if i < alive and fall < 1.0:
+			if walking:
+				feet.y -= absf(sin(animator.time * 14.0 + i * 1.7)) * height * 0.12
+			_draw_figure(u, i, feet, height, col, facing_left, Color(shade, 1.0 - fall * 0.5), fall)
 		else:
 			draw_set_transform(feet - Vector2(0, height * 0.1), 0.0, Vector2(1.0, 0.4))
 			draw_circle(Vector2.ZERO, minf(room, height) * 0.34, Color(0.1, 0.03, 0.02, 0.5))
 			draw_set_transform(Vector2.ZERO)
 
-	_draw_badge(u, plate, font, badge_font, badge_height, col * shade)
+	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade)
 
 
-func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color) -> void:
+func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color, fall := 0.0) -> void:
 	# The Captain leads a retinue of ordinary warriors.
 	var type := "line" if u.type_id == "captain" and index > 0 else u.type_id
 	var tex := Sprites.unit(type, roundi(height), col, facing_left)
@@ -242,19 +310,26 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 	draw_set_transform(feet, 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, tex.get_width() * 0.36, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO)
-	draw_texture(tex, (feet - Vector2(tex.get_width() * 0.5, tex.get_height() - 1)).round(), shade)
+	var offset := Vector2(tex.get_width() * 0.5, tex.get_height() - 1)
+	if fall > 0.0:
+		# Topple over backwards.
+		draw_set_transform(feet, fall * PI * (0.5 if facing_left else -0.5))
+		draw_texture(tex, -offset, shade)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_texture(tex, (feet - offset).round(), shade)
 
 
 ## The unit's letter and either its figures left or, for a lone unit, its health.
-func _draw_badge(u: BattleUnit, plate: Rect2, font: Font, fs: int, height: float, col: Color) -> void:
+func _draw_badge(u: BattleUnit, hp: int, plate: Rect2, font: Font, fs: int, height: float, col: Color) -> void:
 	var strip := Rect2(plate.position.x, plate.end.y - height, plate.size.x, height)
 	draw_rect(strip, Color(0.05, 0.05, 0.07, 0.78))
 	var baseline := strip.end.y - height * 0.18
 	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45))
 	if u.is_squad():
-		draw_string(font, Vector2(strip.position.x, baseline), str(u.models()), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT)
+		draw_string(font, Vector2(strip.position.x, baseline), str(u.models_at(hp)), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT)
 		return
-	var frac := float(u.hp) / u.max_hp
+	var frac := float(hp) / u.max_hp
 	var bar := Rect2(strip.position + Vector2(fs + 2, height * 0.35), Vector2(strip.size.x - fs - 5, height * 0.3))
 	bar.size.x *= frac
 	draw_rect(bar, Color(0.4, 0.85, 0.4) if frac > 0.5 else (Color(0.95, 0.75, 0.25) if frac > 0.25 else Color(0.95, 0.3, 0.25)))

@@ -149,7 +149,7 @@ func _refresh() -> void:
 		_refresh_deployment()
 	else:
 		_refresh_play()
-		if battle.winner() != "":
+		if _shown_winner() != "":
 			_resolve()
 	_view.queue_redraw()
 

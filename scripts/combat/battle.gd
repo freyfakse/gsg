@@ -14,6 +14,11 @@ extends RefCounted
 
 signal changed
 signal event(text: String)
+## What happened, for the screen to animate; the rules have already resolved.
+## `path` runs from the unit's old cell to its new one.
+signal moved(u: BattleUnit, path: Array[Vector2i])
+signal struck(attacker: BattleUnit, target: BattleUnit, mode: String, hp_before: int)
+signal healed(healer: BattleUnit, target: BattleUnit, hp_before: int)
 
 const TEAM_PLAYER := "player"
 const TEAM_ENEMY := "enemy"
@@ -197,7 +202,8 @@ func _enemy_blocks(u: BattleUnit, anchor: Vector2i) -> bool:
 
 ## Anchor cells the unit can move to this turn, mapped to movement cost.
 ## Units may pass through allies but not enemies, and cannot stop on anyone.
-func reachable(u: BattleUnit) -> Dictionary:
+## `came_from`, if given, is filled with the cell before each cell on the way.
+func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 	var costs := {u.cell: 0}
 	var frontier: Array[Vector2i] = [u.cell]
 	while not frontier.is_empty():
@@ -222,6 +228,7 @@ func reachable(u: BattleUnit) -> Dictionary:
 				continue
 			if not costs.has(nxt) or cost < costs[nxt]:
 				costs[nxt] = cost
+				came_from[nxt] = cur
 				frontier.append(nxt)
 	var out := {}
 	for c in costs:
@@ -261,10 +268,15 @@ func can_move(u: BattleUnit) -> bool:
 
 
 func move_unit(u: BattleUnit, c: Vector2i) -> bool:
-	if not can_move(u) or c == u.cell or not reachable(u).has(c):
+	var came_from := {}
+	if not can_move(u) or c == u.cell or not reachable(u, came_from).has(c):
 		return false
+	var path: Array[Vector2i] = [c]
+	while path[0] != u.cell:
+		path.push_front(came_from[path[0]])
 	u.cell = c
 	u.has_moved = true
+	moved.emit(u, path)
 	changed.emit()
 	return true
 
@@ -442,7 +454,9 @@ func _strike(attacker: BattleUnit, target: BattleUnit, mode: String, counter := 
 	dmg *= 1.0 + rng.randf_range(-luck, luck)
 	var amount := mini(target.hp, maxi(0, roundi(dmg)))
 	var before := target.models()
+	var hp_before := target.hp
 	target.hp -= amount
+	struck.emit(attacker, target, mode, hp_before)
 	var killed := before - target.models()
 	attacker.kills += killed
 	losses[target.side] = int(losses.get(target.side, 0)) + killed
@@ -471,6 +485,7 @@ func heal(healer: BattleUnit, target: BattleUnit) -> bool:
 	var amount := mini(healer.heal_amount(data), target.max_hp - target.hp)
 	var before := target.models()
 	target.hp += amount
+	healed.emit(healer, target, target.hp - amount)
 	healer.has_acted = true
 	healer.has_moved = true
 	var back := target.models() - before

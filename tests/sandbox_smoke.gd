@@ -37,14 +37,31 @@ func _initialize() -> void:
 	var mover: BattleUnit = sb.battle.team_units(Battle.TEAM_PLAYER)[0]
 	sb._play_click(mover.cell, MOUSE_BUTTON_LEFT)
 	check(sb._view.selected == mover, "clicking a unit selects it")
+	var from := mover.cell
 	for c in sb._view.move_cells:
 		if c != mover.cell:
 			sb._play_click(c, MOUSE_BUTTON_LEFT)
 			break
 	check(mover.has_moved, "clicking a blue cell moves the unit")
+	var animator := sb._view.animator
+	check(animator.is_playing() and animator.cell_of(mover) == Vector2(from), "the unit sets off from its old cell")
+	for i in 200:
+		if not animator.is_playing():
+			break
+		await create_timer(0.01).timeout
+	check(not animator.is_playing() and animator.cell_of(mover) == Vector2(mover.cell), "and walks to its new one")
+	# A killing blow: the victim is shown until the blow has played.
+	var victim: BattleUnit = sb.battle.team_units(Battle.TEAM_ENEMY)[0]
+	victim.hp = 0
+	sb.battle.units.erase(victim)
+	sb.battle.struck.emit(mover, victim, "ranged", 5)
+	check(animator.hp_of(victim) == 5 and animator.ghosts.has(victim), "the fallen stand until the shot lands")
+	sb._end_turn()
+	check(animator.ghosts.is_empty() or animator.ghosts[0] != victim, "ending the turn skips ahead")
+	sb._animations.button_pressed = false
+	check(not animator.is_playing(), "animations can be switched off")
 	sb._player_ai.button_pressed = true
 	sb._ai_timer.wait_time = 0.01
-	sb._end_turn()
 	for i in 3000:
 		if sb.battle.winner() != "":
 			break

@@ -69,6 +69,7 @@ func _initialize() -> void:
 	screen._begin()
 	check(screen.battle.started, "the battle begins")
 	screen._player_ai.button_pressed = true
+	screen._animations.button_pressed = false
 	screen._ai_timer.wait_time = 0.005
 	screen._start_ai_turn()
 	for i in 4000:
