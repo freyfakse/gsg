@@ -274,6 +274,9 @@ func lift(u: BattleUnit) -> float:
 func _aim_rect(u: BattleUnit) -> Rect2:
 	var r := shown_rect(u)
 	r.position.y -= lift(u)
+	if u.is_flyer() and u.max_models() == 1:
+		# One craft fills only the middle of its ground.
+		r = r.grow_individual(0, -r.size.y * 0.3, 0, -r.size.y * 0.3)
 	return r
 
 
@@ -316,6 +319,8 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 	# overlap a little without hiding each other. Vehicles need clear space.
 	var height := area.size.y / (1.0 + (ranks - 1) * (0.42 if u.size() == 1 else 0.85))
 	var most := room * (1.7 if u.size() == 1 and not u.is_flyer() else 1.0)
+	if u.is_flyer() and u.max_models() == 1:
+		most *= 1.2  # a lone craft's wing may reach past its ground
 	var drawn := Sprites.unit(u.type_id, roundi(height), col)
 	if drawn and drawn.get_width() > most:
 		height *= most / drawn.get_width()
