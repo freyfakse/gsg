@@ -61,12 +61,13 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 		battle.attack(u, opt["target"])
 
 
-## Whether some attack this turn would hurt the enemy more than the squad.
+## Whether some attack this turn would hurt the enemy more than the squad,
+## and more than a scratch.
 static func _has_good_fight(battle: Battle, u: BattleUnit) -> bool:
 	var cells := [u.cell]
 	if battle.can_move(u) and not u.is_indirect():
 		cells = battle.reachable(u).keys()
-	return cells.any(func(c): return _best_attack_from(battle, u, c)["score"] > 0.0)
+	return cells.any(func(c): return _best_attack_from(battle, u, c)["score"] > Battle.MIN_DAMAGE)
 
 
 ## Leaves the field from its edge, or else runs towards it.

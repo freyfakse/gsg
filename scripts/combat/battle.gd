@@ -23,6 +23,9 @@ signal healed(healer: BattleUnit, target: BattleUnit, hp_before: int)
 
 const TEAM_PLAYER := "player"
 const TEAM_ENEMY := "enemy"
+## What any attack does at least, whatever the armour: otherwise two units could
+## be stuck hitting each other for good.
+const MIN_DAMAGE := 1.0
 const DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
@@ -392,23 +395,37 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 		from = attacker.cell
 	if not are_enemies(attacker, target):
 		return ""
-	if attacker.has_melee() and units_adjacent(attacker, from, target):
+	var melee := attacker.has_melee() and units_adjacent(attacker, from, target)
+	if melee and target.has_melee():
 		return "melee"
-	if attacker.has_ranged():
+	if attacker.has_ranged() and not is_pinned(attacker, from):
 		if attacker.reaches(unit_distance(attacker, from, target)):
 			if attacker.is_indirect() or has_clear_shot(attacker, from, target):
-				return "ranged"
-	return ""
+				# Next to somebody who can't fight back hand to hand: the better weapon.
+				if not melee or damage_estimate(attacker, target, "ranged", from, 1.0) > damage_estimate(attacker, target, "melee", from, 1.0):
+					return "ranged"
+	return "melee" if melee else ""
+
+
+## Whether an adjacent enemy keeps the unit from using its ranged weapon. Only
+## enemies who can fight hand to hand pin, and only units who can do so too are
+## pinned: tanks and artillery neither pin nor are pinned.
+func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
+	if not u.has_melee():
+		return false
+	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and units_adjacent(u, anchor, t))
 
 
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
-## also has a clear shot at them. Indirect weapons always do.
+## also has a clear shot at them, which a pinned unit never has. Indirect
+## weapons fire over everything.
 func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 	var out := {}
 	if not u.has_ranged():
 		return out
 	var own := u.cells_at(from)
 	var friends := friends_in_the_way(u)
+	var pinned := is_pinned(u, from)
 	for y in height:
 		for x in width:
 			var c := Vector2i(x, y)
@@ -416,7 +433,7 @@ func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 			for mine in own:
 				best = minf(best, distance(mine, c))
 			if best > 0.0 and u.reaches(best):
-				out[c] = u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c, friends))
+				out[c] = not pinned and (u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c, friends)))
 	return out
 
 
@@ -447,7 +464,7 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 			dmg *= maxf(0.2, 1.0 - falloff / 100.0)
 		if target.has_trait("evasive") and not weapon.get("ignores_evasion", false):
 			dmg *= 1.0 - data.rule("evasive_reduction") / 100.0
-	return maxf(0.0, dmg - target.armour())
+	return maxf(MIN_DAMAGE, dmg - target.armour())
 
 
 ## True when a Captain of the unit's own side stands within command range

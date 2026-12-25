@@ -112,10 +112,14 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   survives strikes back at once with its remaining strength. Damage is mostly
   predictable: weapon power, cut by cover, armour, range and Vashari evasion,
   with ±10% luck. Small arms do 30% to vehicles; anti-vehicle weapons do full
-  damage. Each unit moves once (8 directions, terrain move cost) and then
+  damage. Every attack does at least 1. Each unit moves once (8 directions, terrain move cost) and then
   attacks or heals once. Ranged attacks need a clear line of fire: ruins,
   walls and units of the shooter's own team (Order and Levy alike) block it.
   Indirect weapons fire over everything.
+- **Pinning:** a unit next to an enemy who can fight in melee can only fight
+  hand to hand, and shoots at nobody until it steps away. Tanks and artillery
+  have no melee attack, so they neither pin nor are pinned; next to one, a unit
+  uses whichever weapon hurts it more.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells

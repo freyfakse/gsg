@@ -351,6 +351,8 @@ func _show_info(c: Vector2i) -> void:
 			t += "Traits: %s\n" % ", ".join(traits)
 		if battle.is_commanded(u, u.cell):
 			t += "[color=#e0c070]Under the Captain's command: +%d%% damage[/color]\n" % int(battle.data.rule("command_bonus"))
+		if u.has_ranged() and battle.is_pinned(u, u.cell):
+			t += "[color=#e0b05a]Pinned in melee: can't shoot[/color]\n"
 		if u.fleeing:
 			t += "[color=#e0b05a]Broken: running for the edge of the field[/color]\n"
 		elif u.is_shaken():

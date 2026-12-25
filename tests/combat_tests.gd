@@ -80,6 +80,34 @@ func test_own_side_blocks_direct_fire() -> void:
 	check(b.attack_mode(line, raider, Vector2i(0, 1)) == "ranged", "stepping aside clears the shot")
 
 
+func test_only_melee_fighters_pin() -> void:
+	var b := field(16, 8)
+	var gunners := b.add_unit("raider_gunner", Vector2i(5, 3))
+	var art := b.add_unit("levy_artillery", Vector2i(6, 3))
+	var far := b.add_unit("line", Vector2i(5, 7))
+	check(b.attack_mode(gunners, art) == "ranged", "gunners shoot the battery they stand next to")
+	check(b.damage_estimate(gunners, art, "ranged", gunners.cell, 1.0) > 5.0, "and hurt it")
+	check(b.attack_mode(gunners, far) == "ranged", "a battery pins nobody")
+	var line := b.add_unit("line", Vector2i(4, 3))
+	check(b.attack_mode(gunners, line) == "melee" and b.attack_mode(line, gunners) == "melee", "infantry fights hand to hand")
+	check(b.is_pinned(gunners, gunners.cell) and b.attack_mode(gunners, far) == "", "pinned, they can't shoot at others either")
+	check(b.attack_mode(gunners, art) == "melee", "nor at the battery")
+	check(not b.cells_in_range(gunners, gunners.cell).values().has(true), "and their range shows it")
+	var tank := b.add_unit("levy_tank", Vector2i(10, 1))
+	var foe := b.add_unit("raider", Vector2i(12, 1))
+	check(not b.is_pinned(tank, tank.cell) and b.attack_mode(tank, foe) == "ranged", "tanks are not pinned")
+	var assault := b.add_unit("assault", Vector2i(13, 5))
+	b.remove_unit(foe)
+	check(b.attack_mode(assault, b.add_unit("raider", Vector2i(13, 6))) == "melee", "assault squads still charge")
+
+
+func test_every_attack_does_some_damage() -> void:
+	var b := field()
+	var raider := b.add_unit("raider", Vector2i(0, 0))
+	var tank := b.add_unit("levy_tank", Vector2i(1, 0))
+	check(b.damage_estimate(raider, tank, "melee", raider.cell, 0.1) == 1.0, "even a few raiders wear down a tank")
+
+
 func test_one_squad_holds_a_choke_point() -> void:
 	var b := field(16, 7)
 	for y in 7:
@@ -129,6 +157,8 @@ func test_attack_modes() -> void:
 	var far_thrall := b.add_unit("bloomborn", Vector2i(5, 0))
 	check(b.attack_mode(thrall, far_thrall) == "", "allies cannot attack each other")
 	check(b.attack_mode(far_thrall, line) == "", "a thrall has no ranged attack")
+	check(b.attack_mode(line, far_thrall) == "", "a squad in melee can't shoot at others")
+	b.remove_unit(thrall)
 	check(b.attack_mode(line, far_thrall) == "ranged", "a line squad shoots at range")
 
 
