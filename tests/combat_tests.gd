@@ -270,6 +270,21 @@ func test_ai_closes_in_and_fights() -> void:
 	check(b.turn_team == Battle.TEAM_PLAYER, "the AI ends its turn")
 
 
+func test_thinned_out_squads_keep_attacking() -> void:
+	for type in ["raider", "raider_gunner", "bloomborn", "vashari_blade", "vashari_lancer"]:
+		for gap in [1, 4]:
+			var b := field(16, 8)
+			var line := b.add_unit("line", Vector2i(3, 3))
+			var weak := b.add_unit(type, Vector2i(3 + gap, 3))
+			weak.hp = weak.hp_per_model()
+			b.start()
+			b.end_turn()
+			var struck := [0]
+			b.struck.connect(func(attacker, _t, _m, _hp): if attacker == weak: struck[0] += 1)
+			BattleAI.act(b, weak)
+			check(struck[0] == 1 or not line.is_alive(), "one last %s attacks from %d cells away" % [type, gap])
+
+
 func test_ai_battle_finishes() -> void:
 	for preset in BattlePresets.NAMES:
 		if preset == "Empty field":

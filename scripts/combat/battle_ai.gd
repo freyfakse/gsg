@@ -3,7 +3,8 @@ extends RefCounted
 ## A simple opponent: each squad heals a badly hurt neighbour if it can,
 ## otherwise moves to wherever it gets the best trade (damage dealt against
 ## counterattack taken, preferring cover), and if nothing is in reach, closes
-## on the nearest enemy. Artillery fires from where it stands when it can.
+## on the nearest enemy. A squad that can attack always does, however bad the
+## trade: worn-down squads fight on rather than wait to be shot. Artillery fires from where it stands when it can.
 
 ## Score of standing in cover, per percent of cover.
 const COVER_WEIGHT := 0.05
@@ -34,8 +35,8 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 			battle.move_unit(u, _closest_cell_to_enemy(battle, u))
 		return
 	var best_cell := u.cell
-	var best_score: float = here["score"] + _cover_score(battle, u, u.cell)
 	var any_attack: bool = here["target"] != null
+	var best_score: float = here["score"] + _cover_score(battle, u, u.cell) if any_attack else -INF
 	if battle.can_move(u):
 		for c in battle.reachable(u):
 			var opt := _best_attack_from(battle, u, c)
@@ -51,7 +52,7 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	if best_cell != u.cell:
 		battle.move_unit(u, best_cell)
 	var opt := _best_attack_from(battle, u, u.cell)
-	if opt["target"] != null and opt["score"] > 0.0:
+	if opt["target"] != null:
 		battle.attack(u, opt["target"])
 
 
