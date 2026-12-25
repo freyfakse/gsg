@@ -2,7 +2,7 @@ class_name SiegeScreen
 extends BattleScreen
 ## A battle for a besieged world: first the deployment dialogue, then the
 ## battle itself, then its toll. The player places the Order's squads; the Levy
-## garrison is shown but holds its own positions.
+## garrison deploys on its own, and answers to the player once the battle begins.
 
 signal closed
 
@@ -75,7 +75,7 @@ func _build_left() -> Control:
 	var levy := Label.new()
 	levy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	levy.theme_type_variation = "Dim"
-	levy.text = "The Levy garrison is dug in and holds its own positions." if _levy_present() \
+	levy.text = "The Levy garrison is already deployed. You command it too once the battle begins." if _levy_present() \
 		else "There is no Levy garrison here."
 	_deploy_box.add_child(levy)
 	_begin_button = _button("Begin battle", _begin)
@@ -118,7 +118,7 @@ func _setup_click(c: Vector2i, button: int) -> void:
 	if button == MOUSE_BUTTON_LEFT:
 		_pick(u if u and siege.can_command(u) else null)
 		if u and u.side == "levy":
-			_hint.text = "The Levy hold their own positions. You can't move them."
+			_hint.text = "The Levy have deployed on their own. You command them once the battle begins."
 	elif u and siege.can_command(u):
 		siege.hold_back(u)
 	elif u == null and _picked:

@@ -20,22 +20,40 @@ func _initialize() -> void:
 	var refit: Ship = main.state.order.ships[-1]
 	main.state.order.credits += 5000
 	main.state.order.materiel += 500
-	game._ship_design.append(Ship.DROP_PODS)
+	game._fleet_tab = 1
+	game._new_design.append(Ship.DROP_PODS)
 	game._refresh()
-	game._commit_design(null)
+	game._order_ship()
 	check(main.state.order.shipyard[0].drop_pods() == 3, "the Fleet page builds the ship as designed")
+	game._fleet_tab = 0
 	game._select_ship(refit.id)
-	game._start_design(refit)
-	game._ship_design.append(Ship.TORPEDO_TUBES)
+	game._start_refit(refit)
+	game._refit_design.append(Ship.TORPEDO_TUBES)
 	game._refresh()
-	game._commit_design(refit)
+	game._commit_refit(refit)
 	check(main.state.order.shipyard.has(refit), "and sends ships to be refitted")
+	var spare: Ship = main.state.order.ships[-1]
+	if main.state.order.ships.size() > 1:
+		game._ask_decommission(spare)
+		check(game.close_prompt() and main.state.order.ships.has(spare), "backing out keeps the ship")
+	game._open("Army")
+	game._select_cohort(5)
+	game._army_page._open_tab(1)
+	await process_frame
+	game._army_page._ask_dissolve(main.state.order.cohort(5))
+	game._prompt._choices.get_child(0).pressed.emit()
+	check(main.state.order.cohort(5) == null and not game.is_asking(), "a cohort can be dissolved from the Army page")
+	await process_frame
+	game.close_page()
 	game._select_ship(main.state.order.ships[0].id)
 	main.state.load_cohort(main.state.order.cohort(2), main.state.order.ships[0])
 	game._map.selected_world = "kessaly"
 	game._refresh()
 	game._order_move("kessaly")
 	check(main.state.order.ships[0].destination == "kessaly", "a right-click sends the selected ship")
+	game._order_move("durn")
+	check(main.state.order.ships[0].destination == "durn", "and another changes its course")
+	game._order_move("kessaly")
 	game._select_cohort(3)
 	game._order_move("vey")
 	game._open("Army")

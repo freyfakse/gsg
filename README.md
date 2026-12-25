@@ -40,6 +40,8 @@ Font License.
   ships beside a world are yours in orbit, with a small banner per cohort aboard.
   Glowing lanes with traffic on them run between gates (1 month), dotted lanes
   use ships' own drives (slower). Ships take the quickest route and are drawn on it.
+  A ship under way can be sent elsewhere the same way: it turns off at the world
+  it is passing, or turns back on a long lane if that is quicker.
 - **The gate network** is a tree. Its root is Sorrowgate, where the great gate to
   the Ecumene stands dead. From there it branches to the hubs of four sub-sectors
   (Halveth for the Hearthworlds, Brasshollow for the Brass Marches, Vey for the
@@ -81,9 +83,16 @@ Font License.
 - **Tuning:** weapons and specialists are in `data/wargear.json`, mustering
   rules in `scripts/core/cohort_plan.gd`.
 
+- **Transfers** (Army page): move any warriors between cohorts at the same world
+  or aboard the same ship. The First Cohort only takes veterans.
+- **Dissolving** a cohort (Army page, Cohorts) sends its warriors and weapons to
+  the regular cohorts with it, which need the room. Its number goes to the next
+  cohort raised.
+
 ### The shipyard
 
-At the bottom of the Fleet page. A bare hull costs 600 credits and 100 materiel
+On the Fleet page. **Ships** lists the fleet, where a selected ship can be refitted
+or decommissioned; **Order a new ship** designs one from scratch. A bare hull costs 600 credits and 100 materiel
 and takes 6 months; the ship joins the fleet at home when it is done.
 
 - **Fittings:** each ship has 3 slots, and the same fitting can be taken more
@@ -95,6 +104,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Refits:** a ship at home with nobody aboard can change its fittings. It is
   out of service meanwhile. Only added fittings cost anything; removed ones are
   not refunded.
+- **Decommissioning** a ship at home with nobody aboard gives back half its
+  materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
 - **Tuning:** fittings are in `scripts/core/ship.gd`, hull price and time at the
   top of `scripts/core/game_state.gd`.
@@ -190,13 +201,14 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 ### Sieges in the campaign
 
 - **Arrival:** any world with an active threat is under siege. When a ship
-  carrying a cohort arrives at one, the deployment dialogue opens. "Not now"
-  closes it; "Deploy for battle" on the world card opens it again.
+  carrying a cohort arrives at one, the game asks whether to deploy or wait, and
+  shows which other ships are on their way there. "Deploy for battle" on the world
+  card opens the deployment at any time.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
   ground) musters into squads by its cohort's makeup. Left-click a squad, then
   right-click a blue cell in the landing zone; right-clicking a squad holds it in reserve, out of
   danger. Squads aboard a ship with drop pods can also land on any amber cell.
-  The Levy garrison is on the field but can't be moved or deployed. Bigger
+  The Levy garrison deploys on its own. Bigger
   worlds have a bigger garrison; tiny or disloyal ones have none.
 - **Battle:** same rules as the sandbox. You command the Levy too once the
   battle starts. The size of the threat sets the size of the enemy force.

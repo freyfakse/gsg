@@ -135,9 +135,22 @@ func route(from_id: String, to_id: String) -> Array[String]:
 ## Shortest travel time in months between two worlds. -1 if unreachable.
 func travel_months(from_id: String, to_id: String) -> int:
 	var path := route(from_id, to_id)
-	if path.is_empty():
-		return -1
+	return -1 if path.is_empty() else route_months(path)
+
+
+func route_months(path: Array[String]) -> int:
 	var months := 0
 	for i in path.size() - 1:
 		months += lane_months(lane_between(path[i], path[i + 1]))
 	return months
+
+
+## Where something is after so many months on a route: {"from", "to", "done",
+## "months"}, being the lane's two ends, the months spent on it and its length.
+func place_on_route(path: Array[String], months: float) -> Dictionary:
+	for i in path.size() - 1:
+		var length := lane_months(lane_between(path[i], path[i + 1]))
+		if months < length or i == path.size() - 2:
+			return {"from": path[i], "to": path[i + 1], "done": minf(months, length), "months": length}
+		months -= length
+	return {}

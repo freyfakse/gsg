@@ -26,8 +26,14 @@ func _initialize() -> void:
 	gs.move_ship(ship, "kessaly")
 	game._end_month()
 	await process_frame
+	check(game.is_asking() and game._siege_screen == null, "arriving at a siege asks before deploying")
+	var month_before := gs.month_index
+	game._end_month()
+	check(gs.month_index == month_before, "months don't pass while it asks")
+	game._prompt._choices.get_child(0).pressed.emit()
+	await process_frame
 	var screen: SiegeScreen = game._siege_screen
-	check(screen != null, "arriving at a siege opens the deployment dialogue")
+	check(screen != null, "choosing to deploy opens the deployment dialogue")
 
 	var levy: BattleUnit = null
 	for u in screen.battle.units:

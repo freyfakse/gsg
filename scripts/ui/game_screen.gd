@@ -51,9 +51,15 @@ var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
 var _army_page: ArmyPage
-## Fittings picked in the shipyard, for a new ship or the one being refitted.
-var _ship_design: Array[String] = []
+const FLEET_TABS := ["Ships", "Order a new ship"]
+var _fleet_tab: int = 0
+## Fittings picked for a new ship.
+var _new_design: Array[String] = []
+## Fittings picked for the selected ship, while it is being refitted on paper.
+var _refit_design: Array[String] = []
 var _refitting: bool = false
+## A question the player has to answer first, if any.
+var _prompt: Prompt
 ## The deployment dialogue or battle in progress, if any.
 var _siege_screen: SiegeScreen
 
@@ -542,9 +548,33 @@ func _page_chronicle() -> void:
 
 
 func _page_fleet() -> void:
+	_page_body.add_child(_tabs(FLEET_TABS, _fleet_tab, func(i):
+		_fleet_tab = i
+		_stop_refit()
+		_refresh_page()))
+	if _fleet_tab == 0:
+		_fleet_ships()
+	else:
+		_fleet_order()
+
+
+## A row of buttons to switch between the parts of a page.
+func _tabs(names: Array, current: int, picked: Callable) -> HBoxContainer:
+	var tabs := HBoxContainer.new()
+	for i in names.size():
+		var b := _button(names[i], picked.bind(i))
+		b.toggle_mode = true
+		b.button_pressed = i == current
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tabs.add_child(b)
+	return tabs
+
+
+## The ships there are: where they go, what they carry, and their refits.
+func _fleet_ships() -> void:
 	var o := state.order
 	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(0, 150)
+	list.custom_minimum_size = Vector2(0, 180)
 	list.focus_mode = Control.FOCUS_NONE
 	for ship in o.ships:
 		list.add_item("%s   %d/%d   %s" % [ship.name, o.space_used(ship), ship.capacity, _ship_where(ship)])
@@ -554,104 +584,145 @@ func _page_fleet() -> void:
 	list.item_selected.connect(func(i): _select_ship(o.ships[i].id))
 	_page_body.add_child(list)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_page_body.add_child(scroll)
-	var cargo := VBoxContainer.new()
-	cargo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(cargo)
-
 	var ship := o.ship(_selected_ship)
-	if ship:
-		cargo.add_child(UiKit.section(ship.name))
-		var t := "%s\nCarrying %d of %d warriors · %s\n" % [
-			_upper_first(_ship_where(ship)), o.space_used(ship), ship.capacity, ship.fittings_text()]
-		if ship.is_travelling():
-			t += "Cohorts can't land until it arrives.\n"
-		else:
-			t += "Right-click a world on the map to send it there.\n"
-		var info := _rich()
-		info.fit_content = true
-		info.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		info.text = t
-		cargo.add_child(info)
-		for c in o.cohorts_aboard(ship):
-			cargo.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
-				[_button("Unload", func(): state.unload_cohort(c), ship.is_travelling())]))
-		if not ship.is_travelling():
-			for c in state.cohorts_on_ground(ship.location):
-				if c.strength() == 0:
-					continue
-				var problem := state.load_problem(c, ship)
-				cargo.add_child(_row("%s on the ground (%d)" % [c.display_name(), c.strength()],
-					[_button("Board", func(): state.load_cohort(c, ship), problem != "", problem)]))
-	else:
-		var hint := UiKit.label("Select a ship to see its cargo or refit it.", "Dim")
-		cargo.add_child(hint)
-	_shipyard(ship)
-
-
-## The bottom of the Fleet page: ships in the yard, and the design of a new
-## ship or of the selected ship's refit.
-func _shipyard(ship: Ship) -> void:
-	var o := state.order
+	var col := _scroller(_page_body)
 	if ship == null:
-		_refitting = false
-	_page_body.add_child(UiKit.section("Shipyard"))
-	for s in o.shipyard:
-		_page_body.add_child(_dim_label("%s: %s, %d mo left · %s" % [
-			s.name, "refitting" if s.refitting else "building", s.yard_months, s.fittings_text()]))
-	var mode: Button
+		_stop_refit()
+		col.add_child(_dim_label("Select a ship to see its cargo, refit it or decommission it."))
+		_yard_list(col)
+		return
 	if _refitting:
-		mode = _button("New ship instead", _start_design.bind(null))
-	elif ship:
-		var problem := state.dock_problem(ship)
-		mode = _button("Refit the %s" % ship.name, _start_design.bind(ship), problem != "", problem)
-	var title := _row("Refit the %s" % ship.name if _refitting else "Build a ship", [mode] if mode else [])
-	title.get_child(0).theme_type_variation = "Heading"
-	_page_body.add_child(title)
+		_refit_editor(col, ship)
+		return
+	col.add_child(UiKit.section(ship.name))
+	col.add_child(UiKit.entry(_upper_first(_ship_where(ship)), "%d/%d warriors" % [o.space_used(ship), ship.capacity], "fleet"))
+	col.add_child(UiKit.entry("Fittings", ship.fittings_text(), "materiel"))
+	col.add_child(UiKit.label("Right-click a world on the map to change its course. Cohorts can't land until it arrives." if ship.is_travelling() \
+		else "Right-click a world on the map to send it there.", "Dim", true))
+	var in_yard := state.dock_problem(ship)
+	var actions := HBoxContainer.new()
+	col.add_child(actions)
+	for b in [_button("Refit…", _start_refit.bind(ship), in_yard != "", in_yard),
+			_button("Decommission…", _ask_decommission.bind(ship), in_yard != "", in_yard)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(b)
+	if in_yard != "":
+		col.add_child(UiKit.label("To refit or decommission it: %s" % in_yard, "Caption", true))
 
-	var full := _ship_design.size() >= Ship.SLOTS
+	col.add_child(UiKit.section("Aboard"))
+	if o.cohorts_aboard(ship).is_empty():
+		col.add_child(_dim_label("Nobody"))
+	for c in o.cohorts_aboard(ship):
+		col.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
+			[_button("Unload", func(): state.unload_cohort(c), ship.is_travelling())]))
+	if not ship.is_travelling():
+		var ground := state.cohorts_on_ground(ship.location).filter(func(c): return c.strength() > 0)
+		if not ground.is_empty():
+			col.add_child(UiKit.section("On the ground below"))
+		for c in ground:
+			var problem := state.load_problem(c, ship)
+			col.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
+				[_button("Board", func(): state.load_cohort(c, ship), problem != "", problem)]))
+	_yard_list(col)
+
+
+## Ships being built or refitted, if there are any.
+func _yard_list(parent: Control) -> void:
+	if state.order.shipyard.is_empty():
+		return
+	parent.add_child(UiKit.section("In the yard"))
+	for s in state.order.shipyard:
+		var row := UiKit.entry("%s · %s" % [s.name, "refitting" if s.refitting else "new ship"], "%d mo left" % s.yard_months, "fleet")
+		row.tooltip_text = s.fittings_text()
+		parent.add_child(row)
+
+
+## The other tab: a new hull, and what goes into it.
+func _fleet_order() -> void:
+	var home := state.sector.get_world(state.order.home_world).name
+	var col := _scroller(_page_body)
+	col.add_child(UiKit.label("A new ship is built at %s and joins the fleet when it is done." % home, "Dim", true))
+	col.add_child(UiKit.entry("Hull", "%d credits, %d materiel" % [GameState.SHIP_COST, GameState.SHIP_MATERIEL], "fleet"))
+	col.add_child(UiKit.section("Fittings", "%d of %d slots" % [_new_design.size(), Ship.SLOTS]))
+	_fitting_rows(col, _new_design)
+	col.add_child(UiKit.entry("Carries", "%d warriors" % (Ship.CAPACITY + Ship.STOWAGE_CAPACITY * _new_design.count(Ship.EXTRA_STOWAGE)), "warriors"))
+	_yard_list(col)
+	var cost := state.ship_cost(_new_design)
+	var problem := state.build_problem(_new_design)
+	if problem != "":
+		_page_body.add_child(UiKit.tinted(problem, UiKit.WARN))
+	_page_body.add_child(_primary("Order new ship (%s)" % _cost_text(cost), _order_ship, problem != "", problem))
+
+
+func _cost_text(cost: Dictionary) -> String:
+	return "%d credits, %d materiel, %d mo" % [cost["credits"], cost["materiel"], cost["months"]]
+
+
+func _order_ship() -> void:
+	var design := _new_design.duplicate()
+	_new_design.clear()
+	state.build_ship(design)
+
+
+## Takes the place of the ship's details while its refit is planned.
+func _refit_editor(col: VBoxContainer, ship: Ship) -> void:
+	col.add_child(UiKit.section("Refit of the %s" % ship.name, "%d of %d slots" % [_refit_design.size(), Ship.SLOTS]))
+	col.add_child(UiKit.entry("Now", ship.fittings_text()))
+	col.add_child(UiKit.entry("After the refit", Ship.describe(_refit_design), "", UiKit.BRASS))
+	_fitting_rows(col, _refit_design)
+	col.add_child(UiKit.label("Only added fittings cost anything. The ship is out of service until the work is done.", "Dim", true))
+	var problem := state.refit_problem(ship, _refit_design)
+	if problem != "":
+		_page_body.add_child(UiKit.tinted(problem, UiKit.WARN))
+	_page_body.add_child(_primary("Refit this ship (%s)" % _cost_text(state.refit_cost(ship, _refit_design)),
+		_commit_refit.bind(ship), problem != "", problem))
+	_page_body.add_child(_button("Cancel", func():
+		_stop_refit()
+		_refresh_page()))
+
+
+func _fitting_rows(parent: Control, design: Array[String]) -> void:
+	var full := design.size() >= Ship.SLOTS
 	for id in Ship.FITTINGS:
 		var f: Dictionary = Ship.FITTINGS[id]
-		var n := _ship_design.count(id)
+		var n := design.count(id)
 		var row := _row("%s ×%d" % [f["name"], n] if n > 0 else f["name"], [
-			_button(" − ", func(): _ship_design.erase(id); _refresh_page(), n == 0),
-			_button(" + ", func(): _ship_design.append(id); _refresh_page(), full,
+			_button(" − ", func(): design.erase(id); _refresh_page(), n == 0),
+			_button(" + ", func(): design.append(id); _refresh_page(), full,
 				"All %d slots are taken." % Ship.SLOTS if full else ""),
 		])
 		row.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
 		row.get_child(0).tooltip_text = "%s\n%d credits, %d materiel, %d months each." % [
 			f["about"], f["credits"], f["materiel"], f["months"]]
-		_page_body.add_child(row)
-	_page_body.add_child(_dim_label("%d of %d slots used · carries %d warriors" % [_ship_design.size(), Ship.SLOTS,
-		Ship.CAPACITY + Ship.STOWAGE_CAPACITY * _ship_design.count(Ship.EXTRA_STOWAGE)]))
-
-	var cost := state.refit_cost(ship, _ship_design) if _refitting else state.ship_cost(_ship_design)
-	var problem := state.refit_problem(ship, _ship_design) if _refitting else state.build_problem(_ship_design)
-	_page_body.add_child(_primary("%s (%d credits, %d materiel, %d months)" % [
-		"Refit" if _refitting else "Build", cost["credits"], cost["materiel"], cost["months"]],
-		_commit_design.bind(ship), problem != "",
-		problem if problem != "" else "The work is done at %s." % state.sector.get_world(o.home_world).name))
+		parent.add_child(row)
 
 
-## Starts a design from a ship's current fittings, or a bare new hull.
-func _start_design(ship: Ship) -> void:
-	_refitting = ship != null
-	_ship_design.assign(ship.fittings if ship else [])
+## Starts planning a refit from what the ship has now.
+func _start_refit(ship: Ship) -> void:
+	_refitting = true
+	_refit_design.assign(ship.fittings)
 	_refresh_page()
 
 
-func _commit_design(ship: Ship) -> void:
-	var design := _ship_design.duplicate()
-	var refit := _refitting
+func _stop_refit() -> void:
 	_refitting = false
-	_ship_design.clear()
-	if refit:
-		state.refit_ship(ship, design)
-	else:
-		state.build_ship(design)
+	_refit_design.clear()
+
+
+func _commit_refit(ship: Ship) -> void:
+	var design := _refit_design.duplicate()
+	_stop_refit()
+	state.refit_ship(ship, design)
+
+
+func _ask_decommission(ship: Ship) -> void:
+	var p := Prompt.new("Decommission the %s?" % ship.name, "fleet")
+	p.add_line(UiKit.label("The ship is broken up for good and yields %d materiel, half of what it took to build." % state.salvage_value(ship), "", true))
+	if state.order.ships.size() == 1:
+		p.add_line(UiKit.tinted("It is the only ship in service. Without one, no cohort can travel.", UiKit.WARN, "", true))
+	p.add_choice("Decommission it", func(): state.decommission_ship(ship))
+	p.add_choice("Keep the ship", func(): pass)
+	ask(p)
 
 
 func _row(text: String, buttons: Array) -> HBoxContainer:
@@ -715,10 +786,11 @@ func _refresh_world_card() -> void:
 	for ship in ships:
 		var aboard := state.order.cohorts_aboard(ship)
 		var label := "%s %d/%d" % [ship.name, state.order.space_used(ship), ship.capacity]
-		if ship.id == _selected_ship:
-			label = "▸ " + label
+		var select := _button("Select", _select_ship.bind(ship.id))
+		select.toggle_mode = true
+		select.button_pressed = ship.id == _selected_ship
 		_world_actions.add_child(_row(label, [
-			_button("Select", _select_ship.bind(ship.id)),
+			select,
 			_button("Unload all", func(): state.unload_all(ship), aboard.is_empty()),
 		]))
 
@@ -737,8 +809,12 @@ func _refresh_world_card() -> void:
 		_world_actions.add_child(_row("%s (%d)" % [c.display_name(), c.strength()], [board]))
 
 	var active := _map.active_ship()
-	if active and not active.is_travelling() and active.location != w.id:
-		_world_card.add_child(_primary("Send the %s here" % active.name, func(): _order_move(w.id)))
+	if active and w.id != (active.destination if active.is_travelling() else active.location):
+		var send := _primary(("Redirect the %s here" if active.is_travelling() else "Send the %s here") % active.name,
+			func(): _order_move(w.id))
+		send.add_theme_font_size_override("font_size", 17)
+		send.clip_text = true  # a long name mustn't widen the card
+		_world_card.add_child(send)
 
 
 ## The world itself, turning, with its name beside it.
@@ -789,17 +865,57 @@ func _levy_text(w: World) -> String:
 # --- Sieges ------------------------------------------------------------------
 
 func _end_month() -> void:
-	if _siege_screen:
+	if _siege_screen or is_asking():
 		return
 	state.end_turn()
 	_prompt_sieges()
 
 
-## Opens the deployment dialogue for the next besieged world just reached.
+func ask(p: Prompt) -> void:
+	_prompt = p
+	add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func is_asking() -> bool:
+	return is_instance_valid(_prompt) and not _prompt.is_queued_for_deletion()
+
+
+## Takes the way out of an open question. Returns false if there was none.
+func close_prompt() -> bool:
+	if not is_asking():
+		return false
+	_prompt.dismiss()
+	return true
+
+
+## Asks what to do at the next besieged world just reached.
 func _prompt_sieges() -> void:
 	var world_id := state.next_pending_siege()
-	if world_id != "":
-		open_siege(world_id)
+	if world_id == "" or is_asking() or _siege_screen:
+		return
+	var w := state.sector.get_world(world_id)
+	_map.selected_world = world_id
+	_refresh()
+	var p := Prompt.new("%s is under siege" % w.name, "threat", SectorMap.THREAT_COLOURS[w.threat_kind])
+	p.add_line(_world_meter("threat", World.THREAT_NAMES[w.threat_kind], w.threat, SectorMap.THREAT_COLOURS[w.threat_kind]))
+	p.add_line(UiKit.label(_levy_text(w), "Dim", true))
+	p.add_line(UiKit.section("Your forces here"))
+	for c in state.cohorts_for_siege(world_id):
+		p.add_line(UiKit.entry(c.display_name(), "%d fit warriors" % c.fit_strength(), "army"))
+	var coming := state.ships_bound_for(world_id)
+	if not coming.is_empty():
+		p.add_line(UiKit.section("On their way"))
+	for ship in coming:
+		var aboard := state.order.cohorts_aboard(ship)
+		p.add_line(UiKit.entry("%s, %s" % [ship.name, "carrying %d warriors" % state.order.space_used(ship) if not aboard.is_empty() else "empty"],
+			"in %d mo" % ship.months_to_arrive, "fleet"))
+	p.add_line(UiKit.label("If you wait, your cohorts stay where they are and the threat keeps growing. You can deploy from the world's card at any time.", "Dim", true))
+	p.add_choice("Deploy for battle", open_siege.bind(world_id), true)
+	p.add_choice("Wait", func():
+		state.dismiss_siege(world_id)
+		_prompt_sieges())
+	ask(p)
 
 
 func open_siege(world_id: String) -> void:
@@ -854,17 +970,14 @@ func _ship_where(ship: Ship) -> String:
 
 func _select_cohort(n: int) -> void:
 	_selected_cohort = n
-	if _refitting:
-		_refitting = false
-		_ship_design.clear()
+	_stop_refit()
 	_selected_ship = 0
 	_refresh()
 
 
 func _select_ship(id: int) -> void:
-	if _refitting and id != _selected_ship:
-		_refitting = false
-		_ship_design.clear()
+	if id != _selected_ship:
+		_stop_refit()
 	_selected_ship = id
 	_refresh()
 
@@ -878,12 +991,9 @@ func _order_move(world_id: String) -> void:
 		else:
 			show_toast("Select a ship, or a cohort aboard one, then right-click a world.")
 		return
-	if ship.is_travelling():
-		show_toast("The %s is already under way." % ship.name)
-		return
-	if ship.location == world_id:
-		return
-	state.move_ship(ship, world_id)
+	if state.move_ship(ship, world_id) == 0:
+		show_toast("The %s holds at %s." % [ship.name, state.sector.get_world(world_id).name])
+		_prompt_sieges()
 
 
 func show_toast(text: String) -> void:

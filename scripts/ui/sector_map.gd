@@ -268,17 +268,33 @@ func active_ship() -> Ship:
 ## While a ship is selected, show where a right-click would send it.
 func _draw_move_preview(font: Font) -> void:
 	var ship := active_ship()
-	if ship == null or _hover_world == "" or ship.is_travelling() or _hover_world == ship.location:
+	if ship == null or _hover_world == "" or _hover_world == (ship.destination if ship.is_travelling() else ship.location):
 		return
-	var months := state.sector.travel_months(ship.location, _hover_world)
-	if months < 0:
+	var plan := state.plan_journey(ship, _hover_world)
+	if plan.is_empty():
 		return
-	var b := _to_screen(state.sector.get_world(_hover_world).position)
-	var path := state.sector.route(ship.location, _hover_world)
-	for i in path.size() - 1:
-		draw_dashed_line(_to_screen(state.sector.get_world(path[i]).position),
-			_to_screen(state.sector.get_world(path[i + 1]).position), Color(1, 1, 1, 0.7), 2.0, 6.0)
-	_label(font, b + Vector2(0, _planet_radius(state.sector.get_world(_hover_world)) + 66), "Right-click: %d months" % months, 13, Color.WHITE)
+	var line := _route_points(plan["route"], plan["travelled"])
+	for i in line.size() - 1:
+		draw_dashed_line(line[i], line[i + 1], Color(1, 1, 1, 0.7), 2.0, 6.0)
+	var months: int = plan["months"]
+	var text := "Right-click: %d month%s" % [months, "" if months == 1 else "s"] if months > 0 else "Right-click: hold here"
+	var world := state.sector.get_world(_hover_world)
+	_label(font, _to_screen(world.position) + Vector2(0, _planet_radius(world) + 66), text, 13, Color.WHITE)
+
+
+## What is left of a route after so many months, as points on the screen.
+func _route_points(route: Array[String], months: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var sector := state.sector
+	if route.size() == 1:
+		return points
+	var at := sector.place_on_route(route, months)
+	var from := _to_screen(sector.get_world(at["from"]).position)
+	var to := _to_screen(sector.get_world(at["to"]).position)
+	points.append(from.lerp(to, at["done"] / at["months"]))
+	for i in range(route.find(at["to"]), route.size()):
+		points.append(_to_screen(sector.get_world(route[i]).position))
+	return points
 
 
 func _draw_world(world: World, font: Font) -> void:
@@ -376,30 +392,18 @@ func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, under_way: bool) -
 
 
 func _draw_travelling_ship(ship: Ship, font: Font) -> void:
-	# It follows the lanes, and is drawn halfway through the month's travel, so
-	# it is always on a lane and never on top of a world it is passing.
-	var sector := state.sector
-	var path := sector.route(ship.location, ship.destination)
-	if path.size() < 2:
-		return
-	var total := sector.travel_months(ship.location, ship.destination)
-	var done := (ship.travel_total - ship.months_to_arrive + 0.5) / maxf(1.0, ship.travel_total) * total
-	var at := Vector2.ZERO
-	var facing := Vector2.RIGHT
-	for i in path.size() - 1:
-		var a := _to_screen(sector.get_world(path[i]).position)
-		var b := _to_screen(sector.get_world(path[i + 1]).position)
-		var months := float(sector.lane_months(sector.lane_between(path[i], path[i + 1])))
-		var t := clampf(done / months, 0.0, 1.0)
-		var reached := a.lerp(b, t)
-		if t > 0.0:
-			draw_line(a, reached, Color(state.order.colour, 0.35), 2.0, true)
-			at = reached
-			facing = b - a
-		if t < 1.0:
-			draw_dashed_line(reached, b, Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
-		done -= months
-	_draw_ship(ship, at, facing, true)
+	# A ship passing a world is drawn a little way out on its next lane, clear of
+	# the world it can still turn off at.
+	var travelled := float(ship.months_travelled())
+	var lane := state.sector.place_on_route(ship.route, travelled)
+	if lane["done"] == 0.0:
+		travelled += 0.42 * lane["months"]
+	var ahead := _route_points(ship.route, travelled)
+	var at := ahead[0]
+	draw_line(_to_screen(state.sector.get_world(lane["from"]).position), at, Color(state.order.colour, 0.35), 2.0, true)
+	for i in ahead.size() - 1:
+		draw_dashed_line(ahead[i], ahead[i + 1], Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
+	_draw_ship(ship, at, ahead[1] - at, true)
 	_label(font, at + Vector2(0, -SHIP_LENGTH / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
 
 

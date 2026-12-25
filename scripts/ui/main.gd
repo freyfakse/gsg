@@ -80,7 +80,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_setup()
 	elif _menu:
 		_close_menu()
-	elif _game and _game.close_page():
+	elif _game and (_game.close_prompt() or _game.close_page()):
 		pass
 	elif _game:
 		_open_menu()

@@ -103,6 +103,131 @@ func test_travel_by_gate_and_drive() -> void:
 	check(gs.unload_cohort(c) and c.location == "kessaly", "the cohort lands where the ship is")
 
 
+func test_ships_can_change_course() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var ship: Ship = gs.order.ships[0]
+	check(gs.move_ship(ship, "ostra") == 3, "Ostra is three gates away")
+	check(gs.move_ship(ship, "ostra") == -1, "it is already going there")
+	check(gs.move_ship(ship, "halveth") == 0 and not ship.is_travelling(), "an order can be taken back before the ship leaves")
+	check(gs.pending_sieges.is_empty(), "which is no arrival")
+	gs.move_ship(ship, "ostra")
+	gs.end_turn()
+	check(gs.move_ship(ship, "vey") == 1, "passing Sorrowgate, it can turn off to Vey")
+	check(ship.route == (["sorrowgate", "vey"] as Array[String]), "starting from where it is")
+	gs.end_turn()
+	check(ship.location == "vey" and not ship.is_travelling(), "and arrives there")
+
+	# Halfway along a drive lane.
+	ship = gs.order.ships[1]
+	gs.move_ship(ship, "orrin")
+	gs.end_turn()
+	check(gs.move_ship(ship, "kessaly") == 2, "between two worlds, it turns back if that is quicker")
+	check(gs.move_ship(ship, "orrin") == 1, "turning round twice costs nothing")
+	gs.move_ship(ship, "kessaly")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.ships[1].route == ship.route and copy.order.ships[1].months_to_arrive == 2, "a save keeps the course")
+	gs.end_turn()
+	gs.end_turn()
+	check(ship.location == "kessaly" and not ship.is_travelling(), "the turned ship arrives on time")
+
+
+func test_old_saves_find_a_route() -> void:
+	var gs := make_state("Full Charter (easy)")
+	gs.move_ship(gs.order.ships[0], "ostra")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(gs.to_dict()))
+	d["order"]["ships"][0].erase("route")
+	d["order"]["ships"][0]["travel_total"] = 7
+	d["order"]["ships"][0]["months_to_arrive"] = 6
+	var ship: Ship = GameState.from_dict(d).order.ships[0]
+	check(ship.route.size() == 4 and ship.months_to_arrive == 3, "a journey from an older map continues on this one")
+
+
+func test_stopping_at_a_siege_asks() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var ship: Ship = gs.order.ships[0]
+	gs.load_cohort(gs.order.cohort(2), ship)
+	gs.move_ship(ship, "ilken")
+	gs.end_turn()
+	gs.end_turn()
+	gs.sector.get_world("vey").threat_kind = World.THREAT_RAIDERS
+	gs.sector.get_world("vey").threat = 20.0
+	check(gs.ships_bound_for("ilken") == ([ship] as Array[Ship]), "the ship is bound for Ilken")
+	check(gs.move_ship(ship, "vey") == 0, "it can stop at the world it is passing")
+	check(gs.next_pending_siege() == "vey", "and if that is besieged, the player decides")
+
+
+func test_decommissioning_a_ship() -> void:
+	var gs := rich_state()
+	var ship: Ship = gs.order.ships[0]
+	ship.fittings = [Ship.DROP_PODS]
+	gs.load_cohort(gs.order.cohort(2), ship)
+	check(not gs.decommission_ship(ship), "not with a cohort aboard")
+	gs.unload_all(ship)
+	var before := gs.order.materiel
+	check(gs.decommission_ship(ship) and not gs.order.ships.has(ship), "a ship at home can be broken up")
+	check(gs.order.materiel == before + 80, "for half its materiel")
+	for s in gs.order.ships.duplicate():
+		gs.decommission_ship(s)
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.ships.is_empty(), "loading doesn't replace scrapped ships")
+
+
+func test_transferring_warriors() -> void:
+	var gs := make_state("Rebuilding (normal)")
+	var a := gs.order.cohort(2)
+	var b := gs.order.cohort(3)
+	var first := gs.order.cohort(1)
+	var some: Array[Warrior] = []
+	some.assign(a.warriors.slice(0, 5))
+	var total := gs.order.total_warriors()
+	check(gs.transfer_warriors(some, a, b) and b.warriors.has(some[0]) and not a.warriors.has(some[0]), "warriors move between cohorts")
+	check(gs.order.total_warriors() == total, "nobody is lost or doubled")
+	some.assign(b.warriors.filter(func(w): return not w.is_veteran()).slice(0, 1))
+	check(not gs.transfer_warriors(some, b, first), "the First Cohort only takes veterans")
+	some.assign(first.warriors.slice(0, 2))
+	check(gs.transfer_warriors(some, first, b), "but can send them back out")
+	b.location = "vey"
+	check(not gs.transfer_warriors(some, b, a), "cohorts have to be in the same place")
+	b.location = "halveth"
+	while b.free_places() > 1:
+		b.warriors.append(gs.make_warrior(Warrior.Role.LINE, "vey", 300))
+	some.assign(a.warriors.slice(0, 2))
+	check(not gs.transfer_warriors(some, a, b), "and need the room")
+
+
+func test_transfers_respect_the_ship() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var ship: Ship = gs.order.ships[0]
+	gs.load_cohort(gs.order.cohort(2), ship)
+	gs.load_cohort(gs.order.cohort(3), ship)
+	while gs.order.space_used(ship) < ship.capacity - 1:
+		gs.order.cohort(3).warriors.append(gs.make_warrior(Warrior.Role.LINE, "vey", 300))
+	check(gs.room_for_transfer(gs.order.cohort(4), gs.order.cohort(2)) == 1, "no more come aboard than the ship can carry")
+	check(gs.room_for_transfer(gs.order.cohort(3), gs.order.cohort(2)) == 6, "those already aboard need no berth")
+
+
+func test_dissolving_a_cohort() -> void:
+	var gs := make_state("Rebuilding (normal)")
+	var c := gs.order.cohort(4)
+	c.equipment = {"line_burners": 2}
+	var total := gs.order.total_warriors()
+	check(not gs.dissolve_cohort(gs.order.cohort(1)), "the First Cohort stays")
+	check(gs.dissolve_cohort(c) and gs.order.cohort(4) == null, "a cohort can be dissolved")
+	check(gs.order.total_warriors() == total, "its warriors join the others")
+	var sets := 0
+	for other in gs.order.cohorts:
+		sets += int(other.equipment.get("line_burners", 0))
+		check(other.strength() <= other.capacity, "the %s isn't overfilled" % other.display_name())
+	check(sets == 2, "and its weapons go with them")
+	gs.order.credits = 1000
+	check(gs.raise_cohort().number == 4 and gs.order.cohorts[3].number == 4, "the next cohort raised takes the free number")
+	var lone := gs.order.cohort(5)
+	lone.location = "vey"
+	check(not gs.dissolve_cohort(lone), "a cohort on its own has nowhere to send its warriors")
+	lone.warriors.clear()
+	check(gs.dissolve_cohort(lone), "an empty one can go anywhere")
+
+
 func test_gates_form_a_tree() -> void:
 	var sector := Sector.load_from_file("res://data/sector.json")
 	var root: String = sector.dead_gate["world"]
