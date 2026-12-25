@@ -94,20 +94,41 @@ static func _bolt(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: float
 
 
 static func _shell(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: float, cs: float, height: float) -> void:
-	var flight := (IMPACT + 0.1) if height > 0.0 else 0.2
+	var flight := (IMPACT + 0.1) if height > 0.0 else 0.22
 	var age := (t - start) / flight
 	if age < 0.0:
 		return
-	if age < 0.2:
-		ci.draw_circle(a, cs * 0.16 * (1.0 - age * 3.0), Color(1, 0.9, 0.6))
+	if age < 0.25:
+		ci.draw_circle(a, cs * 0.24 * (1.0 - age * 3.0), Color(1, 0.9, 0.6))
 	if age < 1.0:
-		ci.draw_circle(a.lerp(b, age) - Vector2(0, sin(age * PI) * height), maxf(2.0, cs * 0.07), Color(0.12, 0.1, 0.1))
-		ci.draw_circle(a.lerp(b, age) - Vector2(0, sin(age * PI) * height), maxf(1.0, cs * 0.04), FIRE)
+		var at := func(when: float) -> Vector2: return a.lerp(b, when) - Vector2(0, sin(when * PI) * height)
+		# A thinning trail of smoke behind it.
+		for i in range(1, 6):
+			var back := age - i * 0.035
+			if back > 0.0:
+				ci.draw_circle(at.call(back), cs * (0.05 + 0.012 * i), Color(0.75, 0.72, 0.68, 0.4 - i * 0.065))
+		var heading: Vector2 = at.call(age + 0.01) - at.call(age - 0.01)
+		_draw_shell(ci, at.call(age), heading.angle(), cs)
 		return
 	var blast := (t - start - flight) / 0.25
 	if blast < 1.0:
-		ci.draw_circle(b, cs * (0.12 + 0.3 * blast), Color(FIRE, 0.8 * (1.0 - blast)))
-		ci.draw_circle(b, cs * 0.18 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
+		ci.draw_circle(b, cs * (0.16 + 0.36 * blast), Color(FIRE, 0.8 * (1.0 - blast)))
+		ci.draw_circle(b, cs * 0.24 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
+
+
+## An artillery shell: steel with a pointed nose and a copper band.
+static func _draw_shell(ci: CanvasItem, centre: Vector2, angle: float, cs: float) -> void:
+	var l := maxf(6.0, cs * 0.24)  # half its length
+	var w := maxf(2.5, cs * 0.09)  # half its width
+	ci.draw_set_transform(centre, angle)
+	var body := PackedVector2Array([Vector2(-l, -w), Vector2(l * 0.15, -w), Vector2(l * 0.65, -w * 0.62),
+		Vector2(l, 0), Vector2(l * 0.65, w * 0.62), Vector2(l * 0.15, w), Vector2(-l, w)])
+	ci.draw_colored_polygon(body, Color(0.5, 0.53, 0.56))
+	ci.draw_rect(Rect2(-l * 0.9, -w * 0.7, l * 1.1, w * 0.55), Color(0.78, 0.81, 0.84))
+	ci.draw_rect(Rect2(-l * 0.72, -w, l * 0.3, w * 2.0), Color(0.85, 0.5, 0.22))
+	body.append(body[0])
+	ci.draw_polyline(body, Color(0.08, 0.07, 0.06), 1.2, true)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 static func _beam(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: float, cs: float) -> void:
