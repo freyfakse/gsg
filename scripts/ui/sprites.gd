@@ -8,6 +8,7 @@ extends RefCounted
 ## The drawings are read as text, so their .import files say "keep".
 
 const UNIT_DIR := "res://assets/units/"
+const SHIP_DIR := "res://assets/ships/"
 const TERRAIN_DIR := "res://assets/terrain/"
 const SIDE_MAIN := "#ff00ff"
 const SIDE_LIGHT := "#ff80ff"
@@ -22,6 +23,11 @@ static var _cache: Dictionary = {}
 ## A unit type's figure, or null if nobody has drawn one.
 static func unit(type_id: String, height: int, colour: Color, facing_left := false) -> Texture2D:
 	return _texture(UNIT_DIR + type_id + ".svg", height, colour, facing_left)
+
+
+## A ship seen from above, to be turned any way on the sector map.
+static func ship(hull: String, height: int, colour: Color) -> Texture2D:
+	return _texture(SHIP_DIR + hull + ".svg", height, colour, false)
 
 
 static func terrain(prop: String, height: int) -> Texture2D:
