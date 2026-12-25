@@ -6,6 +6,7 @@ extends PanelContainer
 signal start_requested(settings: CampaignSettings)
 signal load_requested
 signal sandbox_requested
+signal fleet_sandbox_requested
 
 var settings := CampaignSettings.new()
 var _world_ids: Array[String] = []
@@ -119,6 +120,11 @@ func _ready() -> void:
 	sandbox_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sandbox_button.pressed.connect(func(): sandbox_requested.emit())
 	row.add_child(sandbox_button)
+	var fleet_button := Button.new()
+	fleet_button.text = "Fleet sandbox"
+	fleet_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fleet_button.pressed.connect(func(): fleet_sandbox_requested.emit())
+	row.add_child(fleet_button)
 	var exit_button := Button.new()
 	exit_button.text = "Exit game"
 	exit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

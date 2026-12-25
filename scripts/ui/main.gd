@@ -4,7 +4,8 @@ extends Control
 var state: GameState
 var _game: GameScreen
 var _menu: EscMenu
-var _sandbox: CombatSandbox
+## CombatSandbox or FleetSandbox, while one is open.
+var _sandbox: Control
 
 
 func _ready() -> void:
@@ -19,12 +20,13 @@ func _show_setup() -> void:
 	setup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup.start_requested.connect(_start_campaign)
 	setup.load_requested.connect(func(): _open_menu())
-	setup.sandbox_requested.connect(_show_sandbox)
+	setup.sandbox_requested.connect(_show_sandbox.bind(CombatSandbox))
+	setup.fleet_sandbox_requested.connect(_show_sandbox.bind(FleetSandbox))
 
 
-func _show_sandbox() -> void:
+func _show_sandbox(kind: GDScript) -> void:
 	_clear()
-	_sandbox = CombatSandbox.new()
+	_sandbox = kind.new()
 	add_child(_sandbox)
 	_sandbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sandbox.exit_requested.connect(_show_setup)

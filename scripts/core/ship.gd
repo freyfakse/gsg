@@ -41,7 +41,7 @@ const STORMCRAFT_BAY := "stormcraft_bay"
 const FITTINGS := {
 	TORPEDO_TUBES: {
 		"name": "Torpedo tubes", "credits": 200, "materiel": 60, "months": 2,
-		"about": "Ship-killing torpedoes. No effect until space combat arrives.",
+		"about": "Ship-killing torpedoes. No effect in the campaign yet; try them in the fleet sandbox.",
 	},
 	EXTRA_STOWAGE: {
 		"name": "Extra stowage", "credits": 150, "materiel": 40, "months": 2,
