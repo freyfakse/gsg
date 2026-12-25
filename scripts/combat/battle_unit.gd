@@ -23,6 +23,8 @@ var move_spent: int = 0
 var kills: int = 0
 ## Its nerve has broken and it is running for the edge of the field, for good.
 var fleeing := false
+## The squad aboard, if this is a carrier. It is not in Battle.units meanwhile.
+var passenger: BattleUnit = null
 ## Special weapons and attached specialist, "" for none. See fit_out().
 var weapon_id: String = ""
 var specialist_id: String = ""
@@ -183,9 +185,15 @@ func is_flyer() -> bool:
 	return has_trait("flyer")
 
 
+## Whether the two could fight hand to hand: both on the ground, both in the
+## air, or one of them a flyer that trails along the ground.
+func on_level_with(other: BattleUnit) -> bool:
+	return is_flyer() == other.is_flyer() or has_trait("trailing") or other.has_trait("trailing")
+
+
 ## Whether the unit has any weapon that could ever harm the other one.
 func can_harm(other: BattleUnit) -> bool:
-	return (has_ranged() and not (is_indirect() and other.is_flyer())) or (has_melee() and is_flyer() == other.is_flyer())
+	return (has_ranged() and not (is_indirect() and other.is_flyer())) or (has_melee() and on_level_with(other))
 
 
 func is_alive() -> bool:

@@ -451,6 +451,38 @@ func test_drop_pods_land_squads_anywhere() -> void:
 	check(landed.pod_ships.is_empty(), "cohorts on the ground can't use the pods")
 
 
+func test_stormcraft_join_sieges() -> void:
+	var gs := siege_state()
+	var ship: Ship = gs.order.ships[0]
+	ship.fittings = [Ship.STORMCRAFT_BAY, Ship.DROP_PODS]
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	check(s.craft.size() == 1, "a bay brings one Stormcraft")
+	var craft: BattleUnit = s.craft.keys()[0]
+	s.deploy_all()
+	check(s.is_deployed(craft) and s.deployed().size() == s.squads.size(), "it deploys with the cohort")
+	check(not s.deploy(craft, Vector2i(3, 2)), "and must fit in the zone")
+	s.battle.start()
+	var rider: BattleUnit = s.squads[1]
+	s.battle.units.erase(rider)
+	craft.passenger = rider
+	check(s.is_deployed(rider), "a squad aboard is in the battle")
+	rider.hp -= rider.hp_per_model() * 2
+	var toll := gs.resolve_siege(s)
+	check(toll["dead"] + toll["wounded"] == 2, "and its losses count")
+	check(ship.stormcraft() == 1, "a surviving Stormcraft stays with its ship")
+	gs = siege_state()
+	ship = gs.order.ships[0]
+	ship.fittings = [Ship.STORMCRAFT_BAY, Ship.DROP_PODS]
+	gs.end_turn()
+	s = gs.prepare_siege("kessaly")
+	s.deploy_all()
+	s.battle.start()
+	s.battle._kill(s.craft.keys()[0])
+	gs.resolve_siege(s)
+	check(ship.fittings == [Ship.DROP_PODS], "one shot down is gone, bay and all")
+
+
 func test_small_worlds_have_no_levy() -> void:
 	var gs := make_state("Full Charter (easy)")
 	check(gs.sector.get_world("vey").levy_garrison().is_empty(), "tiny Vey has no garrison")

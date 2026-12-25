@@ -4,7 +4,7 @@ extends RefCounted
 ## over the step; `cs` is the size of a cell on screen.
 ##
 ## A ranged weapon's "effect" in the data files picks its look: bullets,
-## bolt, shell, rocket, arc, beam, flame, spit or sporeball. Without one, indirect
+## bolt, shell, rocket, arc, beam, flame, flak, spit or sporeball. Without one, indirect
 ## weapons lob shells in an arc, Vael-bonded warriors fire heavy bolts and
 ## everyone else thin bullets.
 
@@ -30,7 +30,7 @@ static func draw_shot(ci: CanvasItem, shooter: BattleUnit, figures: int, from: R
 	var effect: String = shooter.ranged().get("effect", by_default)
 	# One shot for every figure still standing, but it takes two warriors to
 	# serve a shoulder-borne cannon.
-	var rounds := figures
+	var rounds := figures * int(shooter.ranged().get("volley", 1))
 	if effect == "arc" and not shooter.has_trait("vehicle"):
 		rounds = ceili(figures * 0.5)
 	for i in rounds:
@@ -45,6 +45,9 @@ static func draw_shot(ci: CanvasItem, shooter: BattleUnit, figures: int, from: R
 			"rocket":
 				_rocket(ci, a, b, start, t, cs)
 				_rocket(ci, a + Vector2(0, cs * 0.12), _spot(to, i, 9.0), start + 0.12, t, cs)
+			"flak":
+				for salvo in 3:
+					_flak(ci, a, _spot(to, i * 3 + salvo, 7.0), start + salvo * 0.13, t, cs)
 			"spit":
 				_spit(ci, a, b, start * 1.2, t, cs)
 			"sporeball":
@@ -137,6 +140,24 @@ static func _shell(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: floa
 	if blast < 1.0:
 		ci.draw_circle(b, cs * (0.16 + 0.36 * blast), Color(FIRE, 0.8 * (1.0 - blast)))
 		ci.draw_circle(b, cs * 0.24 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
+
+
+## A tracer that bursts into a puff of dark smoke.
+static func _flak(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: float, cs: float) -> void:
+	var age := (t - start) / 0.14
+	if age < 0.0:
+		return
+	if age < 1.0:
+		ci.draw_circle(a, cs * 0.1 * (1.0 - age), Color(1, 0.95, 0.7))
+		ci.draw_line(a.lerp(b, maxf(0.0, age - 0.3)), a.lerp(b, age), BULLET, maxf(2.0, cs * 0.06), true)
+		return
+	var puff := (age - 1.0) / 2.6
+	if puff < 1.0:
+		for i in 4:
+			var away := Vector2.from_angle(TAU * i / 4.0 + b.x) * cs * 0.1 * (0.5 + puff)
+			ci.draw_circle(b + away, cs * (0.08 + 0.07 * puff), Color(0.16, 0.15, 0.15, 0.7 * (1.0 - puff)))
+		if puff < 0.3:
+			ci.draw_circle(b, cs * 0.13 * (1.0 - puff * 3.0), FIRE)
 
 
 ## A small rocket that speeds up on a trail of smoke.

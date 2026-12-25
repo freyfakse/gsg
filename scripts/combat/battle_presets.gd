@@ -3,7 +3,7 @@ extends RefCounted
 ## Ready-made sandbox scenarios, siege battlefields for the campaign, and a
 ## random terrain generator.
 
-const NAMES := ["Raider defence", "Bloom purge", "Vashari strike", "Empty field"]
+const NAMES := ["Raider defence", "Bloom purge", "Vashari strike", "Air raid", "Empty field"]
 
 
 static func build(preset: String, rng_seed: int = 0) -> Battle:
@@ -27,15 +27,22 @@ static func build(preset: String, rng_seed: int = 0) -> Battle:
 			scatter_terrain(b, 0.08, 0.04)
 			_rect(b, Rect2i(14, 3, 6, 8), "spores")
 			_place(b, ["captain", "line", "line", "line+strainkeeper", "line", "assault", "heavy", "scout"], Rect2i(1, 2, 3, 10))
+			_place(b, ["stormcraft"], Rect2i(4, 2, 3, 10))
 			_place(b, ["spore_node", "spore_node"], Rect2i(17, 5, 2, 4))
 			_place(b, ["bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloomborn", "bloom_brute", "bloom_brute", "bloom_spitter", "bloom_spitter"], Rect2i(12, 1, 8, 12))
 			_place(b, ["bloom_cannon"], Rect2i(18, 1, 3, 12))
+			_place(b, ["bloom_drifter", "bloom_drifter"], Rect2i(11, 1, 6, 12))
 		"Vashari strike":
 			scatter_terrain(b, 0.06, 0.12)
 			_rect(b, Rect2i(10, 0, 2, 4), "water")
 			_rect(b, Rect2i(10, 10, 2, 4), "water")
 			_place(b, ["captain", "line", "line", "line+strainkeeper", "line", "heavy", "heavy", "scout"], Rect2i(1, 2, 3, 10))
 			_place(b, ["vashari_blade", "vashari_blade", "vashari_lancer", "vashari_lancer", "vashari_lancer", "vashari_skimmer", "vashari_skimmer"], Rect2i(18, 2, 3, 10))
+		"Air raid":
+			scatter_terrain(b, 0.08, 0.10)
+			_place(b, ["levy_flak", "stormcraft"], Rect2i(1, 2, 5, 10))
+			_place(b, ["levy_trooper", "levy_trooper", "line", "line", "assault"], Rect2i(1, 2, 5, 10))
+			_place(b, ["vashari_skimmer", "vashari_skimmer", "vashari_skimmer", "vashari_skimmer", "vashari_skimmer", "vashari_lancer", "vashari_lancer", "vashari_blade", "vashari_blade"], Rect2i(17, 1, 4, 12))
 		_:
 			pass
 	return b
@@ -66,6 +73,8 @@ static func siege_enemies(kind: String, threat: float) -> Array[String]:
 				out.append("spore_node")
 			for i in floori(threat / 40.0):
 				out.append("bloom_cannon")
+			for i in roundi(threat / 50.0):
+				out.append("bloom_drifter")
 			# Every third squad shoots; shock troops come with a grown infestation.
 			for i in 2 + roundi(threat / 8.0):
 				if i % 3 == 2:

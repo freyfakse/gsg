@@ -91,6 +91,26 @@ func _initialize() -> void:
 	check(sb.battle.winner() != "", "the AI fights the battle to a finish")
 	sb._toggle_battle()
 	check(not sb.battle.started and sb.battle.units.size() == before, "back to editing restores the layout")
+	# Boarding a Stormcraft and landing from it, by mouse.
+	sb._load_preset("Empty field")
+	sb._player_ai.button_pressed = false
+	sb._enemy_ai.button_pressed = false
+	var craft: BattleUnit = sb.battle.add_unit("stormcraft", Vector2i(4, 4))
+	var squad: BattleUnit = sb.battle.add_unit("line", Vector2i(3, 4))
+	sb.battle.add_unit("raider", Vector2i(18, 4))
+	sb._toggle_battle()
+	sb._play_click(squad.cell, MOUSE_BUTTON_LEFT)
+	sb._play_click(craft.cell, MOUSE_BUTTON_RIGHT)
+	check(craft.passenger == squad and sb._view.selected == craft, "right-clicking a Stormcraft boards it")
+	check(sb._unload_button.visible and sb._view.drop_cells.is_empty(), "the landing button shows up")
+	sb._show_landing()
+	check(sb._view.drop_cells.has(Vector2i(6, 5)), "and shows where the squad can land")
+	sb._select(craft)
+	sb._play_click(Vector2i(9, 4), MOUSE_BUTTON_RIGHT)
+	check(craft.cell == Vector2i(9, 4) and sb._view.drop_cells.has(Vector2i(11, 4)), "as does flying there")
+	sb._play_click(Vector2i(11, 4), MOUSE_BUTTON_RIGHT)
+	check(squad.cell == Vector2i(11, 4) and craft.passenger == null and sb._view.selected == squad, "right-clicking sets it down")
+	check(not sb._unload_button.visible, "and the button goes")
 	main._show_setup()
 	await process_frame
 	print("Sandbox smoke OK")

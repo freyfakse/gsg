@@ -166,25 +166,31 @@ func _refresh_deployment() -> void:
 	for child in _squad_list.get_children():
 		_squad_list.remove_child(child)
 		child.queue_free()
+	for u in siege.craft:
+		_squad_list.add_child(_squad_button(u, u.name))
 	var cohort: Cohort = null
 	for u in siege.squads:
 		if siege.cohort_of[u.id] != cohort:
 			cohort = siege.cohort_of[u.id]
 			_squad_list.add_child(_heading(cohort.display_name()))
-		var b := _button("%s · %d%s" % [u.name, u.models(), _squad_status(u)], _pick.bind(u))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.clip_text = true
-		b.toggle_mode = true
-		b.button_pressed = u == _picked
-		if not siege.is_deployed(u):
-			b.modulate = Color(1, 1, 1, 0.6)
-		_squad_list.add_child(b)
+		_squad_list.add_child(_squad_button(u, "%s · %d" % [u.name, u.models()]))
+
+
+func _squad_button(u: BattleUnit, text: String) -> Button:
+	var b := _button(text + _squad_status(u), _pick.bind(u))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.toggle_mode = true
+	b.button_pressed = u == _picked
+	if not siege.is_deployed(u):
+		b.modulate = Color(1, 1, 1, 0.6)
+	return b
 
 
 func _squad_status(u: BattleUnit) -> String:
 	if not siege.is_deployed(u):
 		return " · in reserve"
-	return " · drop pod" if siege.in_pod(u) else ""
+	return " · drop pod" if siege.squads.has(u) and siege.in_pod(u) else ""
 
 
 # --- Aftermath ---------------------------------------------------------------

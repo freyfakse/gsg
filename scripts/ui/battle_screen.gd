@@ -12,6 +12,7 @@ var _view: BattleView
 var _play_box: VBoxContainer
 var _turn_label: Label
 var _end_turn_button: Button
+var _unload_button: Button
 var _enemy_ai: CheckBox
 var _player_ai: CheckBox
 var _animations: CheckBox
@@ -117,6 +118,10 @@ func _build_play_box() -> VBoxContainer:
 	_end_turn_button = _button("End turn (Space)", _end_turn)
 	_end_turn_button.custom_minimum_size = Vector2(0, 36)
 	_play_box.add_child(_end_turn_button)
+	_unload_button = _button("Set down squad", _show_landing)
+	_unload_button.tooltip_text = "Shows where the selected Stormcraft can set down the squad aboard."
+	_unload_button.visible = false
+	_play_box.add_child(_unload_button)
 	_enemy_ai = _check("AI plays the enemy", true)
 	_play_box.add_child(_enemy_ai)
 	_player_ai = _check("AI plays the Order and Levy", false)
@@ -240,9 +245,28 @@ func _select(u: BattleUnit) -> void:
 				if battle.can_attack(u, t):
 					_view.targets[t] = battle.forecast(u, t)
 			for t in battle.units:
-				if battle.can_heal(u, t):
+				if battle.can_heal(u, t) or battle.can_board(u, t):
 					_view.heal_targets.append(t)
+		# Once the carrier has moved, there is nothing else to show.
+		if _view.move_cells.is_empty():
+			_view.drop_cells = battle.unload_cells(u)
+	_update_unload_button()
 	_view.queue_redraw()
+
+
+func _update_unload_button() -> void:
+	var u := _view.selected
+	_unload_button.visible = u != null and not _ai_running() and not battle.unload_cells(u).is_empty()
+
+
+## Shows where the selected carrier can set down its squad, instead of where it
+## can fly.
+func _show_landing() -> void:
+	var u := _view.selected
+	if u:
+		_view.move_cells = {}
+		_view.drop_cells = battle.unload_cells(u)
+		_view.queue_redraw()
 
 
 ## Left-click selects; right-click gives the selected unit an order.
@@ -252,6 +276,13 @@ func _play_click(c: Vector2i, button: int) -> void:
 	var sel := _view.selected
 	var clicked := battle.unit_at(c)
 	if button == MOUSE_BUTTON_LEFT:
+		_select(clicked)
+	elif sel and _view.drop_cells.has(c):
+		var landed := sel.passenger
+		battle.unload(sel, c)
+		_select(landed)
+	elif sel and clicked and _view.heal_targets.has(clicked) and battle.can_board(sel, clicked):
+		battle.board(sel, clicked)
 		_select(clicked)
 	elif sel and clicked and _view.heal_targets.has(clicked):
 		battle.heal(sel, clicked)
@@ -275,8 +306,9 @@ func _refresh_play() -> void:
 		_turn_label.text = "Victory" if w == Battle.TEAM_PLAYER else "Defeat"
 	else:
 		_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
+	_update_unload_button()
 	_end_turn_button.disabled = w != "" or _ai_running()
-	_hint.text = "Left-click selects a unit. Right-click a blue cell to move there, a red-ringed enemy to attack (the label shows figures it would kill) or a green-ringed ally to heal. Space ends the turn. A click on the field skips an animation."
+	_hint.text = "Left-click selects a unit. Right-click a blue cell to move there, a red-ringed enemy to attack (the label shows figures it would kill), a green-ringed ally to heal or a green-ringed Stormcraft to board. Space ends the turn. A click on the field skips an animation."
 
 
 # --- Events ------------------------------------------------------------------
@@ -344,6 +376,8 @@ func _show_info(c: Vector2i) -> void:
 			t += "Weapons: %s\n" % battle.data.weapon(u.weapon_id)["name"]
 		if u.specialist_id != "":
 			t += "Attached: %s\n" % battle.data.specialists[u.specialist_id]["name"]
+		if u.passenger:
+			t += "Aboard: %s, %d figures\n" % [u.passenger.name, u.passenger.models()]
 		var traits := u.traits()
 		if not traits.is_empty():
 			t += "Traits: %s\n" % ", ".join(traits)

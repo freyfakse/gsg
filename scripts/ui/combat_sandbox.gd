@@ -227,7 +227,7 @@ func _paint(c: Vector2i, button: int) -> void:
 				var existing := battle.unit_at(c + Vector2i(dx, dy))
 				if existing:
 					battle.remove_unit(existing)
-		var takes_expert: bool = battle.data.units[type]["side"] == "order" and type != "captain"
+		var takes_expert: bool = battle.data.units[type]["side"] == "order" and type != "captain" and not "vehicle" in battle.data.units[type]["traits"]
 		battle.add_unit(type, c, _specialist if takes_expert else "")
 	else:
 		battle.set_terrain(c, _brush)

@@ -32,6 +32,22 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	_fight_or_flee(battle, u)
 	if u.has_trait("hit_and_run") and u.has_acted and battle.units.has(u):
 		_withdraw(battle, u)
+	if u.passenger and battle.units.has(u):
+		_set_down(battle, u)
+
+
+## Lands the squad aboard a carrier where it can do the most, and lets it fight.
+static func _set_down(battle: Battle, craft: BattleUnit) -> void:
+	var u := craft.passenger
+	var best := Battle.NOWHERE
+	var best_score := -INF
+	for c in battle.unload_cells(craft):
+		var score: float = _best_attack_from(battle, u, c)["score"] + _cover_score(battle, u, c)
+		if score > best_score:
+			best_score = score
+			best = c
+	if best != Battle.NOWHERE and battle.unload(craft, best) and battle.can_act(u):
+		_fight_or_flee(battle, u)
 
 
 static func _fight_or_flee(battle: Battle, u: BattleUnit) -> void:

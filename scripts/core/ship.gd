@@ -15,6 +15,7 @@ const PODS_PER_BAY := 3
 const TORPEDO_TUBES := "torpedo_tubes"
 const EXTRA_STOWAGE := "extra_stowage"
 const DROP_PODS := "drop_pods"
+const STORMCRAFT_BAY := "stormcraft_bay"
 ## What each fitting adds to the price and building time of a ship.
 const FITTINGS := {
 	TORPEDO_TUBES: {
@@ -28,6 +29,10 @@ const FITTINGS := {
 	DROP_PODS: {
 		"name": "Drop pods", "credits": 250, "materiel": 60, "months": 2,
 		"about": "In each battle, 3 squads from cohorts aboard can land anywhere on the map.",
+	},
+	STORMCRAFT_BAY: {
+		"name": "Stormcraft bay", "credits": 400, "materiel": 120, "months": 3,
+		"about": "A Stormcraft joins each battle fought by cohorts aboard. If it is shot down, the bay is lost with it.",
 	},
 }
 
@@ -63,6 +68,10 @@ func is_travelling() -> bool:
 ## Squads the ship can land by drop pod in one battle.
 func drop_pods() -> int:
 	return PODS_PER_BAY * fittings.count(DROP_PODS)
+
+
+func stormcraft() -> int:
+	return fittings.count(STORMCRAFT_BAY)
 
 
 func fittings_text() -> String:

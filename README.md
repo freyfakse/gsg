@@ -75,7 +75,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Fittings:** each ship has 3 slots, and the same fitting can be taken more
   than once. Each adds to the price and 2 months to the work. Extra stowage
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
-  battle anywhere on the map. Torpedo tubes do nothing until space combat exists.
+  battle anywhere on the map. A Stormcraft bay (400 credits, 120 materiel, 3
+  months) sends a Stormcraft into each battle its cohorts fight; if it is shot
+  down, the bay goes too and has to be refitted. Torpedo tubes do nothing until space combat exists.
 - **Refits:** a ship at home with nobody aboard can change its fittings. It is
   out of service meanwhile. Only added fittings cost anything; removed ones are
   not refunded.
@@ -88,7 +90,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 **Combat sandbox** on the start screen opens a test bench for the battle layer
 (also runnable on its own: `scenes/combat_sandbox.tscn`, F6 in the editor).
 
-- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike,
+- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike, Air raid,
   Empty field) or start from scratch. Pick a brush on the left and left-click
   or drag on the grid to paint terrain or place units for any side;
   right-click removes a unit. Order squads get the specialist picked under their
@@ -138,6 +140,16 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   the ground hard and break easily. **Vashari skimmers** can split their move
   around their attack: strike, then slip away. Raiders and Vashari left with
   nobody they could ever harm flee.
+- **Levy flak batteries** outrange and shred flyers, and do little to anyone
+  else. **Bloom drifters** hang low: they grapple whatever is next to them, on
+  the ground or in the air, and infantry can strike back at them. They shed
+  spores on every cell around them each turn, and once more when they burst.
+- **Stormcraft** are the Order's gunships and carry one squad. A squad next to
+  one boards by right-clicking it, which ends its turn. The craft can set it
+  down on a free cell beside it at any point in its own turn: right-click an
+  amber cell, which show up once it has flown or with "Set down squad". A squad
+  that lands can attack at once, unless it boarded that same turn. If the craft
+  is shot down, half the squad aboard is lost, or all of it over walls or water.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 5 to 20, cannot fire after
   moving, and is never counterattacked.

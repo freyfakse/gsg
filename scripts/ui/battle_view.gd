@@ -185,7 +185,7 @@ func _draw() -> void:
 			draw_rect(cell_rect(c).grow(-1), DROP_TINT)
 		if selected and battle.units.has(selected):
 			# Pointing at a cell it can go to shows its reach from there.
-			var from := hover if move_cells.has(hover) or drop_cells.has(hover) else selected.cell
+			var from := hover if move_cells.has(hover) or (drop_cells.has(hover) and not battle.started) else selected.cell
 			_draw_range(battle.cells_in_range(selected, from), cs)
 	if hover != NO_CELL:
 		draw_rect(cell_rect(hover).grow(-1), Color(1, 1, 1, 0.5), false, 2.0)
@@ -415,12 +415,13 @@ func _draw_badge(u: BattleUnit, hp: int, plate: Rect2, font: Font, fs: int, heig
 	var on_dark := background == STRIP
 	var ink := Color(0.08, 0.06, 0.04)
 	var baseline := strip.end.y - height * 0.18
-	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45) if on_dark else ink)
+	draw_string(font, Vector2(strip.position.x + 2, baseline), u.letter() + (" + " + u.passenger.letter() if u.passenger else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.45) if on_dark else ink)
 	if u.is_squad():
 		draw_string(font, Vector2(strip.position.x, baseline), str(u.models_at(hp)), HORIZONTAL_ALIGNMENT_RIGHT, strip.size.x - 2, fs, TEXT if on_dark else ink)
 		return
 	var frac := float(hp) / u.max_hp
-	var bar := Rect2(strip.position + Vector2(fs + 2, height * 0.35), Vector2(strip.size.x - fs - 5, height * 0.3))
+	var left := fs * (2.6 if u.passenger else 1.0) + 2
+	var bar := Rect2(strip.position + Vector2(left, height * 0.35), Vector2(strip.size.x - left - 3, height * 0.3))
 	bar.size.x *= frac
 	draw_rect(bar, Color(0.4, 0.85, 0.4) if frac > 0.5 else (Color(0.95, 0.75, 0.25) if frac > 0.25 else Color(0.95, 0.3, 0.25)))
 

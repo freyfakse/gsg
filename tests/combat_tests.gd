@@ -402,6 +402,98 @@ func test_helpless_squads_flee_from_flyers() -> void:
 	check(blade.fleeing and not born.fleeing, "those who can't touch a flyer run, but the Bloom never does")
 
 
+func test_flak_is_for_flyers() -> void:
+	var b := field(16, 8)
+	var flak := b.add_unit("levy_flak", Vector2i(1, 3))
+	var skimmer := b.add_unit("vashari_skimmer", Vector2i(7, 3))
+	var gang := b.add_unit("raider", Vector2i(7, 4))
+	b.start()
+	check(b.forecast(flak, skimmer)["destroys"], "a flak battery swats Skimmers")
+	check(b.forecast(flak, gang)["damage"] < 15, "but does little to infantry")
+
+
+func test_drifters_trail_and_shed() -> void:
+	var b := field(16, 8)
+	var drifter := b.add_unit("bloom_drifter", Vector2i(7, 3))
+	var line := b.add_unit("line", Vector2i(6, 3))
+	var ship := b.add_unit("levy_gunship", Vector2i(8, 3))
+	b.start()
+	check(b.attack_mode(line, drifter) == "melee" and b.is_pinned(line, line.cell), "a Drifter hangs low enough to grapple and be struck")
+	check(b.attack_mode(drifter, ship) == "melee", "and grabs other flyers")
+	b.end_turn()
+	b.end_turn()
+	check(b.terrain.count("spores") == 9, "it sheds spores all around")
+	b.terrain.fill("open")
+	drifter.hp = 1
+	b.attack(line, drifter)
+	check(not drifter.is_alive() and b.terrain.count("spores") == 9, "and bursts the same way")
+
+
+func carrier_field() -> Dictionary:
+	var b := field(20, 8)
+	var out := {"battle": b, "craft": b.add_unit("stormcraft", Vector2i(2, 3)), "line": b.add_unit("line", Vector2i(1, 3)),
+		"foe": b.add_unit("raider", Vector2i(12, 3))}
+	b.start()
+	return out
+
+
+func test_stormcraft_carries_a_squad() -> void:
+	var s := carrier_field()
+	var b: Battle = s["battle"]
+	var craft: BattleUnit = s["craft"]
+	var line: BattleUnit = s["line"]
+	var trooper := b.add_unit("levy_trooper", Vector2i(1, 4))
+	check(not b.can_board(trooper, craft), "only the Order's own squads board")
+	check(b.board(line, craft) and not b.units.has(line) and b.aboard() == [line], "a squad climbs aboard")
+	check(b.move_unit(craft, Vector2i(9, 3)), "and is flown off")
+	check(b.unload(craft, Vector2i(11, 3)) and line.cell == Vector2i(11, 3), "it can be set down at once")
+	check(not b.can_attack(line, s["foe"]), "but has spent its turn boarding")
+	s = carrier_field()
+	b = s["battle"]
+	craft = s["craft"]
+	line = s["line"]
+	b.board(line, craft)
+	b.end_turn()
+	check(b.unload_cells(craft).is_empty(), "nobody lands on the enemy's turn")
+	b.end_turn()
+	b.move_unit(craft, Vector2i(9, 3))
+	check(not b.unload(craft, Vector2i(14, 3)), "a squad lands next to the craft")
+	check(b.unload(craft, Vector2i(11, 3)) and not b.can_move(line), "having used its move")
+	check(b.can_attack(line, s["foe"]) and b.can_attack(craft, s["foe"]), "but both can attack")
+
+
+func test_a_crash_costs_half_the_squad() -> void:
+	var s := carrier_field()
+	var b: Battle = s["battle"]
+	b.board(s["line"], s["craft"])
+	b.end_turn()
+	s["craft"].hp = 1
+	s["foe"].cell = Vector2i(6, 3)
+	b.attack(s["foe"], s["craft"])
+	check(b.units.has(s["line"]) and s["line"].models() == 4, "half the squad crawls from the wreck")
+	check(b.losses["order"] == 5, "the others are counted, and so is the craft")
+	s = carrier_field()
+	b = s["battle"]
+	b.board(s["line"], s["craft"])
+	b.end_turn()
+	for c in s["craft"].cells():
+		b.set_terrain(c, "water")
+	s["craft"].hp = 1
+	s["foe"].cell = Vector2i(6, 3)
+	b.attack(s["foe"], s["craft"])
+	check(b.fallen.has(s["line"]) and b.winner() == Battle.TEAM_ENEMY, "over water nobody does")
+
+
+func test_ai_sets_a_squad_down() -> void:
+	var s := carrier_field()
+	var b: Battle = s["battle"]
+	b.board(s["line"], s["craft"])
+	b.end_turn()
+	b.end_turn()
+	BattleAI.act(b, s["craft"])
+	check(b.units.has(s["line"]) and s["line"].has_acted, "the AI lands the squad and lets it fight")
+
+
 func test_strainkeeper_heals() -> void:
 	var b := field()
 	var keeper := b.add_unit("line", Vector2i(0, 0), "strainkeeper")

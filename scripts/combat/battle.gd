@@ -11,7 +11,7 @@ extends RefCounted
 ##   attacker, with whatever strength it has left. Indirect fire (artillery)
 ##   ignores line of sight, cannot fire after moving, and is never answered.
 ## - Flyers cross any terrain and get no cover from it. Only flyers can fight
-##   flyers hand to hand, indirect fire can't hit them, and nothing blocks a
+##   flyers hand to hand, unless they trail along the ground, indirect fire can't hit them, and nothing blocks a
 ##   shot from or at them.
 ## - Vehicles can be larger than one cell; a unit's `cell` is its top-left.
 
@@ -29,6 +29,7 @@ const TEAM_ENEMY := "enemy"
 ## What any attack does at least, whatever the armour: otherwise two units could
 ## be stuck hitting each other for good.
 const MIN_DAMAGE := 1.0
+const NOWHERE := Vector2i(-999, -999)
 const DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
@@ -408,14 +409,14 @@ func has_clear_shot(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
 
 ## "melee", "ranged", or "" if the attacker, standing at `from` (its own cell
 ## by default), could not attack the target. Ignores whose turn it is.
-func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999, -999)) -> String:
-	if from == Vector2i(-999, -999):
+func attack_mode(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> String:
+	if from == NOWHERE:
 		from = attacker.cell
 	if not are_enemies(attacker, target):
 		return ""
 	if not attacker.can_harm(target):
 		return ""
-	var melee := attacker.has_melee() and attacker.is_flyer() == target.is_flyer() and units_adjacent(attacker, from, target)
+	var melee := attacker.has_melee() and attacker.on_level_with(target) and units_adjacent(attacker, from, target)
 	if melee and target.has_melee():
 		return "melee"
 	if attacker.has_ranged() and not is_pinned(attacker, from):
@@ -433,7 +434,7 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
 	if not u.has_melee():
 		return false
-	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.is_flyer() == u.is_flyer() and units_adjacent(u, anchor, t))
+	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.on_level_with(u) and units_adjacent(u, anchor, t))
 
 
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
@@ -520,8 +521,8 @@ func is_commanded(u: BattleUnit, anchor: Vector2i) -> bool:
 
 ## What an attack from `from` would do, for the UI and the AI: expected
 ## damage and figures killed, and the same for the counterattack.
-func forecast(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999, -999)) -> Dictionary:
-	if from == Vector2i(-999, -999):
+func forecast(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> Dictionary:
+	if from == NOWHERE:
 		from = attacker.cell
 	var mode := attack_mode(attacker, target, from)
 	if mode == "":
@@ -623,13 +624,106 @@ func heal(healer: BattleUnit, target: BattleUnit) -> bool:
 	return true
 
 
+# --- Carriers ----------------------------------------------------------------
+
+## Squads inside a carrier: in the battle, but not on the field.
+func aboard() -> Array[BattleUnit]:
+	var out: Array[BattleUnit] = []
+	for u in units:
+		if u.passenger:
+			out.append(u.passenger)
+	return out
+
+
+## A squad on foot next to an empty carrier of its own side may climb in.
+func can_board(u: BattleUnit, craft: BattleUnit) -> bool:
+	return can_act(u) and craft.has_trait("carrier") and craft.passenger == null and craft.side == u.side \
+		and u.size() == 1 and not u.has_trait("vehicle") and units_adjacent(u, u.cell, craft)
+
+
+## Boarding takes the rest of the squad's turn.
+func board(u: BattleUnit, craft: BattleUnit) -> bool:
+	if not can_board(u, craft):
+		return false
+	u.has_moved = true
+	u.has_acted = true
+	units.erase(u)
+	craft.passenger = u
+	left_field.emit(u, _nearest(craft.cells(), u.cell))
+	_log("%s board %s." % [u.name, craft.name])
+	changed.emit()
+	return true
+
+
+## Free cells next to a carrier where it can set down the squad aboard, at any
+## point in its turn.
+func unload_cells(craft: BattleUnit) -> Dictionary:
+	var out := {}
+	if not started or craft.passenger == null or team_of(craft) != turn_team:
+		return out
+	for from in craft.cells():
+		for d in DIRS:
+			if is_free_for(craft.passenger, from + d):
+				out[from + d] = 0
+	return out
+
+
+## The squad has used its move, but may attack at once unless it boarded this
+## very turn.
+func unload(craft: BattleUnit, c: Vector2i) -> bool:
+	if not unload_cells(craft).has(c):
+		return false
+	var u := craft.passenger
+	craft.passenger = null
+	u.has_moved = true
+	_step_out(craft, u, c)
+	_log("%s land from %s." % [u.name, craft.name])
+	changed.emit()
+	return true
+
+
+func _step_out(craft: BattleUnit, u: BattleUnit, c: Vector2i) -> void:
+	u.cell = c
+	units.append(u)
+	var path: Array[Vector2i] = [_nearest(craft.cells(), c), c]
+	moved.emit(u, path)
+
+
+func _nearest(cells: Array[Vector2i], to: Vector2i) -> Vector2i:
+	var best := cells[0]
+	for c in cells:
+		if distance(c, to) < distance(best, to):
+			best = c
+	return best
+
+
 func _kill(u: BattleUnit) -> void:
 	units.erase(u)
 	fallen.append(u)
 	_log("%s %s." % [u.name, "is destroyed" if u.has_trait("vehicle") or not u.is_squad() else "is wiped out"])
 	if u.has_trait("bursts"):
 		_log("%s burst into spores." % u.name)
-		_seed_spores(u)
+		_seed_spores(u, u.has_trait("sheds_spores"))
+	if u.passenger:
+		_bail_out(u)
+
+
+## A carrier goes down with a squad aboard. Half of them crawl out of the
+## wreck, if there is ground under it to stand on.
+func _bail_out(craft: BattleUnit) -> void:
+	var u := craft.passenger
+	craft.passenger = null
+	var before := u.models()
+	var room := craft.cells().filter(func(c): return is_free_for(u, c))
+	u.hp = 0 if room.is_empty() else floori(before / 2.0) * u.hp_per_model()
+	losses[u.side] = int(losses.get(u.side, 0)) + before - u.models()
+	if u.hp <= 0:
+		_kill(u)
+		return
+	u.has_acted = true
+	u.has_moved = true
+	_step_out(craft, u, room[0])
+	_log("%s crawl from the wreck: %d of %d live." % [u.name, u.models(), before])
 
 
 # --- Turns -------------------------------------------------------------------
@@ -672,23 +766,29 @@ func end_turn() -> void:
 					_kill(u)
 		if u.is_alive() and u.has_trait("spreads_spores"):
 			_spread_spores(u.cell)
+		if u.is_alive() and u.has_trait("sheds_spores"):
+			_seed_spores(u, true)
 	turn_team = TEAM_ENEMY if ending == TEAM_PLAYER else TEAM_PLAYER
 	if turn_team == TEAM_PLAYER:
 		round_number += 1
 		_log("Round %d." % round_number)
 	for u in team_units(turn_team):
 		u.ready_for_turn()
+		if u.passenger:
+			u.passenger.ready_for_turn()
 	var w := winner()
 	if w != "":
 		_log("The battle is over: %s." % ("victory" if w == TEAM_PLAYER else "defeat"))
 	changed.emit()
 
 
-## Covers the ground a unit stands on in spores.
-func _seed_spores(under: BattleUnit) -> void:
+## Covers the ground under a unit in spores, and the cells next to it if
+## `around` is set.
+func _seed_spores(under: BattleUnit, around := false) -> void:
 	for c in under.cells():
-		if is_passable(c):
-			terrain[c.y * width + c.x] = "spores"
+		for d in ([Vector2i.ZERO] + DIRS if around else [Vector2i.ZERO]):
+			if is_passable(c + d):
+				terrain[(c.y + d.y) * width + c.x + d.x] = "spores"
 
 
 func _spread_spores(from: Vector2i) -> void:
@@ -722,7 +822,7 @@ func report() -> String:
 	lines.append("%s, round %d" % [outcome, round_number])
 	for side in data.sides:
 		var standing := 0
-		for u in units:
+		for u in units + aboard():
 			if u.side == side:
 				standing += 1
 		var gone := 0
@@ -737,14 +837,14 @@ func report() -> String:
 		if away > 0:
 			lines[-1] += ", %d units fled" % away
 		if side == "order":
-			for u in units + fallen:
+			for u in units + aboard() + fallen:
 				if u.side != "order":
 					continue
 				var at_start: int = _start_models.get(u.id, u.max_models())
 				if u.models() < at_start:
 					lines.append("  %s: %d of %d fell" % [u.name, at_start - u.models(), at_start])
 			var keepers := false
-			for u in units:
+			for u in units + aboard():
 				keepers = keepers or (u.has_trait("heal") and u.side == "order")
 			if keepers and int(losses.get("order", 0)) > 0:
 				lines.append("  Strainkeepers survive to recover the fallen's Vael.")
