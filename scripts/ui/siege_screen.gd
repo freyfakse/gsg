@@ -46,11 +46,12 @@ func _build_left() -> Control:
 
 	var title := Label.new()
 	title.text = "Siege of %s" % siege.world.name
-	title.add_theme_font_size_override("font_size", 24)
+	title.theme_type_variation = "Title"
 	box.add_child(title)
 	var about := Label.new()
 	about.text = siege.world.threat_label()
-	about.modulate = Color(1, 1, 1, 0.65)
+	about.theme_type_variation = "Dim"
+	about.add_theme_color_override("font_color", SectorMap.THREAT_COLOURS[siege.world.threat_kind])
 	box.add_child(about)
 
 	_deploy_box = VBoxContainer.new()
@@ -73,12 +74,12 @@ func _build_left() -> Control:
 	scroll.add_child(_squad_list)
 	var levy := Label.new()
 	levy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	levy.modulate = Color(1, 1, 1, 0.65)
+	levy.theme_type_variation = "Dim"
 	levy.text = "The Levy garrison is dug in and holds its own positions." if _levy_present() \
 		else "There is no Levy garrison here."
 	_deploy_box.add_child(levy)
 	_begin_button = _button("Begin battle", _begin)
-	_begin_button.custom_minimum_size = Vector2(0, 40)
+	_begin_button.theme_type_variation = "PrimaryButton"
 	_deploy_box.add_child(_begin_button)
 	var decline := _button("Not now", _decline)
 	decline.tooltip_text = "Fight later from the world's card. The siege goes on."
@@ -90,7 +91,7 @@ func _build_left() -> Control:
 	_withdraw_button.tooltip_text = "Give up the field. The siege goes on, weakened by the enemy's losses."
 	_play_box.add_child(_withdraw_button)
 	_return_button = _button("Return to the campaign", func(): closed.emit())
-	_return_button.custom_minimum_size = Vector2(0, 40)
+	_return_button.theme_type_variation = "PrimaryButton"
 	_return_button.visible = false
 	box.add_child(_return_button)
 	return panel
@@ -180,6 +181,7 @@ func _squad_button(u: BattleUnit, text: String) -> Button:
 	var b := _button(text + _squad_status(u), _pick.bind(u))
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
+	b.icon = Sprites.unit(u.type_id, 24, siege.battle.data.colour_of_side(u.side))
 	b.toggle_mode = true
 	b.button_pressed = u == _picked
 	if not siege.is_deployed(u):

@@ -6,7 +6,6 @@ extends RefCounted
 
 const TABS := ["Cohorts", "Squad designs"]
 const DIM := Color(1, 1, 1, 0.6)
-const ACCENT := Color(0.85, 0.75, 0.5)
 
 var game: GameScreen
 var state: GameState
@@ -103,7 +102,6 @@ func _build_makeup(col: VBoxContainer, c: Cohort) -> void:
 	var limit := CohortPlan.max_squads(c)
 	var full := c.planned_squads() >= limit
 	var title := game._heading("Makeup: %d of %d squads planned" % [c.planned_squads(), limit])
-	title.modulate = ACCENT
 	col.add_child(title)
 	if c.makeup.is_empty():
 		col.add_child(_text("No plan, so squads form by what each warrior is trained for. Add squads below to decide yourself.", DIM))
@@ -157,7 +155,6 @@ func _build_makeup(col: VBoxContainer, c: Cohort) -> void:
 			line += " · " + kit
 		lines.append(line)
 	var field := game._heading("Would take the field today")
-	field.modulate = ACCENT
 	col.add_child(field)
 	col.add_child(_text("\n".join(lines)))
 
@@ -173,7 +170,6 @@ func _build_roster(col: VBoxContainer, c: Cohort) -> void:
 		if w.is_veteran():
 			veterans += 1
 	var title := game._heading("Warriors: %d fit of %d, %d veterans" % [c.fit_strength(), c.strength(), veterans])
-	title.modulate = ACCENT
 	col.add_child(title)
 	if c.strength() == 0:
 		col.add_child(_text("This cohort exists only on the rolls. Novices will fill it.", DIM))

@@ -72,6 +72,8 @@ void fragment() {
 	vec2 p = (UV - 0.5) * 2.0;
 	p.y = -p.y;
 	float r = length(p);
+	// One pixel, so the edge is as crisp on a big planet as on a small one.
+	float edge = fwidth(r);
 	vec4 out_col = vec4(0.0);
 
 	vec4 back_ring = ring(p, true);
@@ -123,7 +125,7 @@ void fragment() {
 		// Atmosphere at the limb.
 		float fres = pow(1.0 - n.z, 2.5);
 		lit = mix(lit, col_atmo.rgb, fres * 0.55 * (0.3 + 0.7 * diffuse));
-		out_col = vec4(lit, smoothstep(radius, radius - 0.02, r));
+		out_col = vec4(lit, smoothstep(radius, radius - edge, r));
 	} else if (r < radius + 0.12) {
 		// Glow beyond the edge, brighter on the lit side.
 		float t = 1.0 - (r - radius) / 0.12;

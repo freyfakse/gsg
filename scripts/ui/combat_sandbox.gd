@@ -43,11 +43,11 @@ func _build_left() -> Control:
 
 	var title := Label.new()
 	title.text = "Combat sandbox"
-	title.add_theme_font_size_override("font_size", 24)
+	title.theme_type_variation = "Title"
 	box.add_child(title)
 
 	_start_button = _button("Start battle", _toggle_battle)
-	_start_button.custom_minimum_size = Vector2(0, 40)
+	_start_button.theme_type_variation = "PrimaryButton"
 	box.add_child(_start_button)
 
 	# Editing tools.
@@ -143,6 +143,10 @@ func _brush_button(brush: String, text: String, colour: Color, unit_type: String
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
+	b.tooltip_text = text
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_constant_override("icon_max_width", 28)
+	b.add_theme_constant_override("h_separation", 4)
 	b.icon = _swatch(colour, unit_type)
 	b.toggled.connect(func(on): if on: _brush = brush)
 	return b

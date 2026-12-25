@@ -8,6 +8,11 @@ cohorts fight.
 The design doc lives in the project's Claude Docs ("Supersoldier chapter
 strategy game: design doc").
 
+The interface's look (colours, type, buttons, panels) is one theme in
+`scripts/ui/ui_kit.gd`, with symbols and the order's crest in `assets/icons/`.
+The fonts, Barlow and Alegreya SC, are in `assets/fonts/` under the SIL Open
+Font License.
+
 ## Running it
 
 1. Install [Godot 4.8](https://godotengine.org/download) (standard build, no .NET needed).
