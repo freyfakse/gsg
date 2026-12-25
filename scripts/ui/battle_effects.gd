@@ -4,8 +4,8 @@ extends RefCounted
 ## over the step; `cs` is the size of a cell on screen.
 ##
 ## A ranged weapon's "effect" in the data files picks its look: bullets,
-## bolt, shell, beam or flame. Without one, Vael-bonded warriors fire bolts, few
-## and heavy, and everyone else a hail of bullets. Indirect weapons always lob shells.
+## bolt, shell, beam or flame. Without one, Vael-bonded warriors fire heavy
+## bolts and everyone else thin bullets. Indirect weapons always lob shells.
 
 const BULLET := Color(1.0, 0.88, 0.5)
 const BOLT := Color(1.0, 0.93, 0.72)
@@ -18,12 +18,8 @@ const IMPACT := 0.45
 
 static func draw_shot(ci: CanvasItem, shooter: BattleUnit, figures: int, from: Rect2, to: Rect2, t: float, cs: float) -> void:
 	var effect: String = "arc" if shooter.is_indirect() else shooter.ranged().get("effect", "bolt" if shooter.has_trait("vael") else "bullets")
-	# Big guns fire one round per vehicle; squads a burst between them.
-	var rounds := figures if shooter.has_trait("vehicle") else clampi(figures, 2, 8)
-	if effect == "bullets":
-		rounds *= 2
-	elif effect == "bolt":
-		rounds = clampi(ceili(figures * 0.5), 1, 4)
+	# One shot for every figure still standing.
+	var rounds := figures
 	for i in rounds:
 		var a := _spot(from, i, 0.0)
 		var b := _spot(to, i, 5.0)
