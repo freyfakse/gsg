@@ -26,6 +26,8 @@ const CULTURE_TRAITS := {
 var id: String = ""
 var name: String = ""
 var culture: String = ""
+## Id of the sub-sector it lies in, or "" for the root of the gate network.
+var subsector: String = ""
 var position: Vector2 = Vector2.ZERO
 ## Population in millions.
 var population: int = 0

@@ -14,17 +14,22 @@ signal cohort_selected(number: int)
 signal ship_selected(ship_id: int)
 signal move_ordered(world_id: String)
 
-const MAP_SIZE := Vector2(1000, 600)
+const MAP_SIZE := Vector2(1200, 760)
 ## Size of a planet sprite at full map scale, in map units.
-const PLANET_SIZE := 78.0
+const PLANET_SIZE := 74.0
 const COHORT_SIZE := 14.0
 
 const SHIP_LENGTH := 46.0
 const LANE_GATE := Color(0.45, 0.72, 1.0)
-const LANE_DRIVE := Color(0.72, 0.76, 0.85, 0.4)
+const LANE_DRIVE := Color(0.72, 0.76, 0.85, 0.6)
 ## From a world's edge to its gates, clear of the rings around it.
-const GATE_DISTANCE := 27.0
+const GATE_DISTANCE := 22.0
 const GATE_METAL := Color(0.72, 0.76, 0.82)
+## From a sub-sector's outermost worlds to its border, in map units.
+const REGION_MARGIN := 62.0
+const REGION := Color(0.62, 0.72, 0.9)
+const DEAD_METAL := Color(0.42, 0.42, 0.46)
+const DEAD_GLOW := Color(0.9, 0.35, 0.25)
 const ENGINE := Color(1.0, 0.72, 0.35)
 ## Pixels a second that traffic moves along the gate lanes.
 const TRAFFIC_SPEED := 26.0
@@ -118,6 +123,10 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var sector := state.sector
 
+	for sub in sector.subsectors:
+		_draw_region(sub, font)
+	if not sector.dead_gate.is_empty():
+		_draw_dead_gate(font)
 	for lane in sector.lanes:
 		_draw_lane(lane, font)
 
@@ -129,6 +138,52 @@ func _draw() -> void:
 			_draw_travelling_ship(ship, font)
 
 	_draw_move_preview(font)
+
+
+## A sub-sector: a faint area around its worlds, with its name at the edge.
+func _draw_region(sub: Dictionary, font: Font) -> void:
+	var points := PackedVector2Array()
+	for world in state.sector.all_worlds():
+		if world.subsector == sub["id"]:
+			points.append(_to_screen(world.position))
+	if points.size() < 3:
+		return
+	var hull := Geometry2D.convex_hull(points)
+	var border := Geometry2D.offset_polygon(hull, REGION_MARGIN * _map_scale(), Geometry2D.JOIN_ROUND)[0]
+	draw_colored_polygon(border, Color(REGION, 0.045))
+	border.append(border[0])
+	draw_polyline(border, Color(REGION, 0.22), 1.0, true)
+	_label(font, _to_screen(sub["position"]), " ".join(sub["name"].to_upper().split("")), 12, Color(REGION, 0.75))
+
+
+## The great gate out of the Reach: broken, dark, and with nothing beyond it.
+func _draw_dead_gate(font: Font) -> void:
+	var gate := state.sector.dead_gate
+	var at := _to_screen(gate["position"])
+	var root := state.sector.get_world(gate["world"])
+	var home := _to_screen(root.position)
+	var along := (at - home).normalized()
+	var near := home + along * (_planet_radius(root) + 10)
+	# What is left of the lane: loose dashes this side, fading out on the other.
+	draw_dashed_line(near, at - along * 14.0, Color(DEAD_METAL, 0.7), 1.5, 5.0)
+	for i in 6:
+		draw_circle(at + along * (18.0 + i * 9.0), 1.2, Color(DEAD_METAL, 0.6 * (1.0 - i / 6.0)))
+	draw_set_transform(at, along.angle(), Vector2(0.5, 1.0))
+	var radius := 27.0
+	# The ring is in pieces, one of them drifted off.
+	for piece in [[0.25, 1.75], [2.0, 3.6], [3.85, 5.1]]:
+		draw_arc(Vector2.ZERO, radius, piece[0], piece[1], 20, Color(0.05, 0.06, 0.1), 9.0, true)
+		draw_arc(Vector2.ZERO, radius, piece[0], piece[1], 20, DEAD_METAL, 5.0, true)
+	draw_arc(Vector2(7, -5), radius, 5.35, 5.95, 8, DEAD_METAL.darkened(0.2), 5.0, true)
+	draw_set_transform(Vector2.ZERO)
+	# A warning light that still blinks at the breaks.
+	var blink := pow(maxf(0.0, sin(_time * 1.6)), 6.0)
+	for angle in [1.87, 3.72]:
+		var spark := at + (Vector2.from_angle(angle) * radius * Vector2(0.5, 1.0)).rotated(along.angle())
+		draw_circle(spark, 5.0, Color(DEAD_GLOW, 0.25 * blink))
+		draw_circle(spark, 1.8, Color(DEAD_GLOW, 0.35 + 0.65 * blink))
+	_label(font, at + Vector2(0, radius + 22), gate["name"], 13, TEXT_DIM)
+	_label(font, at + Vector2(0, radius + 37), gate["note"], 11, DEAD_GLOW.lightened(0.2))
 
 
 ## A world's name goes over it, unless a lane comes in from straight above.
@@ -167,7 +222,7 @@ func _draw_lane(lane: Dictionary, font: Font) -> void:
 	else:
 		var at := 4.0
 		while at < length:
-			draw_circle(a + along * at, 1.1, LANE_DRIVE)
+			draw_circle(a + along * at, 1.3, LANE_DRIVE)
 			at += 9.0
 	# The travel time, on a dark plate so the lane doesn't run through it.
 	var text := "%d mo" % state.sector.lane_months(lane)
@@ -223,9 +278,11 @@ func _draw_move_preview(font: Font) -> void:
 	var months := state.sector.travel_months(ship.location, _hover_world)
 	if months < 0:
 		return
-	var a := _to_screen(state.sector.get_world(ship.location).position)
 	var b := _to_screen(state.sector.get_world(_hover_world).position)
-	draw_dashed_line(a, b, Color(1, 1, 1, 0.7), 2.0, 6.0)
+	var path := state.sector.route(ship.location, _hover_world)
+	for i in path.size() - 1:
+		draw_dashed_line(_to_screen(state.sector.get_world(path[i]).position),
+			_to_screen(state.sector.get_world(path[i + 1]).position), Color(1, 1, 1, 0.7), 2.0, 6.0)
 	_label(font, b + Vector2(0, _planet_radius(state.sector.get_world(_hover_world)) + 66), "Right-click: %d months" % months, 13, Color.WHITE)
 
 
@@ -324,14 +381,30 @@ func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, under_way: bool) -
 
 
 func _draw_travelling_ship(ship: Ship, font: Font) -> void:
-	var a := _to_screen(state.sector.get_world(ship.location).position)
-	var b := _to_screen(state.sector.get_world(ship.destination).position)
-	var t := 1.0 - float(ship.months_to_arrive) / maxf(1.0, float(ship.travel_total))
-	t = clampf(t, 0.15, 0.85)
-	var at := a.lerp(b, t)
-	draw_line(a, at, Color(state.order.colour, 0.35), 2.0, true)
-	draw_dashed_line(at, b, Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
-	_draw_ship(ship, at, b - a, true)
+	# It follows the lanes, and is drawn halfway through the month's travel, so
+	# it is always on a lane and never on top of a world it is passing.
+	var sector := state.sector
+	var path := sector.route(ship.location, ship.destination)
+	if path.size() < 2:
+		return
+	var total := sector.travel_months(ship.location, ship.destination)
+	var done := (ship.travel_total - ship.months_to_arrive + 0.5) / maxf(1.0, ship.travel_total) * total
+	var at := Vector2.ZERO
+	var facing := Vector2.RIGHT
+	for i in path.size() - 1:
+		var a := _to_screen(sector.get_world(path[i]).position)
+		var b := _to_screen(sector.get_world(path[i + 1]).position)
+		var months := float(sector.lane_months(sector.lane_between(path[i], path[i + 1])))
+		var t := clampf(done / months, 0.0, 1.0)
+		var reached := a.lerp(b, t)
+		if t > 0.0:
+			draw_line(a, reached, Color(state.order.colour, 0.35), 2.0, true)
+			at = reached
+			facing = b - a
+		if t < 1.0:
+			draw_dashed_line(reached, b, Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
+		done -= months
+	_draw_ship(ship, at, facing, true)
 	_label(font, at + Vector2(0, -SHIP_LENGTH / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
 
 

@@ -604,12 +604,17 @@ func _refresh_world_card() -> void:
 		_world_card.text = "Click a world on the map."
 		return
 	var t := "[font_size=20]%s[/font_size]\n" % w.name
+	var sub := state.sector.subsector_of(w)
+	if not sub.is_empty():
+		t += "%s%s\n" % ["Gate hub of " if sub["hub"] == w.id else "In ", sub["name"].replace("The ", "the ")]
 	t += "%s · %d million people\n" % [w.culture.capitalize(), w.population]
 	t += "Loyalty %d · %s\n" % [roundi(w.loyalty), w.threat_label()]
 	if w.recruiting:
 		t += "Grants recruits to the order\n"
 	if w.id == state.order.home_world:
 		t += "[color=#%s]The order's home[/color]\n" % state.order.colour.to_html(false)
+	if state.sector.dead_gate.get("world", "") == w.id:
+		t += "\nEvery gate in the Reach leads back here. The great gate to the Ecumene has been dead for three centuries.\n"
 	t += "\n[b]Lanes[/b]\n"
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)

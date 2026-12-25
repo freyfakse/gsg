@@ -62,7 +62,8 @@ func _ready() -> void:
 	_home = OptionButton.new()
 	for w in sector.all_worlds():
 		_world_ids.append(w.id)
-		_home.add_item(w.name)
+		var sub := sector.subsector_of(w)
+		_home.add_item(w.name if sub.is_empty() else "%s · %s" % [w.name, sub["name"]])
 	_home.selected = _world_ids.find(settings.home_world)
 	_add_row(grid, "Home world or anchorage", _home)
 

@@ -1,33 +1,75 @@
 {
 	"start_year": 312,
+	"root": {
+		"world": "sorrowgate", "x": 40, "y": 385,
+		"name": "To the Ecumene", "note": "Dead for three centuries"
+	},
+	"subsectors": [
+		{"id": "hearthworlds", "name": "The Hearthworlds", "hub": "halveth", "x": 165, "y": 30},
+		{"id": "marches", "name": "The Brass Marches", "hub": "brasshollow", "x": 860, "y": -4},
+		{"id": "narrows", "name": "The Vey Narrows", "hub": "vey", "x": 1080, "y": 655},
+		{"id": "verge", "name": "Tamsin's Verge", "hub": "tamsin", "x": 515, "y": 728}
+	],
 	"worlds": [
-		{"id": "halveth", "name": "Halveth", "culture": "hive", "x": 170, "y": 300, "population": 4200, "recruiting": true},
-		{"id": "kessaly", "name": "Kessaly", "culture": "agri", "x": 320, "y": 150, "population": 900, "recruiting": true},
-		{"id": "durn", "name": "Durn", "culture": "industrial", "x": 330, "y": 460, "population": 1500, "recruiting": false},
-		{"id": "vey", "name": "Vey", "culture": "void", "x": 500, "y": 300, "population": 60, "recruiting": true},
-		{"id": "mareth", "name": "Mareth Deep", "culture": "ocean", "x": 520, "y": 100, "population": 700, "recruiting": false},
-		{"id": "ilken", "name": "Ilken", "culture": "frontier", "x": 560, "y": 510, "population": 120, "recruiting": true},
-		{"id": "sorrowgate", "name": "Sorrowgate", "culture": "void", "x": 690, "y": 260, "population": 30, "recruiting": false},
-		{"id": "tamsin", "name": "Tamsin's Hold", "culture": "frontier", "x": 760, "y": 450, "population": 200, "recruiting": false},
-		{"id": "brasshollow", "name": "Brasshollow", "culture": "industrial", "x": 840, "y": 140, "population": 2600, "recruiting": false},
-		{"id": "ostra", "name": "Ostra", "culture": "agri", "x": 900, "y": 330, "population": 800, "recruiting": false}
+		{"id": "sorrowgate", "name": "Sorrowgate", "culture": "void", "x": 165, "y": 385, "population": 30, "recruiting": false},
+
+		{"id": "halveth", "name": "Halveth", "subsector": "hearthworlds", "culture": "hive", "x": 360, "y": 215, "population": 4200, "recruiting": true},
+		{"id": "kessaly", "name": "Kessaly", "subsector": "hearthworlds", "culture": "agri", "x": 515, "y": 95, "population": 900, "recruiting": true},
+		{"id": "durn", "name": "Durn", "subsector": "hearthworlds", "culture": "industrial", "x": 560, "y": 235, "population": 1500, "recruiting": false},
+		{"id": "calder", "name": "Calder", "subsector": "hearthworlds", "culture": "ocean", "x": 340, "y": 50, "population": 650, "recruiting": false},
+		{"id": "orrin", "name": "Orrin's Rest", "subsector": "hearthworlds", "culture": "frontier", "x": 165, "y": 120, "population": 90, "recruiting": false},
+
+		{"id": "brasshollow", "name": "Brasshollow", "subsector": "marches", "culture": "industrial", "x": 765, "y": 250, "population": 2600, "recruiting": false},
+		{"id": "cinderwake", "name": "Cinderwake", "subsector": "marches", "culture": "industrial", "x": 935, "y": 160, "population": 1100, "recruiting": false},
+		{"id": "linnow", "name": "Linnow", "subsector": "marches", "culture": "agri", "x": 960, "y": 300, "population": 500, "recruiting": false},
+		{"id": "skarn", "name": "Skarn", "subsector": "marches", "culture": "frontier", "x": 665, "y": 105, "population": 140, "recruiting": false},
+		{"id": "farlight", "name": "Farlight", "subsector": "marches", "culture": "void", "x": 1090, "y": 70, "population": 20, "recruiting": false},
+		{"id": "grist", "name": "Grist", "subsector": "marches", "culture": "industrial", "x": 1130, "y": 215, "population": 850, "recruiting": false},
+
+		{"id": "vey", "name": "Vey", "subsector": "narrows", "culture": "void", "x": 500, "y": 460, "population": 60, "recruiting": true},
+		{"id": "mareth", "name": "Mareth Deep", "subsector": "narrows", "culture": "ocean", "x": 735, "y": 440, "population": 700, "recruiting": false},
+		{"id": "ilken", "name": "Ilken", "subsector": "narrows", "culture": "frontier", "x": 715, "y": 585, "population": 120, "recruiting": true},
+		{"id": "quill", "name": "Quill", "subsector": "narrows", "culture": "void", "x": 915, "y": 455, "population": 25, "recruiting": false},
+		{"id": "thole", "name": "Thole", "subsector": "narrows", "culture": "ocean", "x": 895, "y": 625, "population": 320, "recruiting": false},
+		{"id": "wendel", "name": "Wendel", "subsector": "narrows", "culture": "frontier", "x": 1100, "y": 520, "population": 75, "recruiting": false},
+
+		{"id": "tamsin", "name": "Tamsin's Hold", "subsector": "verge", "culture": "frontier", "x": 375, "y": 545, "population": 200, "recruiting": false},
+		{"id": "ostra", "name": "Ostra", "subsector": "verge", "culture": "agri", "x": 545, "y": 635, "population": 800, "recruiting": false},
+		{"id": "dunmarrow", "name": "Dunmarrow", "subsector": "verge", "culture": "hive", "x": 375, "y": 690, "population": 1900, "recruiting": false},
+		{"id": "merrow", "name": "Merrow", "subsector": "verge", "culture": "ocean", "x": 660, "y": 705, "population": 260, "recruiting": false},
+		{"id": "hask", "name": "Hask", "subsector": "verge", "culture": "frontier", "x": 165, "y": 640, "population": 55, "recruiting": false}
 	],
 	"lanes": [
+		["sorrowgate", "halveth", "gate"],
+		["sorrowgate", "brasshollow", "gate"],
+		["sorrowgate", "vey", "gate"],
+		["sorrowgate", "tamsin", "gate"],
+
 		["halveth", "kessaly", "gate"],
 		["halveth", "durn", "gate"],
-		["halveth", "vey", "drive"],
-		["kessaly", "mareth", "drive"],
-		["kessaly", "vey", "gate"],
-		["durn", "ilken", "drive"],
-		["durn", "vey", "drive"],
-		["vey", "sorrowgate", "gate"],
+		["halveth", "orrin", "drive"],
+		["kessaly", "calder", "drive"],
+
+		["brasshollow", "cinderwake", "gate"],
+		["brasshollow", "linnow", "gate"],
+		["brasshollow", "skarn", "drive"],
+		["cinderwake", "farlight", "drive"],
+		["linnow", "grist", "drive"],
+
+		["vey", "mareth", "gate"],
 		["vey", "ilken", "gate"],
-		["mareth", "sorrowgate", "drive"],
-		["sorrowgate", "brasshollow", "gate"],
-		["sorrowgate", "tamsin", "drive"],
-		["ilken", "tamsin", "drive"],
-		["brasshollow", "ostra", "drive"],
-		["tamsin", "ostra", "gate"]
+		["mareth", "quill", "drive"],
+		["ilken", "thole", "drive"],
+		["quill", "wendel", "drive"],
+
+		["tamsin", "ostra", "gate"],
+		["tamsin", "dunmarrow", "gate"],
+		["tamsin", "hask", "drive"],
+		["ostra", "merrow", "drive"],
+
+		["kessaly", "skarn", "drive"],
+		["linnow", "quill", "drive"],
+		["ilken", "merrow", "drive"]
 	],
 	"starting_threats": [
 		{"world": "ostra", "kind": "bloom", "threat": 35},

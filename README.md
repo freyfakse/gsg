@@ -34,7 +34,14 @@ strategy game: design doc").
   across the planet's surface). Banners in your colours under a world are cohorts on the ground; the
   ships beside a world are yours in orbit, with a small banner per cohort aboard.
   Glowing lanes with traffic on them run between gates (1 month), dotted lanes
-  use ships' own drives (slower). The ship is drawn in `assets/ships/`, the sky in
+  use ships' own drives (slower). Ships take the quickest route and are drawn on it.
+- **The gate network** is a tree. Its root is Sorrowgate, where the great gate to
+  the Ecumene stands dead. From there it branches to the hubs of four sub-sectors
+  (Halveth for the Hearthworlds, Brasshollow for the Brass Marches, Vey for the
+  Vey Narrows, Tamsin's Hold for Tamsin's Verge), and from each hub to its key
+  worlds. Lesser worlds have no gate. A few drive lanes link neighbouring
+  sub-sectors without passing Sorrowgate. Worlds, lanes and sub-sectors are all
+  in `data/sector.json`. The ship is drawn in `assets/ships/`, the sky in
   `shaders/starfield.gdshader`.
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:

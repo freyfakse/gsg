@@ -2,6 +2,11 @@ class_name Sector
 extends RefCounted
 ## The map: worlds and the lanes between them.
 ##
+## The gates form a tree. Its root is the world with the dead gate that once led
+## out of the Reach; from there they branch to the hub of each sub-sector, and
+## from the hubs to the key worlds. Lesser worlds have no gate and hang off the
+## tree by drive lanes, a few of which also link neighbouring sub-sectors.
+##
 ## Gate lanes take one month. Drive lanes use ships' own FTL drives and take
 ## longer the further apart the worlds are.
 
@@ -14,6 +19,10 @@ var worlds: Dictionary = {}  # id -> World
 var world_order: Array[String] = []
 ## Each lane: {"a": id, "b": id, "kind": GATE or DRIVE}
 var lanes: Array[Dictionary] = []
+## Each sub-sector: {"id", "name", "hub": world id, "position": of its name}
+var subsectors: Array[Dictionary] = []
+## The dead gate out of the Reach: {"world": id, "position", "name", "note"}
+var dead_gate: Dictionary = {}
 
 
 static func load_from_file(path: String) -> Sector:
@@ -28,6 +37,7 @@ static func from_data(data: Dictionary) -> Sector:
 		var w := World.new()
 		w.id = wd["id"]
 		w.name = wd["name"]
+		w.subsector = wd.get("subsector", "")
 		w.culture = wd["culture"]
 		w.position = Vector2(wd["x"], wd["y"])
 		w.population = int(wd["population"])
@@ -36,6 +46,11 @@ static func from_data(data: Dictionary) -> Sector:
 		s.world_order.append(w.id)
 	for ld in data["lanes"]:
 		s.lanes.append({"a": ld[0], "b": ld[1], "kind": ld[2]})
+	for sd in data.get("subsectors", []):
+		s.subsectors.append({"id": sd["id"], "name": sd["name"], "hub": sd["hub"], "position": Vector2(sd["x"], sd["y"])})
+	if data.has("root"):
+		var rd: Dictionary = data["root"]
+		s.dead_gate = {"world": rd["world"], "position": Vector2(rd["x"], rd["y"]), "name": rd["name"], "note": rd["note"]}
 	for td in data.get("starting_threats", []):
 		var tw: World = s.worlds[td["world"]]
 		tw.threat_kind = td["kind"]
@@ -52,6 +67,14 @@ func all_worlds() -> Array[World]:
 	for id in world_order:
 		out.append(worlds[id])
 	return out
+
+
+## The sub-sector a world is in, or {} for the root.
+func subsector_of(world: World) -> Dictionary:
+	for sub in subsectors:
+		if sub["id"] == world.subsector:
+			return sub
+	return {}
 
 
 func lane_months(lane: Dictionary) -> int:
@@ -79,11 +102,10 @@ func lane_between(a: String, b: String) -> Dictionary:
 	return {}
 
 
-## Shortest travel time in months between two worlds (Dijkstra). -1 if unreachable.
-func travel_months(from_id: String, to_id: String) -> int:
-	if from_id == to_id:
-		return 0
+## The quickest way between two worlds, both ends included. Empty if there is none.
+func route(from_id: String, to_id: String) -> Array[String]:
 	var best := {from_id: 0}
+	var came_from := {}
 	var open: Array[String] = [from_id]
 	var done := {}
 	while not open.is_empty():
@@ -93,7 +115,10 @@ func travel_months(from_id: String, to_id: String) -> int:
 				current = id
 		open.erase(current)
 		if current == to_id:
-			return best[current]
+			var path: Array[String] = [to_id]
+			while path[0] != from_id:
+				path.push_front(came_from[path[0]])
+			return path
 		done[current] = true
 		for n in neighbours(current):
 			if done.has(n):
@@ -101,6 +126,18 @@ func travel_months(from_id: String, to_id: String) -> int:
 			var cost: int = best[current] + lane_months(lane_between(current, n))
 			if not best.has(n) or cost < best[n]:
 				best[n] = cost
+				came_from[n] = current
 				if not open.has(n):
 					open.append(n)
-	return -1
+	return []
+
+
+## Shortest travel time in months between two worlds. -1 if unreachable.
+func travel_months(from_id: String, to_id: String) -> int:
+	var path := route(from_id, to_id)
+	if path.is_empty():
+		return -1
+	var months := 0
+	for i in path.size() - 1:
+		months += lane_months(lane_between(path[i], path[i + 1]))
+	return months
