@@ -49,9 +49,12 @@ var fittings: Array[String] = []
 var capacity: int:
 	get:
 		return CAPACITY + STOWAGE_CAPACITY * fittings.count(EXTRA_STOWAGE)
-## World id where the ship is in orbit, or where it left from while travelling.
+## World id where the ship is in orbit, or where its route starts while travelling.
 var location: String = ""
 var destination: String = ""
+## Worlds it passes on its journey, from `location` to `destination`. A ship
+## turned round between two worlds counts as having come from the far one.
+var route: Array[String] = []
 var months_to_arrive: int = 0
 ## Total months of the current journey, for drawing progress on the map.
 var travel_total: int = 0
@@ -63,6 +66,11 @@ var refitting: bool = false
 
 func is_travelling() -> bool:
 	return destination != ""
+
+
+## Months of the route already behind it.
+func months_travelled() -> int:
+	return travel_total - months_to_arrive
 
 
 ## Squads the ship can land by drop pod in one battle.
@@ -91,7 +99,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "name": name, "fittings": fittings, "location": location,
 		"destination": destination, "months_to_arrive": months_to_arrive,
-		"travel_total": travel_total,
+		"travel_total": travel_total, "route": route,
 		"yard_months": yard_months, "refitting": refitting,
 	}
 
@@ -107,6 +115,7 @@ static func from_dict(d: Dictionary) -> Ship:
 	s.destination = d["destination"]
 	s.months_to_arrive = int(d["months_to_arrive"])
 	s.travel_total = int(d["travel_total"])
+	s.route.assign(d.get("route", []))
 	s.yard_months = int(d.get("yard_months", 0))
 	s.refitting = bool(d.get("refitting", false))
 	return s

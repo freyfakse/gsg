@@ -22,6 +22,8 @@ const SHIP_COST := 600
 const SHIP_MATERIEL := 100
 ## Months to build a standard hull. Fittings (see Ship.FITTINGS) add to it.
 const SHIP_MONTHS := 6
+## Share of a ship's or a weapon's materiel won back when it is broken up.
+const SALVAGE_SHARE := 0.5
 const MATERIEL_FROM_FORGES := 10
 ## Placeholder benefits of a home world, until planets get proper holdings.
 const HOME_WORLD_MATERIEL := 10
@@ -242,10 +244,27 @@ static func from_dict(d: Dictionary) -> GameState:
 	gs.pending_sieges.assign(d.get("pending_sieges", []))
 	gs.order = Order.from_dict(d["order"])
 	gs._next_ship_id = int(d.get("next_ship_id", 1))
-	if gs.order.ships.is_empty() and gs.order.shipyard.is_empty():
+	for ship in gs.order.ships:
+		gs._restore_route(ship)
+	if not d["order"].has("ships"):
 		# Saves from before ships existed.
 		gs._create_starting_fleet(CampaignSettings.Strength.HALF)
 	return gs
+
+
+## Journeys saved before ships kept their route, or on a map that has changed
+## since, take today's quickest way with the months they had left.
+func _restore_route(ship: Ship) -> void:
+	if not ship.is_travelling():
+		return
+	var whole := ship.route.size() > 1
+	for i in ship.route.size() - 1:
+		whole = whole and not sector.lane_between(ship.route[i], ship.route[i + 1]).is_empty()
+	if whole and sector.route_months(ship.route) == ship.travel_total:
+		return
+	ship.route = sector.route(ship.location, ship.destination)
+	ship.travel_total = sector.route_months(ship.route)
+	ship.months_to_arrive = clampi(ship.months_to_arrive, 1, ship.travel_total)
 
 
 # --- Time and logging --------------------------------------------------------
@@ -268,16 +287,65 @@ func log_event(text: String) -> void:
 
 # --- Player actions ----------------------------------------------------------
 
-## Send a ship to another world. Returns the travel time, or -1 if it can't go.
+## How a ship would get to a world: {"route", "travelled", "months"}, where
+## "travelled" is how much of the route is already behind it. Empty if it can't.
+##
+## A ship under way can turn off at the next world, or turn back on the lane it
+## is on, whichever is quicker.
+func plan_journey(ship: Ship, destination: String) -> Dictionary:
+	var options: Array[Dictionary] = []
+	if not ship.is_travelling():
+		options.append(_journey(sector.route(ship.location, destination), 0))
+	else:
+		var at := sector.place_on_route(ship.route, ship.months_travelled())
+		var done := int(at["done"])
+		var left: int = at["months"] - done
+		if done == 0:
+			options.append(_journey(sector.route(at["from"], destination), 0))
+		else:
+			options.append(_journey(_through(at["from"], sector.route(at["to"], destination)), done))
+			options.append(_journey(_through(at["to"], sector.route(at["from"], destination)), left))
+	var best := {}
+	for option in options:
+		if not option.is_empty() and (best.is_empty() or option["months"] < best["months"]):
+			best = option
+	return best
+
+
+func _through(first: String, rest: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	if not rest.is_empty():
+		out.append(first)
+		out.append_array(rest)
+	return out
+
+
+func _journey(route: Array[String], travelled: int) -> Dictionary:
+	if route.is_empty():
+		return {}
+	return {"route": route, "travelled": travelled, "months": sector.route_months(route) - travelled}
+
+
+## Send a ship to another world, or change where it is going. Returns the
+## travel time, or -1 if it can't go. 0 means it stops where it is.
 func move_ship(ship: Ship, destination: String) -> int:
-	if ship.is_travelling() or destination == ship.location:
+	if destination == (ship.destination if ship.is_travelling() else ship.location):
 		return -1
-	var months := sector.travel_months(ship.location, destination)
-	if months < 0:
+	var plan := plan_journey(ship, destination)
+	if plan.is_empty():
 		return -1
-	ship.destination = destination
-	ship.months_to_arrive = months
-	ship.travel_total = months
+	var months: int = plan["months"]
+	if ship.is_travelling():
+		var passing := ship.months_travelled() > 0
+		if months == 0:
+			log_event("The %s breaks off and holds at %s." % [ship.name, sector.get_world(destination).name])
+			_arrive(ship, destination, passing)
+		else:
+			_set_course(ship, plan)
+			log_event("The %s changes course for %s (%d months)." % [ship.name, sector.get_world(destination).name, months])
+		changed.emit()
+		return months
+	_set_course(ship, plan)
 	var cargo := order.cohorts_aboard(ship)
 	var text := "The %s sets out for %s (%d months)" % [ship.name, sector.get_world(destination).name, months]
 	if cargo.is_empty():
@@ -290,6 +358,34 @@ func move_ship(ship: Ship, destination: String) -> int:
 	log_event(text)
 	changed.emit()
 	return months
+
+
+func _set_course(ship: Ship, plan: Dictionary) -> void:
+	ship.route.assign(plan["route"])
+	ship.location = ship.route[0]
+	ship.destination = ship.route[-1]
+	ship.months_to_arrive = plan["months"]
+	ship.travel_total = plan["travelled"] + plan["months"]
+
+
+func _arrive(ship: Ship, world_id: String, ask_about_siege := true) -> void:
+	ship.location = world_id
+	ship.destination = ""
+	ship.months_to_arrive = 0
+	ship.travel_total = 0
+	ship.route.clear()
+	if ask_about_siege and not order.cohorts_aboard(ship).is_empty() and not pending_sieges.has(world_id):
+		pending_sieges.append(world_id)
+
+
+## Ships on their way to a world, soonest first.
+func ships_bound_for(world_id: String) -> Array[Ship]:
+	var out: Array[Ship] = []
+	for ship in order.ships:
+		if ship.destination == world_id:
+			out.append(ship)
+	out.sort_custom(func(a, b): return a.months_to_arrive < b.months_to_arrive)
+	return out
 
 
 ## Why a cohort can't board a ship, or "" if it can.
@@ -431,7 +527,7 @@ func _lay_down(fittings: Array[String]) -> Ship:
 ## Why a ship can't enter the yard at all, or "" if it can.
 func dock_problem(ship: Ship) -> String:
 	if ship.is_travelling() or ship.location != order.home_world:
-		return "Refits are done at %s." % sector.get_world(order.home_world).name
+		return "The yard is at %s." % sector.get_world(order.home_world).name
 	if not order.cohorts_aboard(ship).is_empty():
 		return "Unload its cohorts first."
 	return ""
@@ -460,6 +556,22 @@ func refit_ship(ship: Ship, fittings: Array[String]) -> bool:
 	order.ships.erase(ship)
 	order.shipyard.append(ship)
 	log_event("The %s enters the yard for a refit (%d months)." % [ship.name, ship.yard_months])
+	changed.emit()
+	return true
+
+
+## Materiel won back by breaking a ship up.
+func salvage_value(ship: Ship) -> int:
+	return roundi(ship_cost(ship.fittings)["materiel"] * SALVAGE_SHARE)
+
+
+## Takes a ship out of the fleet for good. Like refits, it is done at home.
+func decommission_ship(ship: Ship) -> bool:
+	if not order.ships.has(ship) or dock_problem(ship) != "":
+		return false
+	order.ships.erase(ship)
+	order.materiel += salvage_value(ship)
+	log_event("The %s is decommissioned. Its hull yields %d materiel." % [ship.name, salvage_value(ship)])
 	changed.emit()
 	return true
 
@@ -508,8 +620,13 @@ func raise_cohort() -> Cohort:
 	if order.credits < raise_cohort_cost():
 		return null
 	order.credits -= RAISE_COHORT_COST
-	var c := Cohort.create(order.cohorts.size() + 1, order.home_world)
+	# A dissolved cohort leaves its number free.
+	var number := 1
+	while order.cohort(number):
+		number += 1
+	var c := Cohort.create(number, order.home_world)
 	order.cohorts.append(c)
+	order.cohorts.sort_custom(func(a, b): return a.number < b.number)
 	var text := "The %s is raised." % c.display_name()
 	if order.base == CampaignSettings.Base.FLEET:
 		order.credits -= SHIP_COST
@@ -539,6 +656,118 @@ func promote_veterans(from: Cohort) -> int:
 		log_event("%d veterans of the %s join the First Cohort." % [moved, from.display_name()])
 	changed.emit()
 	return moved
+
+
+## Whether warriors can pass between two cohorts: at the same world, or
+## aboard the same ship.
+func are_together(a: Cohort, b: Cohort) -> bool:
+	if a.is_aboard() and a.ship_id == b.ship_id:
+		return true
+	return cohort_world(a) != "" and cohort_world(a) == cohort_world(b)
+
+
+## Warriors a cohort could take in from another, by its size and its ship's.
+func room_for_transfer(from: Cohort, to: Cohort) -> int:
+	var room := to.free_places()
+	if to.is_aboard() and to.ship_id != from.ship_id:
+		var ship := order.ship(to.ship_id)
+		room = mini(room, ship.capacity - order.space_used(ship))
+	return maxi(0, room)
+
+
+## Why these warriors can't move to another cohort, or "" if they can.
+func transfer_problem(warriors: Array[Warrior], from: Cohort, to: Cohort) -> String:
+	if from == to:
+		return "They already serve in the %s." % to.display_name()
+	if not are_together(from, to):
+		return "The %s is not in the same place." % to.display_name()
+	if warriors.is_empty():
+		return "Nobody is chosen."
+	if to.number == 1 and not warriors.all(func(w): return w.is_veteran()):
+		return "Only veterans may join the First Cohort."
+	var room := room_for_transfer(from, to)
+	if warriors.size() > room:
+		return "The %s has room for %d more." % [to.display_name(), room]
+	return ""
+
+
+func transfer_warriors(warriors: Array[Warrior], from: Cohort, to: Cohort) -> bool:
+	if transfer_problem(warriors, from, to) != "":
+		return false
+	for w in warriors:
+		from.warriors.erase(w)
+		to.warriors.append(w)
+	log_event("%d %s from the %s to the %s." % [warriors.size(), "warrior moves" if warriors.size() == 1 else "warriors move",
+		from.display_name(), to.display_name()])
+	changed.emit()
+	return true
+
+
+## How a cohort's warriors would be shared out if it were dissolved: cohort
+## number -> how many. The emptiest regular cohorts with it fill up first.
+func dissolution_plan(c: Cohort) -> Dictionary:
+	var room := {}
+	var berths := {}  # ship id -> places left aboard, for cohorts on other ships
+	for other in order.cohorts:
+		if other == c or other.number == 1 or not are_together(c, other):
+			continue
+		room[other.number] = other.free_places()
+		if other.is_aboard() and other.ship_id != c.ship_id:
+			var ship := order.ship(other.ship_id)
+			berths[other.ship_id] = ship.capacity - order.space_used(ship)
+	var plan := {}
+	for i in c.strength():
+		var best := 0
+		for number in room:
+			var full: bool = room[number] <= 0 or berths.get(order.cohort(number).ship_id, 1) <= 0
+			if not full and (best == 0 or room[number] > room[best]):
+				best = number
+		if best == 0:
+			break
+		room[best] -= 1
+		plan[best] = plan.get(best, 0) + 1
+		var ship_id := order.cohort(best).ship_id
+		if berths.has(ship_id):
+			berths[ship_id] -= 1
+	return plan
+
+
+## Why a cohort can't be dissolved, or "" if it can.
+func dissolve_problem(c: Cohort) -> String:
+	if c.number == 1:
+		return "The First Cohort can't be dissolved."
+	var placed := 0
+	var plan := dissolution_plan(c)
+	for number in plan:
+		placed += plan[number]
+	if placed < c.strength():
+		return "The regular cohorts with it have no room for %d of its warriors." % (c.strength() - placed)
+	return ""
+
+
+## Strikes a cohort from the rolls. Its warriors join the regular cohorts with
+## it. Its weapons go to whichever takes the most; with nobody to take them,
+## they are broken up for materiel.
+func dissolve_cohort(c: Cohort) -> bool:
+	if not order.cohorts.has(c) or dissolve_problem(c) != "":
+		return false
+	var plan := dissolution_plan(c)
+	var heir: Cohort = null
+	for number in plan:
+		var to := order.cohort(number)
+		for i in plan[number]:
+			to.warriors.append(c.warriors.pop_back())
+		if heir == null or plan[number] > plan[heir.number]:
+			heir = to
+	for id in c.equipment:
+		if heir:
+			heir.equipment[id] = int(heir.equipment.get(id, 0)) + c.equipment[id]
+		else:
+			order.materiel += roundi(c.equipment[id] * int(CombatData.load_default().weapon(id)["cost"]) * SALVAGE_SHARE)
+	order.cohorts.erase(c)
+	log_event("The %s is dissolved.%s" % [c.display_name(), " Its warriors join other cohorts." if heir else ""])
+	changed.emit()
+	return true
 
 
 func set_trials(t: Order.Trials) -> void:
@@ -809,12 +1038,8 @@ func _advance_travel() -> void:
 			continue
 		ship.months_to_arrive -= 1
 		if ship.months_to_arrive <= 0:
-			ship.location = ship.destination
-			ship.destination = ""
-			ship.months_to_arrive = 0
+			_arrive(ship, ship.destination)
 			log_event("The %s arrives over %s." % [ship.name, sector.get_world(ship.location).name])
-			if not order.cohorts_aboard(ship).is_empty() and not pending_sieges.has(ship.location):
-				pending_sieges.append(ship.location)
 
 
 func _advance_shipyard() -> void:

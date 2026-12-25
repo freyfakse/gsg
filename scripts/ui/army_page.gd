@@ -4,7 +4,7 @@ extends RefCounted
 ## designer for the squads those plans are made of. The page is rebuilt on
 ## every change, so this object remembers what was open and selected.
 
-const TABS := ["Cohorts", "Squad designs"]
+const TABS := ["Cohorts", "Transfers", "Squad designs"]
 const DIM := Color(1, 1, 1, 0.6)
 
 var game: GameScreen
@@ -12,7 +12,9 @@ var state: GameState
 var tab: int = 0
 var selected_design: int = 1
 
-var _scroll: Array[int] = [0, 0]
+var _scroll: Array[int] = [0, 0, 0]
+## Number of the cohort that transfers go to.
+var _transfer_to: int = 0
 
 
 func _init(screen: GameScreen) -> void:
@@ -21,18 +23,11 @@ func _init(screen: GameScreen) -> void:
 
 
 func build(body: VBoxContainer) -> void:
-	var tabs := HBoxContainer.new()
-	body.add_child(tabs)
-	for i in TABS.size():
-		var b := game._button(TABS[i], _open_tab.bind(i))
-		b.toggle_mode = true
-		b.button_pressed = i == tab
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tabs.add_child(b)
-	if tab == 0:
-		_build_cohorts(body)
-	else:
-		_build_designs(body)
+	body.add_child(game._tabs(TABS, tab, _open_tab))
+	match tab:
+		0: _build_cohorts(body)
+		1: _build_transfers(body)
+		2: _build_designs(body)
 
 
 func _open_tab(i: int) -> void:
@@ -75,11 +70,11 @@ func _build_cohorts(body: VBoxContainer) -> void:
 	list.focus_mode = Control.FOCUS_NONE
 	for c in state.order.cohorts:
 		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, game._cohort_where(c)])
-	if game._selected_cohort - 1 < list.item_count:
-		list.select(game._selected_cohort - 1)
+		if c.number == game._selected_cohort:
+			list.select(list.item_count - 1)
 	list.item_selected.connect(func(i):
 		_scroll[0] = 0
-		game._select_cohort(i + 1))
+		game._select_cohort(state.order.cohorts[i].number))
 	body.add_child(list)
 	var c := state.order.cohort(game._selected_cohort)
 	if c == null:
@@ -90,13 +85,115 @@ func _build_cohorts(body: VBoxContainer) -> void:
 	if c.is_aboard():
 		actions.add_child(game._button("Select its ship", func(): game._select_ship(c.ship_id)))
 		actions.add_child(game._button("Unload", func(): state.unload_cohort(c), state.cohort_in_transit(c)))
+	actions.add_child(game._button("Transfer warriors", _open_tab.bind(1), c.strength() == 0))
 	actions.add_child(game._button("Promote veterans", func(): state.promote_veterans(c), c.number == 1,
 		"Move this cohort's veterans into the First Cohort (both on the ground at the same world)."))
+	var problem := state.dissolve_problem(c)
+	actions.add_child(game._button("Dissolve…", _ask_dissolve.bind(c), problem != "", problem))
 
 	var col := _scroller(body)
 	_build_makeup(col, c)
 	_build_roster(col, c)
 
+
+func _ask_dissolve(c: Cohort) -> void:
+	var p := Prompt.new("Dissolve the %s?" % c.display_name(), "army")
+	var plan := state.dissolution_plan(c)
+	if plan.is_empty():
+		p.add_line(UiKit.label("It has no warriors. It is struck from the rolls.", "", true))
+	else:
+		p.add_line(UiKit.label("It is struck from the rolls, and its warriors join the cohorts with it:", "", true))
+		for number in plan:
+			p.add_line(UiKit.entry(state.order.cohort(number).display_name(), "+%d" % plan[number], "army"))
+	if not c.equipment.is_empty():
+		p.add_line(UiKit.label("Its weapons are broken up for half their materiel." if plan.is_empty() \
+			else "Its weapons go to the cohort that takes the most warriors.", "Dim", true))
+	p.add_line(UiKit.label("Raising a new cohort later costs %d credits." % state.raise_cohort_cost(), "Dim", true))
+	p.add_choice("Dissolve it", func():
+		game._selected_cohort = 1
+		state.dissolve_cohort(c))
+	p.add_choice("Keep the cohort", func(): pass)
+	game.ask(p)
+
+
+# --- Transfers ---------------------------------------------------------------
+
+## Pick warriors of one cohort and send them to another in the same place.
+func _build_transfers(body: VBoxContainer) -> void:
+	var from := state.order.cohort(game._selected_cohort)
+	if from == null:
+		return
+	var sources := {}
+	var targets := {}
+	for c in state.order.cohorts:
+		sources[c.number] = "%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, game._cohort_where(c)]
+		if c != from and state.are_together(from, c):
+			targets[c.number] = "%s   %d/%d   room for %d" % [c.display_name(), c.strength(), c.capacity, state.room_for_transfer(from, c)]
+	body.add_child(_field("From", _choice(sources, from.number, func(n): game._select_cohort(n))))
+	if targets.is_empty():
+		body.add_child(_text("No other cohort is in the same place. Warriors can only move between cohorts at the same world or aboard the same ship.", DIM))
+		return
+	if not targets.has(_transfer_to):
+		_transfer_to = targets.keys()[0]
+	body.add_child(_field("To", _choice(targets, _transfer_to, func(n):
+		_transfer_to = n
+		game._refresh())))
+	var to := state.order.cohort(_transfer_to)
+	if to.number == 1:
+		body.add_child(_text("Only veterans may join the First Cohort.", DIM))
+
+	var able := from.warriors.filter(func(w): return to.number != 1 or w.is_veteran())
+	able.sort_custom(func(a, b): return a.role < b.role or (a.role == b.role and a.months_service > b.months_service))
+	var list := ItemList.new()
+	list.select_mode = ItemList.SELECT_TOGGLE
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.focus_mode = Control.FOCUS_NONE
+	for w in able:
+		list.add_item(w.summary())
+
+	var chosen := func() -> Array[Warrior]:
+		var out: Array[Warrior] = []
+		for i in list.get_selected_items():
+			out.append(able[i])
+		return out
+	var move := game._primary("", func(): state.transfer_warriors(chosen.call(), from, to))
+	var note := UiKit.label("", "Dim")
+	var update := func():
+		var picked: Array[Warrior] = chosen.call()
+		var problem := state.transfer_problem(picked, from, to)
+		move.text = "Move %d to the %s" % [picked.size(), to.display_name()]
+		move.disabled = problem != ""
+		note.text = problem if problem != "" else "The %s will have %d, the %s %d." % [
+			from.display_name(), from.strength() - picked.size(), to.display_name(), to.strength() + picked.size()]
+	list.multi_selected.connect(func(_i, _on): update.call())
+
+	# Each button adds everyone of a kind to the choice, or takes them out again.
+	var kinds := HFlowContainer.new()
+	body.add_child(kinds)
+	var add_kind := func(text: String, fits: Callable) -> void:
+		var members := range(able.size()).filter(func(i): return fits.call(able[i]))
+		if members.is_empty():
+			return
+		kinds.add_child(game._button("%s %d" % [text, members.size()], func():
+			var all_in: bool = members.all(func(i): return list.is_selected(i))
+			for i in members:
+				if all_in:
+					list.deselect(i)
+				else:
+					list.select(i, false)
+			update.call()))
+	add_kind.call("All", func(_w): return true)
+	add_kind.call("Veterans", func(w): return w.is_veteran())
+	for role in Warrior.Role.values():
+		add_kind.call(Warrior.ROLE_NAMES[role], func(w): return w.role == role)
+	add_kind.call("Wounded", func(w): return not w.is_fit())
+	body.add_child(list)
+	body.add_child(note)
+	body.add_child(move)
+	update.call()
+
+
+# --- Makeup ------------------------------------------------------------------
 
 func _build_makeup(col: VBoxContainer, c: Cohort) -> void:
 	var limit := CohortPlan.max_squads(c)
@@ -289,7 +386,7 @@ func _field(label: String, control: Control) -> HBoxContainer:
 
 
 ## A dropdown over {id: label} that reports the chosen id.
-func _choice(options: Dictionary, current: String, picked: Callable, disabled := false) -> OptionButton:
+func _choice(options: Dictionary, current: Variant, picked: Callable, disabled := false) -> OptionButton:
 	var b := OptionButton.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = disabled
