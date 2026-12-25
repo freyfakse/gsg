@@ -339,7 +339,8 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 		# Every other rank stands in the gaps of the one before.
 		if ranks > 2 and in_rank == cols:
 			x += 0.2 if rank % 2 == 0 else -0.2
-		var feet := area.position + Vector2(x * room, height + rank * rank_step)
+		# A lone rank that is lower than its ground stands in the middle of it.
+		var feet := area.position + Vector2(x * room, height + (rank if ranks > 1 else 0.5) * rank_step)
 		var fall := 0.0
 		if i >= standing and i < alive:
 			# Figures fall one after another once hits start landing.

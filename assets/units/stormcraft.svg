@@ -1,19 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 52" width="80" height="52">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 5 84 37" width="84" height="37">
 <g stroke="#15120f" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
-<path d="M22 16L9 14l9 6zM20 25L5 25.5l14 4zM23 33L9 36l13 1z" fill="#ffb347" stroke="none"/>
-<path d="M22 17L14 16l5 3zM20 26l-8 .2 7 2zM23 34l-8 1.8 8 .2z" fill="#fff3c4" stroke="none"/>
-<path d="M54 31l19 .5M50 35l19 .5" stroke-width="4"/>
-<path d="M54 31l18.5 .5M50 35l18.5 .5" stroke="#6c6f73" stroke-width="1.8"/>
-<path d="M5 45L14 47 77 25v4L15 51 5 48z" fill="#800080"/>
-<path d="M77 25L25 2l-8 1 12 13-10 5 5 5-6 5 7 4L5 45l9 2z" fill="#ff00ff"/>
-<path d="M77 25L25 2l-8 1 3 3.3 4-.5L66 24z" fill="#ff80ff"/>
-<path d="M66 24.5L12 43.5l-7 1.5 9 2L77 25z" fill="#ff80ff"/>
-<path d="M29 16l6 2.6M25 35l8-3.2M33 9l5 8M24 41l9-7" stroke-width="1.1" fill="none"/>
-<path d="M21 20l14-4 26 5 9 4-10 4-26 5-12-4 5-5z" fill="#4a4f58"/>
-<path d="M24 21l12-3 22 4 6 3H27z" fill="#6c727c"/>
-<path d="M57 21.5l13 3.5-12 3.5-5-3.5z" fill="#2c3036"/>
-<path d="M60 23.3l7 1.7-7 1.7z" fill="#ff5a3c" stroke-width=".9"/>
-<path d="M39 21l6 1v5.5l-6 1.5zM30 20.5l5-1v10.5l-5-1.5z" fill="#2c3036"/>
-<path d="M26 39l4-4 4 1-4 4z" fill="#e8dfc8"/>
+<path d="M15 13L1 14.5l14 4zM13 19L0 21.5l13 3z" fill="#ffb347" stroke="none"/>
+<path d="M15 14.2L7 15l8 2zM13 20.3l-7 1.3 7 1.5z" fill="#fff3c4" stroke="none"/>
+<path d="M44 26L24 34 11 36l4-4 10-8z" fill="#800080"/>
+<path d="M56 27l19 .5M54 30.5l17 .5" stroke-width="4"/>
+<path d="M56 27l18.5 .5M54 30.5l16.5 .5" stroke="#6c6f73" stroke-width="1.8"/>
+<path d="M14 11l10 1 6 10-6 5-11-1-2-5 4-3z" fill="#2c3036"/>
+<path d="M18 15.5L31 9.5Q38 7.5 46 8.5 57 10.5 65 16l-3 4H22z" fill="#4a4f58"/>
+<path d="M27 11.9l5-2.2q7-1.5 13-.5 6 .9 11 3z" fill="#6c727c" stroke="none"/>
+<path d="M49 10.2q9 1.3 16 6l-14 .6-5-2.3z" fill="#2c3036"/>
+<path d="M53 12.2q5 .9 9 3.2l-9 .2z" fill="#ff5a3c" stroke-width=".9"/>
+<path d="M17 18L48 14.5q18 1 34 8.5-10 5-24 6.5H30L20 26z" fill="#ff00ff"/>
+<path d="M17 18L48 14.5q18 1 34 8.5-20-4-36-4.5z" fill="#ff80ff"/>
+<path d="M57 23Q40 21 27 24L2 39l1 2.5 13-2q26-4 38-11z" fill="#ff00ff"/>
+<path d="M57 23Q40 21 27 24L2 39q28-9 50-13z" fill="#ff80ff"/>
+<path d="M54 28.5Q42 35.5 16 39.5l-13 2-1-2.5q32-6 55-16z" fill="#800080"/>
+<path d="M33 24l4-1.7 3 1.2-4 2z" fill="#e8dfc8"/>
+<path d="M32 12.5h7v3.3l-7 .8z" fill="#2c3036"/>
 </g>
 </svg>
