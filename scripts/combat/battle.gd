@@ -312,11 +312,12 @@ func flee(u: BattleUnit) -> bool:
 	return true
 
 
-## Marks a unit as running for the edge, or as back in the fight.
-func set_fleeing(u: BattleUnit, on: bool) -> void:
-	if on and not u.fleeing:
+## Marks a unit as running for the edge. There is no way back: it never
+## rejoins the fight.
+func break_and_run(u: BattleUnit) -> void:
+	if not u.fleeing:
+		u.fleeing = true
 		_log("%s break and run!" % u.name)
-	u.fleeing = on
 
 
 # --- Sight and distance ------------------------------------------------------
@@ -601,6 +602,7 @@ func start() -> void:
 	for u in units:
 		u.has_moved = false
 		u.has_acted = false
+		u.fleeing = false
 		_start_models[u.id] = u.models()
 	_log("Round 1. The Order moves first.")
 	changed.emit()

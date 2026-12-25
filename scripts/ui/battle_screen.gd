@@ -245,25 +245,23 @@ func _select(u: BattleUnit) -> void:
 	_view.queue_redraw()
 
 
+## Left-click selects; right-click gives the selected unit an order.
 func _play_click(c: Vector2i, button: int) -> void:
 	if _ai_running() or battle.winner() != "":
 		return
 	var sel := _view.selected
 	var clicked := battle.unit_at(c)
-	if button == MOUSE_BUTTON_RIGHT:
-		if sel and clicked and _view.heal_targets.has(clicked):
-			battle.heal(sel, clicked)
-			_select(sel)
-		return
-	if sel and clicked and _view.targets.has(clicked):
+	if button == MOUSE_BUTTON_LEFT:
+		_select(clicked)
+	elif sel and clicked and _view.heal_targets.has(clicked):
+		battle.heal(sel, clicked)
+		_select(sel)
+	elif sel and clicked and _view.targets.has(clicked):
 		battle.attack(sel, clicked)
 		_select(sel if sel.is_alive() else null)
-		return
-	if sel and (clicked == null or clicked == sel) and _view.move_cells.has(c) and c != sel.cell:
+	elif sel and (clicked == null or clicked == sel) and _view.move_cells.has(c) and c != sel.cell:
 		battle.move_unit(sel, c)
 		_select(sel)
-		return
-	_select(clicked)
 
 
 ## The winner, once the last blow has been shown.
@@ -278,7 +276,7 @@ func _refresh_play() -> void:
 	else:
 		_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
 	_end_turn_button.disabled = w != "" or _ai_running()
-	_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack (the label shows figures it would kill). Right-click a green-ringed ally to heal. Space ends the turn. A click on the field skips an animation."
+	_hint.text = "Left-click selects a unit. Right-click a blue cell to move there, a red-ringed enemy to attack (the label shows figures it would kill) or a green-ringed ally to heal. Space ends the turn. A click on the field skips an animation."
 
 
 # --- Events ------------------------------------------------------------------

@@ -19,7 +19,7 @@ var has_moved := false
 var has_acted := false
 ## Enemy figures this squad has killed.
 var kills: int = 0
-## Running for the edge of the field, as of its last turn.
+## Its nerve has broken and it is running for the edge of the field, for good.
 var fleeing := false
 ## Special weapons and attached specialist, "" for none. See fit_out().
 var weapon_id: String = ""

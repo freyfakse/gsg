@@ -376,6 +376,21 @@ func test_squads_with_fight_left_do_not_flee() -> void:
 	check(s["blows"].size() == 1 and not s["weak"].fleeing, "a broken one still takes an easy kill")
 
 
+func test_fleeing_squads_do_not_come_back() -> void:
+	var s := last_one("raider", 3)
+	var b: Battle = s["battle"]
+	s["weak"].hp = s["weak"].max_hp / 4
+	BattleAI.act(b, s["weak"])
+	check(s["weak"].fleeing, "it runs")
+	s["line"].hp = 1
+	s["line"].cell = s["weak"].cell + Vector2i(-1, 0)
+	s["weak"].has_moved = false
+	s["weak"].has_acted = false
+	check(BattleAI._has_good_fight(b, s["weak"]), "an easy kill comes along")
+	BattleAI.act(b, s["weak"])
+	check(s["weak"].fleeing and s["blows"].is_empty(), "but it keeps running")
+
+
 func test_cornered_squads_fight() -> void:
 	var s := last_one("raider", 1)
 	var at: Vector2i = s["weak"].cell

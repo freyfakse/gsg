@@ -5,7 +5,8 @@ extends RefCounted
 ## counterattack taken, preferring cover), and if nothing is in reach, closes
 ## on the nearest enemy. A squad that can attack does, however bad the trade,
 ## unless its nerve has broken: then it only takes good trades, and otherwise
-## runs for the edge of the field. If it can't get away it fights. Artillery fires from where it stands when it can.
+## runs for the edge of the field and never turns back. If it can't get
+## away it fights. Artillery fires from where it stands when it can.
 
 ## Score of standing in cover, per percent of cover.
 const COVER_WEIGHT := 0.05
@@ -25,10 +26,14 @@ static func take_turn(battle: Battle) -> void:
 
 static func act(battle: Battle, u: BattleUnit) -> void:
 	var here := _best_attack_from(battle, u, u.cell)
-	if u.is_shaken() and not _has_good_fight(battle, u):
+	if u.fleeing or (u.is_shaken() and not _has_good_fight(battle, u)):
 		if _try_flee(battle, u):
 			return
-	battle.set_fleeing(u, false)
+	if u.fleeing:
+		# Its way out is blocked: it lashes out, but doesn't go looking for a fight.
+		if here["target"] != null:
+			battle.attack(u, here["target"])
+		return
 	# A squad with a good shot takes it rather than tend the wounded.
 	if here["score"] < u.heal_amount(battle.data) and _try_heal(battle, u):
 		return
@@ -73,7 +78,7 @@ static func _has_good_fight(battle: Battle, u: BattleUnit) -> bool:
 ## Leaves the field from its edge, or else runs towards it.
 static func _try_flee(battle: Battle, u: BattleUnit) -> bool:
 	if battle.exit_from(u, u.cell) != u.cell:
-		battle.set_fleeing(u, true)
+		battle.break_and_run(u)
 		return battle.flee(u)
 	if not battle.can_move(u):
 		return false
@@ -86,7 +91,7 @@ static func _try_flee(battle: Battle, u: BattleUnit) -> bool:
 	var goal := _closest_cell(battle, u, battle.path_distances(exits))
 	if goal == u.cell:
 		return false
-	battle.set_fleeing(u, true)
+	battle.break_and_run(u)
 	return battle.move_unit(u, goal)
 
 

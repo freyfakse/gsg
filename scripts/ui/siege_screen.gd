@@ -110,20 +110,17 @@ func _pick(u: BattleUnit) -> void:
 	_refresh()
 
 
+## Left-click picks a squad; right-click places the picked one, or holds back
+## the squad clicked on.
 func _setup_click(c: Vector2i, button: int) -> void:
 	var u := battle.unit_at(c)
-	if button == MOUSE_BUTTON_RIGHT:
-		if u and siege.can_command(u):
-			siege.hold_back(u)
-		else:
-			_pick(null)
-	elif u and siege.can_command(u):
-		_pick(u)
-	elif u:
-		_pick(null)
-		if u.side == "levy":
+	if button == MOUSE_BUTTON_LEFT:
+		_pick(u if u and siege.can_command(u) else null)
+		if u and u.side == "levy":
 			_hint.text = "The Levy hold their own positions. You can't move them."
-	elif _picked:
+	elif u and siege.can_command(u):
+		siege.hold_back(u)
+	elif u == null and _picked:
 		siege.deploy(_picked, c)
 
 
@@ -163,7 +160,7 @@ func _refresh_deployment() -> void:
 	for ship in siege.pod_ships:
 		_deploy_count.text += "\n%s drop pods: %d of %d used" % [ship.name, siege.pods_used(ship), ship.drop_pods()]
 	_begin_button.disabled = out == 0
-	_hint.text = "Click a squad, then a blue cell to place it. Right-click a squad on the map to hold it back."
+	_hint.text = "Left-click a squad, then right-click a blue cell to place it. Right-click a squad on the map to hold it back."
 	if not siege.pod_ships.is_empty():
 		_hint.text += " Squads aboard a ship with drop pods can also land on any amber cell."
 	for child in _squad_list.get_children():

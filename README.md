@@ -93,10 +93,10 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   or drag on the grid to paint terrain or place units for any side;
   right-click removes a unit. Order squads get the specialist picked under their
   brushes. Random terrain, resize, and save/load one layout.
-- **Battle:** Start battle. The Order and Levy move first. Click a unit to see
+- **Battle:** Start battle. The Order and Levy move first. Left-click a unit to see
   where it can move (blue) and which enemies it can attack (red ring, labelled
-  with the figures it would kill, ✕ if it would wipe them out); click to move,
-  then click a target to attack. Squads with a Strainkeeper heal a green-ringed ally on
+  with the figures it would kill, ✕ if it would wipe them out); right-click a
+  cell to move there or a target to attack. Squads with a Strainkeeper heal a green-ringed ally on
   right-click. Space ends the turn. The AI plays the enemy by default; tick the
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
@@ -128,7 +128,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Morale:** raiders at half strength and Vashari down to a third lose their
   nerve. Unless they see a good trade, they run for their own side, top or
   bottom edge under a white flag, and leave the field on the turn after they
-  reach it. Cornered, they fight. The Bloom never flees, nor do the Order and
+  reach it. Once running they never rejoin the battle, but
+  cornered, they fight. The Bloom never flees, nor do the Order and
   the Levy. The breaking point is `breaks_at` in `data/combat.json`.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 3 to 10, cannot fire after
@@ -153,8 +154,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   carrying a cohort arrives at one, the deployment dialogue opens. "Not now"
   closes it; "Deploy for battle" on the world card opens it again.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
-  ground) musters into squads by its cohort's makeup. Click a squad, then a
-  blue cell in the landing zone; right-click holds a squad in reserve, out of
+  ground) musters into squads by its cohort's makeup. Left-click a squad, then
+  right-click a blue cell in the landing zone; right-clicking a squad holds it in reserve, out of
   danger. Squads aboard a ship with drop pods can also land on any amber cell.
   The Levy garrison is on the field but can't be moved or deployed. Bigger
   worlds have a bigger garrison; tiny or disloyal ones have none.

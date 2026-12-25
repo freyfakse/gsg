@@ -40,11 +40,15 @@ func _initialize() -> void:
 	sb._play_click(mover.cell, MOUSE_BUTTON_LEFT)
 	check(sb._view.selected == mover, "clicking a unit selects it")
 	var from := mover.cell
+	var free: Vector2i = sb._view.move_cells.keys().filter(func(c): return sb.battle.unit_at(c) == null)[0]
+	sb._play_click(free, MOUSE_BUTTON_LEFT)
+	check(not mover.has_moved and sb._view.selected == null, "left-click only selects")
+	sb._play_click(from, MOUSE_BUTTON_LEFT)
 	for c in sb._view.move_cells:
 		if c != mover.cell:
-			sb._play_click(c, MOUSE_BUTTON_LEFT)
+			sb._play_click(c, MOUSE_BUTTON_RIGHT)
 			break
-	check(mover.has_moved, "clicking a blue cell moves the unit")
+	check(mover.has_moved, "right-clicking a blue cell moves the unit")
 	var animator := sb._view.animator
 	check(animator.is_playing() and animator.cell_of(mover) == Vector2(from), "the unit sets off from its old cell")
 	for i in 200:
