@@ -31,9 +31,11 @@ strategy game: design doc").
   procedurally drawn planets (`shaders/planet.gdshader`, looks picked per world
   type in `scripts/ui/planet_look.gd`). The arc around a world shows its
   threat (orange raiders, violet Vashari, green Bloom, which also spreads
-  across the planet's surface). Banners in your colours under a world are cohorts on the ground; small
-  arrowheads around a world are your ships in orbit, with a pip per cohort aboard.
-  Solid lanes are gates (1 month), dashed lanes use ships' own drives (slower).
+  across the planet's surface). Banners in your colours under a world are cohorts on the ground; the
+  ships beside a world are yours in orbit, with a small banner per cohort aboard.
+  Glowing lanes with traffic on them run between gates (1 month), dotted lanes
+  use ships' own drives (slower). The ship is drawn in `assets/ships/`, the sky in
+  `shaders/starfield.gdshader`.
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:
   - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.

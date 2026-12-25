@@ -74,6 +74,7 @@ func close_page() -> bool:
 # --- Layout ------------------------------------------------------------------
 
 func _build() -> void:
+	add_child(SectorMap.make_sky())
 	_map = SectorMap.new()
 	_map.state = state
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

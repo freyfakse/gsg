@@ -1,9 +1,10 @@
 class_name SectorMap
 extends Control
-## Draws the Reach as simple shapes: worlds are squares, cohorts are small
-## squares in the order's colours.
+## Draws the Reach: worlds, the lanes between them, ships and cohorts, in the
+## order's colours. The sky behind it is a separate node, see make_sky().
 ##
-## Ships orbit their worlds as small arrowheads; cohorts on the ground stand
+## Gate lanes glow, with traffic running between a gate at either end; drive
+## lanes are bare dots. Ships orbit their worlds; cohorts on the ground stand
 ## under their world as banners. Left-click a ship or cohort to select it,
 ## left-click a world to inspect it, and right-click a world to send the
 ## selected ship (or the ship carrying the selected cohort) there.
@@ -18,9 +19,15 @@ const MAP_SIZE := Vector2(1000, 600)
 const PLANET_SIZE := 78.0
 const COHORT_SIZE := 14.0
 
-const BACKGROUND := Color(0.07, 0.08, 0.1)
-const LANE_GATE := Color(0.55, 0.65, 0.8, 0.8)
-const LANE_DRIVE := Color(0.45, 0.5, 0.6, 0.45)
+const SHIP_LENGTH := 46.0
+const LANE_GATE := Color(0.45, 0.72, 1.0)
+const LANE_DRIVE := Color(0.72, 0.76, 0.85, 0.4)
+## From a world's edge to its gates, clear of the rings around it.
+const GATE_DISTANCE := 27.0
+const GATE_METAL := Color(0.72, 0.76, 0.82)
+const ENGINE := Color(1.0, 0.72, 0.35)
+## Pixels a second that traffic moves along the gate lanes.
+const TRAFFIC_SPEED := 26.0
 const THREAT_COLOURS := {
 	"bloom": Color(0.55, 0.8, 0.25),
 	"vashari": Color(0.6, 0.45, 0.9),
@@ -39,6 +46,8 @@ var _ship_rects: Dictionary = {}
 var _hover_world: String = ""
 ## World id -> ColorRect drawing that world's planet shader.
 var _planets: Dictionary = {}
+## Seconds since the map opened, for whatever moves on it.
+var _time: float = 0.0
 
 
 func _ready() -> void:
@@ -51,6 +60,23 @@ func _ready() -> void:
 			planet.material = PlanetLook.make_material(world)
 			add_child(planet)
 			_planets[world.id] = planet
+
+
+## The stars and nebulae to put behind the map and whatever is next to it.
+static func make_sky() -> ColorRect:
+	var sky := ColorRect.new()
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/starfield.gdshader")
+	sky.material = m
+	return sky
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if is_visible_in_tree():
+		queue_redraw()
 
 
 func _map_scale() -> float:
@@ -85,7 +111,6 @@ func _to_screen(p: Vector2) -> Vector2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	_cohort_rects.clear()
 	_ship_rects.clear()
 	if state == null:
@@ -94,15 +119,7 @@ func _draw() -> void:
 	var sector := state.sector
 
 	for lane in sector.lanes:
-		var a := _to_screen(sector.get_world(lane["a"]).position)
-		var b := _to_screen(sector.get_world(lane["b"]).position)
-		if lane["kind"] == Sector.GATE:
-			draw_line(a, b, LANE_GATE, 2.0, true)
-		else:
-			draw_dashed_line(a, b, LANE_DRIVE, 1.5, 8.0)
-		var mid := (a + b) / 2.0
-		draw_string(font, mid + Vector2(4, -4), "%d mo" % sector.lane_months(lane),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT_DIM)
+		_draw_lane(lane, font)
 
 	for world in sector.all_worlds():
 		_draw_world(world, font)
@@ -112,6 +129,79 @@ func _draw() -> void:
 			_draw_travelling_ship(ship, font)
 
 	_draw_move_preview(font)
+
+
+## A world's name goes over it, unless a lane comes in from straight above.
+func _label_below(world: World) -> bool:
+	for lane in state.sector.lanes:
+		if world.id in [lane["a"], lane["b"]]:
+			var other := state.sector.get_world(lane["b"] if lane["a"] == world.id else lane["a"])
+			if absf((other.position - world.position).angle_to(Vector2.UP)) < deg_to_rad(28):
+				return true
+	return false
+
+
+func _draw_lane(lane: Dictionary, font: Font) -> void:
+	var from := state.sector.get_world(lane["a"])
+	var to := state.sector.get_world(lane["b"])
+	var a := _to_screen(from.position)
+	var b := _to_screen(to.position)
+	var along := (b - a).normalized()
+	a += along * (_planet_radius(from) + GATE_DISTANCE)
+	b -= along * (_planet_radius(to) + GATE_DISTANCE)
+	var length := a.distance_to(b)
+	if lane["kind"] == Sector.GATE:
+		draw_line(a, b, Color(LANE_GATE, 0.10), 9.0, true)
+		draw_line(a, b, Color(LANE_GATE, 0.20), 4.0, true)
+		draw_line(a, b, Color(LANE_GATE, 0.65), 1.2, true)
+		# Traffic keeps to its side of the lane, one way and the other.
+		var side := along.orthogonal() * 2.2
+		var gap := 74.0
+		for i in int(length / gap) + 1:
+			var at := fposmod(i * gap + _time * TRAFFIC_SPEED, length)
+			var fade := clampf(minf(at, length - at) / 14.0, 0.0, 1.0)
+			_draw_mote(a + along * at + side, along, fade)
+			_draw_mote(b - along * at - side, -along, fade)
+		_draw_gate(a, along)
+		_draw_gate(b, along)
+	else:
+		var at := 4.0
+		while at < length:
+			draw_circle(a + along * at, 1.1, LANE_DRIVE)
+			at += 9.0
+	# The travel time, on a dark plate so the lane doesn't run through it.
+	var text := "%d mo" % state.sector.lane_months(lane)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var mid := (a + b) / 2.0
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.05, 0.06, 0.1, 0.85)
+	plate.set_corner_radius_all(7)
+	draw_style_box(plate, Rect2(mid - Vector2(width / 2.0 + 6, 8), Vector2(width + 12, 16)))
+	draw_string(font, mid + Vector2(-width / 2.0, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		LANE_GATE.lightened(0.45) if lane["kind"] == Sector.GATE else TEXT_DIM)
+
+
+## A ship too small to make out, somewhere on a gate lane.
+func _draw_mote(at: Vector2, along: Vector2, fade: float) -> void:
+	draw_line(at - along * 7.0, at, Color(LANE_GATE, 0.5 * fade), 1.5, true)
+	draw_circle(at, 1.5, Color(0.92, 0.97, 1.0, fade))
+
+
+## A gate: a ring standing across its lane.
+func _draw_gate(at: Vector2, along: Vector2) -> void:
+	var pulse := 0.75 + 0.25 * sin(_time * 2.0 + at.x)
+	draw_set_transform(at, along.angle(), Vector2(0.42, 1.0))
+	draw_circle(Vector2.ZERO, 8.0, Color(LANE_GATE, 0.30 * pulse))
+	draw_arc(Vector2.ZERO, 8.0, 0, TAU, 24, Color(0.05, 0.06, 0.1), 4.5, true)
+	draw_arc(Vector2.ZERO, 8.0, 0, TAU, 24, GATE_METAL, 2.2, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+## Text with a dark edge, so it reads on any sky.
+func _label(font: Font, centre: Vector2, text: String, font_size: int, colour: Color) -> void:
+	var at := centre - Vector2(120, 0)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 240, font_size, 5, Color(0.03, 0.04, 0.07, 0.85))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 240, font_size, colour)
 
 
 ## The ship that a right-click would move: the selected one, or the one
@@ -136,8 +226,7 @@ func _draw_move_preview(font: Font) -> void:
 	var a := _to_screen(state.sector.get_world(ship.location).position)
 	var b := _to_screen(state.sector.get_world(_hover_world).position)
 	draw_dashed_line(a, b, Color(1, 1, 1, 0.7), 2.0, 6.0)
-	draw_string(font, b + Vector2(18, 24), "Right-click: %d months" % months,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	_label(font, b + Vector2(0, _planet_radius(state.sector.get_world(_hover_world)) + 66), "Right-click: %d months" % months, 13, Color.WHITE)
 
 
 func _draw_world(world: World, font: Font) -> void:
@@ -155,18 +244,22 @@ func _draw_world(world: World, font: Font) -> void:
 	if world.id == selected_world:
 		draw_arc(p, rad + 18, 0, TAU, 48, Color.WHITE, 1.5, true)
 
-	draw_string(font, p + Vector2(-60, -rad - 22), world.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, TEXT)
+	var below := _label_below(world)
+	_label(font, p + Vector2(0, rad + 34 if below else -rad - 22), world.name, 15, TEXT)
 	var sub := world.threat_label()
 	if world.recruiting and not world.in_bloom:
 		sub += " · recruits"
-	draw_string(font, p + Vector2(-70, -rad - 38), sub, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, TEXT_DIM)
+	var sub_colour := TEXT_DIM
+	if world.in_bloom or world.has_threat():
+		sub_colour = THREAT_COLOURS[World.THREAT_BLOOM if world.in_bloom else world.threat_kind].lightened(0.25)
+	_label(font, p + Vector2(0, rad + 49 if below else -rad - 39), sub, 11, sub_colour)
 
-	# Ships in orbit, spaced around the right side of the planet.
+	# Ships in orbit, spread evenly about the right side of the planet.
 	var orbit := state.ships_at(world.id)
 	for i in orbit.size():
-		var angle := -0.9 + i * 0.45
-		var sp := p + Vector2(cos(angle), sin(angle)) * (rad + 24)
-		_draw_ship(orbit[i], sp, Vector2.UP.rotated(angle + PI / 2.0), font)
+		var reach := rad + 38
+		var angle := (i - (orbit.size() - 1) / 2.0) * minf(1.1 * SHIP_LENGTH / reach, TAU / orbit.size())
+		_draw_ship(orbit[i], p + Vector2.from_angle(angle) * reach, Vector2.from_angle(angle + PI / 2.0), false)
 
 	var here: Array[Cohort] = []
 	for c in state.cohorts_on_ground(world.id):
@@ -177,7 +270,7 @@ func _draw_world(world: World, font: Font) -> void:
 	var step := COHORT_SIZE + 6
 	var row_width := mini(here.size(), per_row) * step
 	for i in here.size():
-		var cp := Vector2(p.x - row_width / 2.0 + (i % per_row) * step, p.y + rad + 14 + floori(i / float(per_row)) * (COHORT_SIZE + 20))
+		var cp := Vector2(p.x - row_width / 2.0 + (i % per_row) * step, p.y + rad + (56 if below else 14) + floori(i / float(per_row)) * (COHORT_SIZE + 20))
 		_draw_cohort_marker(here[i], cp, font)
 
 
@@ -204,29 +297,30 @@ func _draw_cohort_marker(c: Cohort, top_left: Vector2, font: Font) -> void:
 	draw_string(font, top_left + Vector2(0, h + 11), str(c.number), HORIZONTAL_ALIGNMENT_CENTER, w, 10, TEXT)
 
 
-## A ship is a small arrowhead in the order's colours, with a pip for each
-## cohort aboard.
-func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, font: Font) -> void:
-	var f := facing.normalized()
-	var side := Vector2(-f.y, f.x)
-	var size_px := 11.0
-	var points := PackedVector2Array([
-		centre + f * size_px,
-		centre - f * size_px * 0.7 + side * size_px * 0.65,
-		centre - f * size_px * 0.35,
-		centre - f * size_px * 0.7 - side * size_px * 0.65,
-	])
-	draw_colored_polygon(points, state.order.colour.lightened(0.15))
-	var outline := points.duplicate()
-	outline.append(points[0])
-	draw_polyline(outline, Color(0, 0, 0, 0.6), 1.0, true)
-	var r := Rect2(centre - Vector2(size_px, size_px), Vector2(size_px * 2, size_px * 2))
-	_ship_rects[ship.id] = r
+## A ship in the order's colours, with a small banner over it for each cohort
+## aboard.
+func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, under_way: bool) -> void:
+	var half := SHIP_LENGTH / 2.0
 	if ship.id == selected_ship or (selected_ship == 0 and active_ship() == ship):
-		draw_arc(centre, size_px + 4, 0, TAU, 24, Color.WHITE, 1.5, true)
+		draw_circle(centre, half + 5, Color(1, 1, 1, 0.10))
+		draw_arc(centre, half + 5, 0, TAU, 32, Color.WHITE, 1.5, true)
+	var f := facing.normalized()
+	var flicker := 0.85 + 0.15 * sin(_time * 17.0 + ship.id * 2.0)
+	if under_way:
+		for i in 14:
+			draw_circle(centre - f * (half + i * 5.0), 3.4 - i * 0.2, Color(ENGINE, 0.42 * (1.0 - i / 14.0) * flicker))
+	draw_circle(centre - f * half * 0.95, 4.0 if under_way else 2.4, Color(ENGINE, 0.8 * flicker))
+	# Drawn at twice the size, since turning it blurs it.
+	var tex := Sprites.ship("cruiser", int(SHIP_LENGTH), state.order.colour)
+	draw_set_transform(centre, facing.angle(), Vector2(0.5, 0.5))
+	draw_texture(tex, -tex.get_size() / 2.0)
+	draw_set_transform(Vector2.ZERO)
+	_ship_rects[ship.id] = Rect2(centre - Vector2(half, half), Vector2(half, half) * 2.0)
 	var aboard := state.order.cohorts_aboard(ship)
 	for i in aboard.size():
-		draw_rect(Rect2(centre + Vector2(size_px + 3 + i * 6, -3), Vector2(4, 6)), Color(1, 0.85, 0.5) if aboard[i].number == 1 else Color.WHITE)
+		var at := centre + Vector2((i - (aboard.size() - 1) / 2.0) * 9.0 - 3.0, -half - 8.0)
+		var flag := PackedVector2Array([at, at + Vector2(6, 0), at + Vector2(6, 9), at + Vector2(3, 6.5), at + Vector2(0, 9)])
+		draw_colored_polygon(flag, Color(1, 0.85, 0.5) if aboard[i].number == 1 else Color.WHITE)
 
 
 func _draw_travelling_ship(ship: Ship, font: Font) -> void:
@@ -234,10 +328,11 @@ func _draw_travelling_ship(ship: Ship, font: Font) -> void:
 	var b := _to_screen(state.sector.get_world(ship.destination).position)
 	var t := 1.0 - float(ship.months_to_arrive) / maxf(1.0, float(ship.travel_total))
 	t = clampf(t, 0.15, 0.85)
-	draw_dashed_line(a, b, state.order.colour, 1.5, 4.0)
-	_draw_ship(ship, a.lerp(b, t), b - a, font)
-	draw_string(font, a.lerp(b, t) + Vector2(-60, 26), "%s · %d mo" % [ship.name, ship.months_to_arrive],
-		HORIZONTAL_ALIGNMENT_CENTER, 120, 10, TEXT_DIM)
+	var at := a.lerp(b, t)
+	draw_line(a, at, Color(state.order.colour, 0.35), 2.0, true)
+	draw_dashed_line(at, b, Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
+	_draw_ship(ship, at, b - a, true)
+	_label(font, at + Vector2(0, -SHIP_LENGTH / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
 
 
 func _gui_input(event: InputEvent) -> void:
