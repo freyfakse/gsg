@@ -92,10 +92,20 @@ Font License.
 ### The shipyard
 
 On the Fleet page. **Ships** lists the fleet, where a selected ship can be refitted
-or decommissioned; **Order a new ship** designs one from scratch. A bare hull costs 600 credits and 100 materiel
-and takes 6 months; the ship joins the fleet at home when it is done.
+or decommissioned; **Order a new ship** designs one from scratch. A new ship joins the
+fleet at home when it is done.
 
-- **Fittings:** each ship has 3 slots, and the same fitting can be taken more
+- **Types:** a corvette, a cruiser or a capital ship. The type can't be changed later.
+
+  | Type | Carries | Fittings | Bare hull | Drive lanes |
+  | --- | --- | --- | --- | --- |
+  | Corvette | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
+  | Cruiser | 120 | 3 | 600 credits, 100 materiel, 6 months | 2 months |
+  | Capital ship | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
+
+  Gates take every ship through in a month. With a ship selected, the map shows
+  how long each lane takes it. Orders start with cruisers.
+- **Fittings:** each type has its number of slots, and the same fitting can be taken more
   than once. Each adds to the price and 2 months to the work. Extra stowage
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
   battle anywhere on the map. A Stormcraft bay (400 credits, 120 materiel, 3
@@ -107,8 +117,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Decommissioning** a ship at home with nobody aboard gives back half its
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
-- **Tuning:** fittings are in `scripts/core/ship.gd`, hull price and time at the
-  top of `scripts/core/game_state.gd`.
+- **Tuning:** ship types and fittings are at the top of `scripts/core/ship.gd`.
 
 ### Combat sandbox
 
