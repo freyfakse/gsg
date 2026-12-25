@@ -16,6 +16,7 @@ var _status: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = UiKit.theme()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -23,13 +24,12 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460, 0)
-	panel.add_theme_stylebox_override("panel", GameScreen._panel_style())
+	var panel := FramedPanel.new()
+	panel.custom_minimum_size = Vector2(440, 0)
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
+		margin.add_theme_constant_override("margin_" + side, 12)
 	panel.add_child(margin)
 	_panel_box = VBoxContainer.new()
 	_panel_box.add_theme_constant_override("separation", 10)
@@ -47,9 +47,10 @@ func _clear() -> void:
 
 
 func _title(text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 26)
+	if state:
+		var crest := UiKit.icon("crest", 88, state.order.colour)
+		_panel_box.add_child(crest)
+	var l := UiKit.label(text, "Title")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel_box.add_child(l)
 
@@ -66,7 +67,7 @@ func _button(text: String, action: Callable) -> Button:
 func _add_status() -> void:
 	_status = Label.new()
 	_status.visible = false
-	_status.modulate = Color(1, 1, 1, 0.7)
+	_status.theme_type_variation = "Dim"
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel_box.add_child(_status)
 
@@ -79,7 +80,7 @@ func _set_status(text: String) -> void:
 func show_main() -> void:
 	_clear()
 	_title("Paused")
-	_button("Resume", func(): resume_requested.emit())
+	_button("Resume", func(): resume_requested.emit()).theme_type_variation = "PrimaryButton"
 	_button("Save campaign", show_save)
 	_button("Load campaign", show_load)
 	_button("New campaign", func(): new_campaign_requested.emit())

@@ -26,8 +26,9 @@ var _ai_queue: Array[int] = []
 
 
 func _ready() -> void:
+	theme = UiKit.theme()
 	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.08, 0.1)
+	bg.color = UiKit.INK
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -49,7 +50,7 @@ func _ready() -> void:
 	middle.add_child(_view)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.modulate = Color(1, 1, 1, 0.55)
+	_hint.theme_type_variation = "Caption"
 	_hint.custom_minimum_size = Vector2(0, 28)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	middle.add_child(_hint)
@@ -82,20 +83,12 @@ func _refresh() -> void:
 func _panel(width: float) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(width, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.11, 0.12, 0.15)
-	sb.border_color = Color(0.3, 0.33, 0.4)
-	sb.set_content_margin_all(12)
-	p.add_theme_stylebox_override("panel", sb)
+	p.theme_type_variation = "SidePanel"
 	return p
 
 
 func _heading(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 15)
-	l.modulate = Color(0.85, 0.75, 0.5)
-	return l
+	return UiKit.label(text, "Heading")
 
 
 func _button(text: String, cb: Callable) -> Button:
@@ -113,10 +106,10 @@ func _build_play_box() -> VBoxContainer:
 	_play_box.add_theme_constant_override("separation", 6)
 	_play_box.visible = false
 	_turn_label = Label.new()
-	_turn_label.add_theme_font_size_override("font_size", 18)
+	_turn_label.theme_type_variation = "Heading"
 	_play_box.add_child(_turn_label)
 	_end_turn_button = _button("End turn (Space)", _end_turn)
-	_end_turn_button.custom_minimum_size = Vector2(0, 36)
+	_end_turn_button.theme_type_variation = "PrimaryButton"
 	_play_box.add_child(_end_turn_button)
 	_unload_button = _button("Set down squad", _show_landing)
 	_unload_button.tooltip_text = "Shows where the selected Stormcraft can set down the squad aboard."

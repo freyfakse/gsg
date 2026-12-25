@@ -31,6 +31,13 @@ static func ground_colours(world: World) -> Array[Color]:
 	return out
 
 
+## How much of its surface the Bloom has covered, 0 to 1.
+static func bloom_cover(world: World) -> float:
+	if world.in_bloom:
+		return 0.95
+	return world.threat / 100.0 * 0.6 if world.threat_kind == World.THREAT_BLOOM else 0.0
+
+
 static func _seed_of(world: World) -> float:
 	return float(abs(world.id.hash()) % 1000) / 37.0
 

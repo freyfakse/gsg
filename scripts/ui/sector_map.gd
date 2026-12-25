@@ -101,12 +101,7 @@ func _update_planet(world: World) -> void:
 	var px := PLANET_SIZE * _map_scale() * PlanetLook.size_factor(world)
 	planet.size = Vector2(px, px)
 	planet.position = _to_screen(world.position) - planet.size / 2.0
-	var bloom := 0.0
-	if world.in_bloom:
-		bloom = 0.95
-	elif world.threat_kind == World.THREAT_BLOOM:
-		bloom = world.threat / 100.0 * 0.6
-	(planet.material as ShaderMaterial).set_shader_parameter("bloom", bloom)
+	(planet.material as ShaderMaterial).set_shader_parameter("bloom", PlanetLook.bloom_cover(world))
 
 
 func _to_screen(p: Vector2) -> Vector2:

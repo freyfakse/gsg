@@ -9,6 +9,7 @@ extends RefCounted
 
 const UNIT_DIR := "res://assets/units/"
 const SHIP_DIR := "res://assets/ships/"
+const ICON_DIR := "res://assets/icons/"
 const TERRAIN_DIR := "res://assets/terrain/"
 const SIDE_MAIN := "#ff00ff"
 const SIDE_LIGHT := "#ff80ff"
@@ -32,6 +33,11 @@ static func ship(hull: String, height: int, colour: Color) -> Texture2D:
 
 static func terrain(prop: String, height: int) -> Texture2D:
 	return _texture(TERRAIN_DIR + prop + ".svg", height, Color.WHITE, false)
+
+
+## A symbol for the interface, all in one colour.
+static func icon(symbol: String, height: int, colour := Color.WHITE) -> Texture2D:
+	return _texture(ICON_DIR + symbol + ".svg", height, colour, false)
 
 
 static func _texture(path: String, height: int, colour: Color, flipped: bool) -> Texture2D:
