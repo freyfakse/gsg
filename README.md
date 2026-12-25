@@ -53,12 +53,13 @@ strategy game: design doc").
 ### Custom squads and cohorts
 
 - **Squad designs** (Army page): pick a squad type, its weapons and an attached
-  specialist, and name it. A Strainkeeper lets the squad heal, an Artificer adds
-  armour, a Signal-Adept adds range, a Warden adds melee power. The specialist
+  specialist, and name it. A Strainkeeper lets the squad heal instead of
+  attacking, an Artificer adds armour, a Signal-Adept adds range, a Warden adds melee power. The specialist
   is one of the squad's eight.
 - **Makeup** (Army page, Cohorts): plan how many squads of each design a cohort
   fields, up to 7 (14 for the First Cohort) beside its Captain. Without a plan,
-  squads form by what each warrior is trained for.
+  squads form by what each warrior is trained for, and Strainkeepers go one to
+  a line squad.
 - **Retraining:** warriors retrain to fit the plan, 4 a month per cohort, and
   novices join in the roles it lacks. Strainkeepers can't be retrained.
 - **Weapons** cost materiel once per squad and then belong to the cohort. Until
@@ -90,11 +91,12 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike,
   Empty field) or start from scratch. Pick a brush on the left and left-click
   or drag on the grid to paint terrain or place units for any side;
-  right-click removes a unit. Random terrain, resize, and save/load one layout.
+  right-click removes a unit. Order squads get the specialist picked under their
+  brushes. Random terrain, resize, and save/load one layout.
 - **Battle:** Start battle. The Order and Levy move first. Click a unit to see
   where it can move (blue) and which enemies it can attack (red ring, labelled
   with the figures it would kill, ✕ if it would wipe them out); click to move,
-  then click a target to attack. Strainkeepers heal a green-ringed ally on
+  then click a target to attack. Squads with a Strainkeeper heal a green-ringed ally on
   right-click. Space ends the turn. The AI plays the enemy by default; tick the
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
@@ -110,7 +112,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells
-  +15% damage. The Levy brings platoons of 24 frail troopers and squadrons of
+  +15% damage. The Levy brings platoons of 25 frail troopers and squadrons of
   4 vehicles.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 3 to 10, cannot fire after

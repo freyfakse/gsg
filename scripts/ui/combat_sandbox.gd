@@ -19,6 +19,8 @@ var _edit_box: VBoxContainer
 var _start_button: Button
 var _preset: OptionButton
 var _width: SpinBox
+## Attached to Order squads as they are placed, "" for none.
+var _specialist: String = ""
 var _height: SpinBox
 
 
@@ -96,6 +98,8 @@ func _build_left() -> Control:
 		_edit_box.add_child(ugrid)
 		for t in data.unit_ids_for_side(side):
 			ugrid.add_child(_brush_button("unit:" + t, data.units[t]["name"], data.colour_of_side(side), t))
+		if side == "order":
+			_edit_box.add_child(_specialist_choice(data))
 	_edit_box.add_child(_heading("Remove"))
 	_edit_box.add_child(_brush_button(ERASE, "Eraser", Color(0.4, 0.4, 0.45)))
 
@@ -108,6 +112,18 @@ func _build_left() -> Control:
 		if b.get_meta("brush") == _brush:
 			b.button_pressed = true
 	return panel
+
+
+func _specialist_choice(data: CombatData) -> OptionButton:
+	var b := OptionButton.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Attached to the Order squads you place. Captains have their own retinue."
+	b.add_item("No specialist")
+	var ids := data.specialists.keys()
+	for id in ids:
+		b.add_item("With %s" % data.specialists[id]["name"])
+	b.item_selected.connect(func(i): _specialist = ids[i - 1] if i > 0 else "")
+	return b
 
 
 func _spin(lo: int, hi: int, v: int) -> SpinBox:
@@ -211,7 +227,8 @@ func _paint(c: Vector2i, button: int) -> void:
 				var existing := battle.unit_at(c + Vector2i(dx, dy))
 				if existing:
 					battle.remove_unit(existing)
-		battle.add_unit(type, c)
+		var takes_expert: bool = battle.data.units[type]["side"] == "order" and type != "captain"
+		battle.add_unit(type, c, _specialist if takes_expert else "")
 	else:
 		battle.set_terrain(c, _brush)
 

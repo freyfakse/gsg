@@ -22,9 +22,10 @@ static func take_turn(battle: Battle) -> void:
 
 
 static func act(battle: Battle, u: BattleUnit) -> void:
-	if _try_heal(battle, u):
-		return
 	var here := _best_attack_from(battle, u, u.cell)
+	# A squad with a good shot takes it rather than tend the wounded.
+	if here["score"] < u.heal_amount(battle.data) and _try_heal(battle, u):
+		return
 	if u.is_indirect():
 		# Artillery cannot fire after moving: shoot if it can, else reposition.
 		if here["target"] != null:

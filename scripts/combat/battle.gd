@@ -145,8 +145,9 @@ func make_unit(type: String) -> BattleUnit:
 	return u
 
 
-func add_unit(type: String, c: Vector2i) -> BattleUnit:
+func add_unit(type: String, c: Vector2i, specialist: String = "") -> BattleUnit:
 	var u := BattleUnit.create(data, type)
+	u.fit_out(data, "", specialist)
 	u.cell = c
 	if not is_free_for(u, c):
 		return null
@@ -627,6 +628,11 @@ static func from_dict(d: Dictionary, combat_data: CombatData = null) -> Battle:
 	var b := create(int(d["width"]), int(d["height"]), combat_data)
 	b.terrain.assign(d["terrain"])
 	for ud in d["units"]:
+		if ud["type"] == "strainkeeper":
+			# Older layouts had Strainkeepers as a unit of their own.
+			ud = ud.duplicate()
+			ud["type"] = "line"
+			ud["specialist"] = "strainkeeper"
 		if b.data.units.has(ud["type"]):
 			b.units.append(BattleUnit.from_dict(b.data, ud))
 	b._next_id = int(d.get("next_id", b.units.size() + 1))

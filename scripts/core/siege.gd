@@ -10,7 +10,7 @@ extends RefCounted
 ## Columns squads look for a place in when deployed automatically, best first.
 const PREFERRED_COLUMNS := {
 	"line": [3, 2, 1, 0], "assault": [3, 2, 1, 0], "scout": [2, 3, 1, 0],
-	"captain": [2, 1, 3, 0], "strainkeeper": [1, 2, 0, 3], "heavy": [0, 1, 2, 3],
+	"captain": [2, 1, 3, 0], "heavy": [0, 1, 2, 3],
 }
 
 var world: World

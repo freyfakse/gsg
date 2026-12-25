@@ -303,6 +303,10 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 	# The Captain leads a retinue of ordinary warriors.
 	var type := "line" if u.type_id == "captain" and index > 0 else u.type_id
 	var tex := Sprites.unit(type, roundi(height), col, facing_left)
+	if index == 0 and u.specialist_id != "":
+		# An attached specialist stands out, if somebody has drawn one.
+		var expert := Sprites.unit(u.specialist_id, roundi(height), col, facing_left)
+		tex = expert if expert else tex
 	if tex == null:
 		var side := height * 0.6
 		draw_shape(self, battle.data.unit_shape(u.type_id), Rect2(feet - Vector2(side * 0.5, side), Vector2(side, side)), col * shade)

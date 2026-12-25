@@ -50,11 +50,7 @@ static func targets(c: Cohort, designs: Array[SquadDesign], warriors: int) -> Di
 		if d.specialist != "":
 			out[d.specialist_role()] += 1
 			size -= 1
-		if d.type == "strainkeeper":
-			out[Warrior.Role.STRAINKEEPER] += 1
-			out[Warrior.Role.LINE] += size - 1
-		else:
-			out[SquadDesign.TYPE_ROLES[d.type]] += size
+		out[SquadDesign.TYPE_ROLES[d.type]] += size
 	return out
 
 
@@ -186,31 +182,29 @@ static func _take_retinue(fit: Array, pools: Dictionary, wanted: Dictionary) -> 
 
 static func _fill_plan(c: Cohort, designs: Array[SquadDesign], pools: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var line: Array = pools[Warrior.Role.LINE]
 	var attached := {}  # index in `out` -> specialist Warrior
 	for d in planned(c, designs):
 		var squad := _squad(d.type, d.name, [])
 		var expert: Array = _take(pools[d.specialist_role()], 1) if d.specialist != "" else []
 		var room := SQUAD_SIZE - expert.size()
-		if d.type == "strainkeeper":
-			squad["warriors"] = _take(pools[Warrior.Role.STRAINKEEPER], 1)
-			if squad["warriors"].is_empty():
-				if not expert.is_empty():
-					pools[d.specialist_role()].append_array(expert)
-				continue
-			squad["warriors"].append_array(_take(line, room - 1))
-		else:
-			var pool: Array = pools[SquadDesign.TYPE_ROLES[d.type]]
-			if d.type != "line" and mini(pool.size(), room) + expert.size() < MIN_SPECIAL_SQUAD:
-				if not expert.is_empty():
-					pools[d.specialist_role()].append_array(expert)
-				continue
-			squad["warriors"] = _take(pool, room)
+		var pool: Array = pools[SquadDesign.TYPE_ROLES[d.type]]
+		if d.type != "line" and mini(pool.size(), room) + expert.size() < MIN_SPECIAL_SQUAD:
+			if not expert.is_empty():
+				pools[d.specialist_role()].append_array(expert)
+			continue
+		squad["warriors"] = _take(pool, room)
 		if not expert.is_empty():
 			attached[out.size()] = expert[0]
 			squad["specialist"] = d.specialist
 		squad["weapon"] = d.weapon
 		out.append(squad)
+
+	# Strainkeepers the plan has no post for go with squads that have room.
+	var keepers: Array = pools[Warrior.Role.STRAINKEEPER]
+	for i in out.size():
+		if not keepers.is_empty() and not attached.has(i) and out[i]["warriors"].size() < SQUAD_SIZE:
+			attached[i] = _take(keepers, 1)[0]
+			out[i]["specialist"] = "strainkeeper"
 
 	# Anyone can stand in the line: other roles' leftovers fill its gaps.
 	for i in out.size():
@@ -255,11 +249,12 @@ static func _fill_rest(pools: Dictionary, out: Array[Dictionary]) -> void:
 		while pool.size() >= MIN_SPECIAL_SQUAD:
 			out.append(_squad(ROLE_SQUADS[role], "", _take(pool, SQUAD_SIZE)))
 		line.append_array(pool)
-	# A cohort has only a keeper or two, so line warriors fill out their squad.
+	# Strainkeepers go one to a line squad while there are any.
 	var keepers: Array = pools[Warrior.Role.STRAINKEEPER]
-	while not keepers.is_empty():
-		var squad := _take(keepers, SQUAD_SIZE)
-		squad.append_array(_take(line, SQUAD_SIZE - squad.size()))
-		out.append(_squad("strainkeeper", "", squad))
-	while not line.is_empty():
-		out.append(_squad("line", "", _take(line, SQUAD_SIZE)))
+	while not line.is_empty() or not keepers.is_empty():
+		var keeper := _take(keepers, 1)
+		var squad := _squad("line", "", _take(line, SQUAD_SIZE - keeper.size()))
+		if not keeper.is_empty():
+			squad["warriors"].append_array(keeper)
+			squad["specialist"] = "strainkeeper"
+		out.append(squad)

@@ -569,7 +569,7 @@ func test_every_plan_gives_every_fit_warrior_one_place() -> void:
 	designs[0].specialist = "warden"
 	designs[1].specialist = "strainkeeper"
 	designs[3].specialist = "artificer"
-	designs[4].specialist = "signal_adept"
+	gs.add_design().specialist = "signal_adept"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 200:
@@ -595,6 +595,23 @@ func test_every_plan_gives_every_fit_warrior_one_place() -> void:
 			check(false, "plan %d leaves nobody out: %d of %d" % [i, seen.size(), c.fit_strength()])
 			return
 	check(true, "every plan gives every fit warrior one place")
+
+
+func test_strainkeepers_are_attached_to_squads() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var c := full_cohort(gs)
+	var with_keeper := func(squads: Array[Dictionary]) -> Array:
+		return squads.filter(func(s): return s["specialist"] == "strainkeeper")
+	var found: Array = with_keeper.call(CohortPlan.muster(c, gs.order.designs))
+	check(found.size() == 1 and found[0]["type"] == "line" and found[0]["warriors"].size() > 1, "without a plan the keeper joins a line squad")
+	gs.plan_squads(c, gs.order.designs[0], 7)
+	found = with_keeper.call(CohortPlan.muster(c, gs.order.designs))
+	check(found.size() == 1, "a plan without a post for the keeper still finds one")
+
+
+func test_old_strainkeeper_squads_still_load() -> void:
+	var d := SquadDesign.from_dict({"id": 5, "name": "Strainkeepers", "type": "strainkeeper", "weapon": "", "specialist": "warden"})
+	check(d.type == "line" and d.specialist == "strainkeeper", "an old Strainkeeper design becomes a line squad with one attached")
 
 
 func test_weapons_are_bought_once_and_carried_into_battle() -> void:
@@ -644,7 +661,7 @@ func test_plans_survive_saving() -> void:
 		cd.erase("makeup")
 		cd.erase("equipment")
 	var old := GameState.from_dict(saved)
-	check(old.order.designs.size() == 5 and old.order.cohort(2).makeup.is_empty(), "older saves get the standard designs and no plan")
+	check(old.order.designs.size() == SquadDesign.TYPES.size() and old.order.cohort(2).makeup.is_empty(), "older saves get the standard designs and no plan")
 	gs.remove_design(d)
 	check(gs.order.cohort(5).makeup.is_empty(), "deleting a design clears it from plans")
 

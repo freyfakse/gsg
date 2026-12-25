@@ -31,8 +31,8 @@ func field(w := 10, h := 8) -> Battle:
 func test_movement_costs_terrain() -> void:
 	var b := field()
 	var u := b.add_unit("line", Vector2i(0, 0))
-	check(b.reachable(u).has(Vector2i(4, 0)), "a line warrior moves 4 over open ground")
-	check(not b.reachable(u).has(Vector2i(5, 0)), "but not 5")
+	check(b.reachable(u).has(Vector2i(u.move(), 0)), "a line squad moves its full speed over open ground")
+	check(not b.reachable(u).has(Vector2i(u.move() + 1, 0)), "but no further")
 	for x in range(1, 10):
 		b.set_terrain(Vector2i(x, 0), "rough")
 		b.set_terrain(Vector2i(x, 1), "rough")
@@ -113,17 +113,18 @@ func test_attack_kills_figures_and_squads() -> void:
 	b.start()
 	var r := b.attack(heavy, raider)
 	check(not r.is_empty() and r["damage"] > 0, "the attack lands")
-	check(raider.models() < 8, "damage kills figures")
-	check(heavy.kills == 8 - raider.models(), "killed figures are credited")
+	check(raider.models() < raider.max_models(), "damage kills figures")
+	check(heavy.kills == raider.max_models() - raider.models(), "killed figures are credited")
 	for i in 20:
 		if not raider.is_alive():
 			break
 		heavy.has_acted = false
+		heavy.has_moved = false
 		heavy.hp = heavy.max_hp
 		b.attack(heavy, raider)
 	check(not raider.is_alive(), "the gang is eventually wiped out")
 	check(b.fallen.has(raider) and not b.units.has(raider), "wiped-out squads leave the field")
-	check(int(b.losses["enemy"]) == 8, "all 8 figures count as losses")
+	check(int(b.losses["enemy"]) == raider.max_models(), "all its figures count as losses")
 	check(b.winner() == Battle.TEAM_PLAYER, "with no enemies left the player wins")
 
 
@@ -241,7 +242,7 @@ func test_spore_node_spreads() -> void:
 
 func test_strainkeeper_heals() -> void:
 	var b := field()
-	var keeper := b.add_unit("strainkeeper", Vector2i(0, 0))
+	var keeper := b.add_unit("line", Vector2i(0, 0), "strainkeeper")
 	var line := b.add_unit("line", Vector2i(1, 0))
 	var tank := b.add_unit("levy_tank", Vector2i(0, 1))
 	check(tank != null, "the tank fits")
@@ -249,8 +250,9 @@ func test_strainkeeper_heals() -> void:
 	line.hp = 10
 	tank.hp = 10
 	b.start()
-	check(not b.can_heal(keeper, tank), "Strainkeepers cannot heal a tank")
-	check(b.heal(keeper, line) and line.hp == 18 and line.models() == 4, "Strainkeepers put fallen figures back on their feet")
+	check(not b.can_heal(keeper, tank), "a Strainkeeper cannot heal a tank")
+	check(not b.can_heal(line, line), "a squad without one cannot heal")
+	check(b.heal(keeper, line) and line.hp == 15 and line.models() == 3, "a Strainkeeper puts fallen figures back on their feet")
 
 
 func test_ai_closes_in_and_fights() -> void:
@@ -282,6 +284,23 @@ func test_ai_battle_finishes() -> void:
 			BattleAI.take_turn(b)
 		check(b.winner() != "", "%s is fought to a finish by the AI on both sides" % preset)
 		check(b.report().length() > 0, "%s has a report" % preset)
+
+
+func test_order_squads_outpace_the_levy() -> void:
+	var d := CombatData.load_default()
+	check(not d.units.has("strainkeeper"), "Strainkeepers are not a unit of their own")
+	check(d.units["heavy"]["move"] == d.units["line"]["move"], "heavies keep up with the line")
+	for t in d.unit_ids_for_side("order"):
+		check(d.units[t]["move"] > d.units["levy_trooper"]["move"], "%s is faster than a Levy platoon" % t)
+
+
+func test_old_layouts_with_strainkeepers_load() -> void:
+	var b := field()
+	b.add_unit("line", Vector2i(3, 3))
+	var saved := b.to_dict()
+	saved["units"][0]["type"] = "strainkeeper"
+	var u := Battle.from_dict(saved).unit_at(Vector2i(3, 3))
+	check(u != null and u.type_id == "line" and u.has_trait("heal"), "they become line squads with one attached")
 
 
 func test_layout_round_trip() -> void:
@@ -341,5 +360,5 @@ func test_levy_platoons_are_large() -> void:
 	var d := CombatData.load_default()
 	var b := field()
 	var platoon := b.add_unit("levy_trooper", Vector2i(0, 0))
-	check(platoon.max_models() == 24, "a Levy platoon is 24 troopers")
+	check(platoon.max_models() == 25, "a Levy platoon is 25 troopers")
 	check(int(d.units["levy_trooper"]["hp_per_model"]) < int(d.units["line"]["hp_per_model"]), "a trooper is frailer than a warrior")
