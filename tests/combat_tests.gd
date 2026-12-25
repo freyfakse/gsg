@@ -330,6 +330,71 @@ func test_bloom_threats_bring_guns() -> void:
 	check(big.count("bloom_cannon") == 2 and big.has("bloom_brute"), "a big one has it all")
 
 
+func test_flyers_cross_anything() -> void:
+	var b := field(16, 8)
+	for y in 8:
+		b.set_terrain(Vector2i(4, y), "wall")
+	var ship := b.add_unit("levy_gunship", Vector2i(1, 3))
+	var line := b.add_unit("line", Vector2i(3, 6))
+	var foe := b.add_unit("raider", Vector2i(3, 3))
+	b.start()
+	check(b.reachable(ship).has(Vector2i(6, 3)), "a flyer crosses walls and enemies on the ground")
+	check(not b.reachable(line).has(Vector2i(5, 6)), "infantry do not")
+	check(b.move_unit(ship, Vector2i(4, 3)) and b.units.has(ship), "it can hover over a wall")
+	check(b.unit_cover(ship, ship.cell) == 0, "but finds no cover")
+	check(foe.is_alive(), "and nobody is run over")
+
+
+func test_who_can_hit_a_flyer() -> void:
+	var b := field(20, 8)
+	var ship := b.add_unit("levy_gunship", Vector2i(5, 3))
+	var blade := b.add_unit("vashari_blade", Vector2i(7, 3))
+	var cannon := b.add_unit("bloom_cannon", Vector2i(12, 3))
+	var gang := b.add_unit("raider", Vector2i(7, 5))
+	var gunner := b.add_unit("raider_gunner", Vector2i(9, 5))
+	b.set_terrain(Vector2i(8, 5), "wall")
+	b.start()
+	check(b.attack_mode(blade, ship) == "", "ground melee can't reach a flyer")
+	check(b.attack_mode(cannon, ship) == "", "nor can indirect fire")
+	check(b.attack_mode(gang, ship) == "ranged", "small arms can, even from next to it")
+	check(b.attack_mode(gunner, ship) == "ranged", "and walls don't hide it")
+	check(b.attack_mode(ship, blade) == "ranged" and not b.is_pinned(ship, ship.cell), "melee doesn't pin it")
+	var on_ground := b.damage_estimate(gang, ship, "ranged", gang.cell, 1.0)
+	check(is_equal_approx(on_ground, 16 * b.data.rule("vs_flyer_factor") - ship.armour()), "ordinary guns lose some power")
+	var flak := b.damage_estimate(gunner, ship, "ranged", gunner.cell, 1.0)
+	check(flak > 20.0, "anti-air guns don't")
+
+
+func test_skimmers_hit_and_run() -> void:
+	var b := field(24, 8)
+	var line := b.add_unit("line", Vector2i(2, 3))
+	var skimmer := b.add_unit("vashari_skimmer", Vector2i(13, 3))
+	b.start()
+	b.end_turn()
+	check(b.move_unit(skimmer, Vector2i(8, 3)) and skimmer.move_left() == 5, "a Skimmer keeps the movement it didn't use")
+	b.attack(skimmer, line)
+	check(not b.reachable(skimmer).has(Vector2i(14, 3)), "it can't outrun its speed")
+	check(b.move_unit(skimmer, Vector2i(13, 3)) and skimmer.is_done(), "but gets away after shooting")
+	check(not b.can_move(skimmer), "and then it is done")
+	b.end_turn()
+	b.end_turn()
+	check(skimmer.move_left() == 10, "rested for the next turn")
+	BattleAI.act(b, skimmer)
+	check(skimmer.has_acted and b.unit_distance(skimmer, skimmer.cell, line) > 6.0, "the AI strikes and withdraws")
+
+
+func test_helpless_squads_flee_from_flyers() -> void:
+	var b := field(16, 8)
+	b.add_unit("levy_gunship", Vector2i(2, 3))
+	var blade := b.add_unit("vashari_blade", Vector2i(9, 3))
+	var born := b.add_unit("bloomborn", Vector2i(9, 6))
+	b.start()
+	b.end_turn()
+	BattleAI.act(b, blade)
+	BattleAI.act(b, born)
+	check(blade.fleeing and not born.fleeing, "those who can't touch a flyer run, but the Bloom never does")
+
+
 func test_strainkeeper_heals() -> void:
 	var b := field()
 	var keeper := b.add_unit("line", Vector2i(0, 0), "strainkeeper")

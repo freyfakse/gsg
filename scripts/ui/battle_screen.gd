@@ -337,7 +337,7 @@ func _show_info(c: Vector2i) -> void:
 		if u.has_ranged():
 			var w := u.ranged()
 			t += "Ranged: power %d, range %s%d%s%s\n" % [w["power"], "%d–" % u.min_range() if u.min_range() > 0 else "", w["range"],
-				", indirect" if u.is_indirect() else "", ", anti-vehicle" if w.get("anti_vehicle", false) else ""]
+				", indirect" if u.is_indirect() else "", (", anti-vehicle" if w.get("anti_vehicle", false) else "") + (", anti-air" if w.get("anti_air", false) else "")]
 		if u.has_melee():
 			t += "Melee: power %d%s\n" % [u.melee()["power"], ", anti-vehicle" if u.melee().get("anti_vehicle", false) else ""]
 		if u.weapon_id != "":

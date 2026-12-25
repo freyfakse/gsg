@@ -4,7 +4,7 @@ extends RefCounted
 ## over the step; `cs` is the size of a cell on screen.
 ##
 ## A ranged weapon's "effect" in the data files picks its look: bullets,
-## bolt, shell, arc, beam, flame, spit or sporeball. Without one, indirect
+## bolt, shell, rocket, arc, beam, flame, spit or sporeball. Without one, indirect
 ## weapons lob shells in an arc, Vael-bonded warriors fire heavy bolts and
 ## everyone else thin bullets.
 
@@ -42,6 +42,9 @@ static func draw_shot(ci: CanvasItem, shooter: BattleUnit, figures: int, from: R
 				_shell(ci, a, b, start, t, cs, a.distance_to(b) * 0.3 + cs)
 			"shell":
 				_shell(ci, a, b, start, t, cs, 0.0)
+			"rocket":
+				_rocket(ci, a, b, start, t, cs)
+				_rocket(ci, a + Vector2(0, cs * 0.12), _spot(to, i, 9.0), start + 0.12, t, cs)
 			"spit":
 				_spit(ci, a, b, start * 1.2, t, cs)
 			"sporeball":
@@ -134,6 +137,28 @@ static func _shell(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: floa
 	if blast < 1.0:
 		ci.draw_circle(b, cs * (0.16 + 0.36 * blast), Color(FIRE, 0.8 * (1.0 - blast)))
 		ci.draw_circle(b, cs * 0.24 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
+
+
+## A small rocket that speeds up on a trail of smoke.
+static func _rocket(ci: CanvasItem, a: Vector2, b: Vector2, start: float, t: float, cs: float) -> void:
+	var age := (t - start) / 0.28
+	if age < 0.0:
+		return
+	if age < 1.0:
+		var at := func(when: float) -> Vector2: return a.lerp(b, when * when)
+		for i in range(1, 7):
+			if age - i * 0.05 > 0.0:
+				ci.draw_circle(at.call(age - i * 0.05), cs * (0.03 + 0.012 * i), Color(0.8, 0.78, 0.74, 0.5 - i * 0.07))
+		var along := (b - a).normalized()
+		var tail: Vector2 = at.call(age)
+		ci.draw_circle(tail, cs * 0.08, FIRE)
+		ci.draw_line(tail, tail + along * cs * 0.24, Color(0.1, 0.09, 0.08), maxf(3.0, cs * 0.12))
+		ci.draw_line(tail, tail + along * cs * 0.22, Color(0.86, 0.84, 0.78), maxf(1.5, cs * 0.06))
+		return
+	var blast := (age - 1.0) / 0.7
+	if blast < 1.0:
+		ci.draw_circle(b, cs * (0.12 + 0.24 * blast), Color(FIRE, 0.8 * (1.0 - blast)))
+		ci.draw_circle(b, cs * 0.16 * (1.0 - blast), Color(1, 0.95, 0.7, 1.0 - blast))
 
 
 ## A glob of acid that wobbles on its way, sheds drops and splashes.

@@ -29,6 +29,8 @@ const NO_CELL := Vector2i(-1, -1)
 const GROUND_SHADER := preload("res://shaders/battlefield.gdshader")
 ## Terrain id -> index the ground shader knows it by. Others are open ground.
 const GROUND_KINDS := {"rough": 1, "ruins": 2, "wall": 2, "water": 3, "spores": 4}
+## How high flyers hover, in cells.
+const FLYER_LIFT := 0.28
 ## Drawings to pick from for terrain with something standing on it.
 const PROPS := {"ruins": ["ruins_0", "ruins_1", "ruins_2"], "rough": ["rough_0", "rough_1"]}
 const WALL_TOP := Color(0.44, 0.45, 0.48)
@@ -192,9 +194,13 @@ func _draw() -> void:
 	if not playing and selected and move_cells.has(hover) and selected.size() > 1:
 		draw_rect(unit_rect(selected, hover).grow(-2), Color(1, 1, 1, 0.25))
 
-	# From the back of the field to the front, so nearer figures overlap.
+	# From the back of the field to the front, so nearer figures overlap, and
+	# flyers over everyone.
 	var order := battle.units + animator.ghosts
-	order.sort_custom(func(a, b): return animator.cell_of(a).y + a.size() < animator.cell_of(b).y + b.size())
+	order.sort_custom(func(a, b):
+		if a.is_flyer() != b.is_flyer():
+			return b.is_flyer()
+		return animator.cell_of(a).y + a.size() < animator.cell_of(b).y + b.size())
 	for u in order:
 		_draw_unit(u, font, cs)
 	if playing:
@@ -259,6 +265,18 @@ func shown_rect(u: BattleUnit) -> Rect2:
 	return r
 
 
+## How far above its shadow a flyer hovers.
+func lift(u: BattleUnit) -> float:
+	return cell_size() * FLYER_LIFT if u.is_flyer() else 0.0
+
+
+## Where shots at and from the unit go.
+func _aim_rect(u: BattleUnit) -> Rect2:
+	var r := shown_rect(u)
+	r.position.y -= lift(u)
+	return r
+
+
 func unit_centre(u: BattleUnit) -> Vector2:
 	return origin() + (animator.cell_of(u) + Vector2.ONE * u.size() * 0.5) * cell_size()
 
@@ -269,7 +287,7 @@ func _draw_effects(cs: float) -> void:
 	var t := animator.progress()
 	match step["kind"]:
 		BattleAnimator.Kind.SHOT:
-			BattleEffects.draw_shot(self, u, u.models_at(animator.hp_of(u)), shown_rect(u), shown_rect(step["target"]), t, cs)
+			BattleEffects.draw_shot(self, u, u.models_at(animator.hp_of(u)), _aim_rect(u), _aim_rect(step["target"]), t, cs)
 		BattleAnimator.Kind.MELEE:
 			BattleEffects.draw_blows(self, shown_rect(step["target"]), t, cs)
 		BattleAnimator.Kind.HEAL:
@@ -355,6 +373,9 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 	draw_set_transform(feet, 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, tex.get_width() * 0.36, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO)
+	if u.is_flyer():
+		# Shot down, it drops to the ground.
+		feet.y -= (lift(u) + sin(animator.time * 5.0 + index * 1.9) * height * 0.05) * (1.0 - fall)
 	var offset := Vector2(tex.get_width() * 0.5, tex.get_height() - 1)
 	if fall > 0.0:
 		# Topple over backwards.

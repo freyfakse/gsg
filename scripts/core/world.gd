@@ -61,6 +61,8 @@ func levy_garrison() -> Array[String]:
 		out.append("levy_trooper")
 	if population >= 800:
 		out.append("levy_tank")
+	if population >= 1500:
+		out.append("levy_gunship")
 	if population >= 2500:
 		out.append("levy_artillery")
 	return out

@@ -6,13 +6,17 @@ extends RefCounted
 ## on the nearest enemy. A squad that can attack does, however bad the trade,
 ## unless its nerve has broken: then it only takes good trades, and otherwise
 ## runs for the edge of the field and never turns back. If it can't get
-## away it fights. Artillery fires from where it stands when it can.
+## away it fights. So does one left with nobody it could ever harm. Artillery
+## fires from where it stands when it can. Hit-and-run units strike, then use
+## the rest of their movement to get away.
 
 ## Score of standing in cover, per percent of cover.
 const COVER_WEIGHT := 0.05
 ## How much the AI minds taking a counterattack, against dealing damage.
 const COUNTER_WEIGHT := 0.8
 const DESTROY_BONUS := 10.0
+## How much a hit-and-run unit minds each step it won't have for getting away.
+const STEP_WEIGHT := 0.3
 
 
 ## Plays every unit of the team whose turn it is, then ends the turn.
@@ -25,8 +29,14 @@ static func take_turn(battle: Battle) -> void:
 
 
 static func act(battle: Battle, u: BattleUnit) -> void:
+	_fight_or_flee(battle, u)
+	if u.has_trait("hit_and_run") and u.has_acted and battle.units.has(u):
+		_withdraw(battle, u)
+
+
+static func _fight_or_flee(battle: Battle, u: BattleUnit) -> void:
 	var here := _best_attack_from(battle, u, u.cell)
-	if u.fleeing or (u.is_shaken() and not _has_good_fight(battle, u)):
+	if u.fleeing or (_wants_out(battle, u) and not _has_good_fight(battle, u)):
 		if _try_flee(battle, u):
 			return
 	if u.fleeing:
@@ -48,12 +58,15 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	var any_attack: bool = here["target"] != null
 	var best_score: float = here["score"] + _cover_score(battle, u, u.cell) if any_attack else -INF
 	if battle.can_move(u):
-		for c in battle.reachable(u):
+		var costs := battle.reachable(u)
+		for c in costs:
 			var opt := _best_attack_from(battle, u, c)
 			if opt["target"] == null:
 				continue
 			any_attack = true
 			var score: float = opt["score"] + _cover_score(battle, u, c)
+			if u.has_trait("hit_and_run"):
+				score -= costs[c] * STEP_WEIGHT
 			if score > best_score:
 				best_score = score
 				best_cell = c
@@ -64,6 +77,32 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	var opt := _best_attack_from(battle, u, u.cell)
 	if opt["target"] != null:
 		battle.attack(u, opt["target"])
+
+
+static func _wants_out(battle: Battle, u: BattleUnit) -> bool:
+	if u.is_shaken():
+		return true
+	return u.can_break() and not battle.units.any(func(t): return battle.are_enemies(u, t) and u.can_harm(t))
+
+
+## Moves as far as possible from every enemy that could harm the unit.
+static func _withdraw(battle: Battle, u: BattleUnit) -> void:
+	if not battle.can_move(u):
+		return
+	var threats := battle.units.filter(func(t): return battle.are_enemies(u, t) and t.can_harm(u))
+	if threats.is_empty():
+		return
+	var room := func(c: Vector2i) -> float:
+		return threats.map(func(t): return battle.unit_distance(u, c, t)).min()
+	var best := u.cell
+	var best_room: float = room.call(u.cell)
+	for c in battle.reachable(u):
+		var r: float = room.call(c)
+		if r > best_room:
+			best_room = r
+			best = c
+	if best != u.cell:
+		battle.move_unit(u, best)
 
 
 ## Whether some attack this turn would hurt the enemy more than the squad,
@@ -86,9 +125,9 @@ static func _try_flee(battle: Battle, u: BattleUnit) -> bool:
 	for y in battle.height:
 		for x in battle.width:
 			var c := Vector2i(x, y)
-			if battle.is_passable(c) and battle.exit_from(u, c) != c:
+			if (u.is_flyer() or battle.is_passable(c)) and battle.exit_from(u, c) != c:
 				exits.append(c)
-	var goal := _closest_cell(battle, u, battle.path_distances(exits))
+	var goal := _closest_cell(battle, u, battle.path_distances(exits, u.is_flyer()))
 	if goal == u.cell:
 		return false
 	battle.break_and_run(u)
@@ -128,11 +167,12 @@ static func _cover_score(battle: Battle, u: BattleUnit, cell: Vector2i) -> float
 
 
 static func _closest_cell_to_enemy(battle: Battle, u: BattleUnit) -> Vector2i:
+	var enemies := battle.units.filter(func(t): return battle.are_enemies(u, t))
+	var prey := enemies.filter(func(t): return u.can_harm(t))
 	var sources: Array[Vector2i] = []
-	for t in battle.units:
-		if battle.are_enemies(u, t):
-			sources.append_array(t.cells())
-	return _closest_cell(battle, u, battle.path_distances(sources))
+	for t in (enemies if prey.is_empty() else prey):
+		sources.append_array(t.cells())
+	return _closest_cell(battle, u, battle.path_distances(sources, u.is_flyer()))
 
 
 ## The cell in reach with the lowest value in a field of distances.

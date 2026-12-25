@@ -17,6 +17,8 @@ var hp: int = 1
 var max_hp: int = 1
 var has_moved := false
 var has_acted := false
+## Movement used up this turn, which matters to units that can move in parts.
+var move_spent: int = 0
 ## Enemy figures this squad has killed.
 var kills: int = 0
 ## Its nerve has broken and it is running for the edge of the field, for good.
@@ -90,6 +92,18 @@ func move() -> int:
 	return int(_type["move"])
 
 
+## Movement left this turn. Hit-and-run units may split theirs around an
+## attack; anyone else moves once.
+func move_left() -> int:
+	return move() - (move_spent if has_trait("hit_and_run") else 0)
+
+
+func ready_for_turn() -> void:
+	has_moved = false
+	has_acted = false
+	move_spent = 0
+
+
 func size() -> int:
 	return int(_type.get("size", 1))
 
@@ -121,6 +135,11 @@ func strength() -> float:
 ## have no breaking point.
 func is_shaken() -> bool:
 	return strength() <= float(_type.get("breaks_at", 0.0))
+
+
+## Whether the unit ever loses its nerve.
+func can_break() -> bool:
+	return _type.has("breaks_at")
 
 
 func is_squad() -> bool:
@@ -160,6 +179,15 @@ func has_trait(t: String) -> bool:
 	return t in _type["traits"]
 
 
+func is_flyer() -> bool:
+	return has_trait("flyer")
+
+
+## Whether the unit has any weapon that could ever harm the other one.
+func can_harm(other: BattleUnit) -> bool:
+	return (has_ranged() and not (is_indirect() and other.is_flyer())) or (has_melee() and is_flyer() == other.is_flyer())
+
+
 func is_alive() -> bool:
 	return hp > 0
 
@@ -182,6 +210,8 @@ func covers(c: Vector2i) -> bool:
 
 
 func is_done() -> bool:
+	if has_trait("hit_and_run"):
+		return has_acted and move_left() <= 0
 	return has_acted or (has_moved and not can_act_after_moving())
 
 
@@ -192,7 +222,7 @@ func can_act_after_moving() -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"id": id, "type": type_id, "name": name, "x": cell.x, "y": cell.y,
-		"hp": hp, "moved": has_moved, "acted": has_acted, "kills": kills,
+		"hp": hp, "moved": has_moved, "acted": has_acted, "move_spent": move_spent, "kills": kills,
 		"weapon": weapon_id, "specialist": specialist_id,
 	}
 
@@ -205,5 +235,6 @@ static func from_dict(data: CombatData, d: Dictionary) -> BattleUnit:
 	u.hp = mini(int(d["hp"]), u.max_hp)
 	u.has_moved = d.get("moved", false)
 	u.has_acted = d.get("acted", false)
+	u.move_spent = int(d.get("move_spent", 0))
 	u.kills = int(d.get("kills", 0))
 	return u

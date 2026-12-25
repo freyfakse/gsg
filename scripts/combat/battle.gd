@@ -10,6 +10,9 @@ extends RefCounted
 ## - A defender that survives strikes back at once if it can reach the
 ##   attacker, with whatever strength it has left. Indirect fire (artillery)
 ##   ignores line of sight, cannot fire after moving, and is never answered.
+## - Flyers cross any terrain and get no cover from it. Only flyers can fight
+##   flyers hand to hand, indirect fire can't hit them, and nothing blocks a
+##   shot from or at them.
 ## - Vehicles can be larger than one cell; a unit's `cell` is its top-left.
 
 signal changed
@@ -83,7 +86,7 @@ func set_terrain(c: Vector2i, id: String) -> void:
 	terrain[c.y * width + c.x] = id
 	# A unit cannot stand in a wall or deep water.
 	var u := unit_at(c)
-	if u and not is_passable(c):
+	if u and not fits(u, u.cell):
 		units.erase(u)
 	changed.emit()
 
@@ -100,8 +103,10 @@ func cover_at(c: Vector2i) -> int:
 	return int(terrain_info(c)["cover"])
 
 
-## A large unit gets the cover of its most exposed cell.
+## A large unit gets the cover of its most exposed cell, a flyer none.
 func unit_cover(u: BattleUnit, anchor: Vector2i) -> int:
+	if u.is_flyer():
+		return 0
 	var best := 100
 	for c in u.cells_at(anchor):
 		best = mini(best, cover_at(c))
@@ -111,7 +116,7 @@ func unit_cover(u: BattleUnit, anchor: Vector2i) -> int:
 ## True when a unit of this size could stand here, terrain-wise.
 func fits(u: BattleUnit, anchor: Vector2i) -> bool:
 	for c in u.cells_at(anchor):
-		if not is_passable(c):
+		if not (in_bounds(c) if u.is_flyer() else is_passable(c)):
 			return false
 	return true
 
@@ -194,15 +199,18 @@ func team_units(team: String) -> Array[BattleUnit]:
 
 func _step_cost(u: BattleUnit, anchor: Vector2i) -> int:
 	var cost := 1
+	if u.is_flyer():
+		return cost
 	for c in u.cells_at(anchor):
 		cost = maxi(cost, int(terrain_info(c)["move_cost"]))
 	return cost
 
 
+## Enemies bar the way, except that flyers and ground units pass each other by.
 func _enemy_blocks(u: BattleUnit, anchor: Vector2i) -> bool:
 	for c in u.cells_at(anchor):
 		var other := unit_at(c)
-		if other and other != u and are_enemies(u, other):
+		if other and other != u and are_enemies(u, other) and other.is_flyer() == u.is_flyer():
 			return true
 	return false
 
@@ -231,7 +239,7 @@ func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 			if _enemy_blocks(u, nxt):
 				continue
 			var cost: int = costs[cur] + _step_cost(u, nxt)
-			if cost > u.move():
+			if cost > u.move_left():
 				continue
 			if not costs.has(nxt) or cost < costs[nxt]:
 				costs[nxt] = cost
@@ -244,9 +252,9 @@ func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 	return out
 
 
-## Walking cost from the nearest of `sources` to every passable cell,
-## ignoring units and size. Used by the AI to find its way around walls.
-func path_distances(sources: Array[Vector2i]) -> Dictionary:
+## Cost of getting from the nearest of `sources` to every cell that can be
+## entered, on foot or flying, ignoring units and size. Used by the AI to find its way around walls.
+func path_distances(sources: Array[Vector2i], flying := false) -> Dictionary:
 	var dist := {}
 	var frontier: Array[Vector2i] = []
 	for s in sources:
@@ -261,9 +269,9 @@ func path_distances(sources: Array[Vector2i]) -> Dictionary:
 		frontier.remove_at(best)
 		for d in DIRS:
 			var nxt := cur + d
-			if not is_passable(nxt):
+			if not (in_bounds(nxt) if flying else is_passable(nxt)):
 				continue
-			var cost: int = dist[cur] + int(terrain_info(nxt)["move_cost"])
+			var cost: int = dist[cur] + (1 if flying else int(terrain_info(nxt)["move_cost"]))
 			if not dist.has(nxt) or cost < dist[nxt]:
 				dist[nxt] = cost
 				frontier.append(nxt)
@@ -271,18 +279,24 @@ func path_distances(sources: Array[Vector2i]) -> Dictionary:
 
 
 func can_move(u: BattleUnit) -> bool:
-	return started and team_of(u) == turn_team and not u.has_moved and not u.has_acted and u.move() > 0
+	if not started or team_of(u) != turn_team or u.move_left() <= 0:
+		return false
+	return u.has_trait("hit_and_run") or (not u.has_moved and not u.has_acted)
 
 
 func move_unit(u: BattleUnit, c: Vector2i) -> bool:
 	var came_from := {}
-	if not can_move(u) or c == u.cell or not reachable(u, came_from).has(c):
+	if not can_move(u) or c == u.cell:
+		return false
+	var costs := reachable(u, came_from)
+	if not costs.has(c):
 		return false
 	var path: Array[Vector2i] = [c]
 	while path[0] != u.cell:
 		path.push_front(came_from[path[0]])
 	u.cell = c
 	u.has_moved = true
+	u.move_spent += costs[c]
 	moved.emit(u, path)
 	changed.emit()
 	return true
@@ -371,14 +385,17 @@ func line_of_sight(from: Vector2i, to: Vector2i, also_blocked: Dictionary = {}) 
 func friends_in_the_way(u: BattleUnit) -> Dictionary:
 	var out := {}
 	for other in units:
-		if other != u and not are_enemies(u, other):
+		if other != u and not are_enemies(u, other) and not other.is_flyer():
 			for c in other.cells():
 				out[c] = true
 	return out
 
 
-## Whether `a` has a clear line of fire to `b`: past walls and its own side.
+## Whether `a` has a clear line of fire to `b`: past walls and its own side,
+## or through the air.
 func has_clear_shot(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
+	if a.is_flyer() or b.is_flyer():
+		return true
 	var friends := friends_in_the_way(a)
 	for ca in a.cells_at(a_anchor):
 		for cb in b.cells():
@@ -396,7 +413,9 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 		from = attacker.cell
 	if not are_enemies(attacker, target):
 		return ""
-	var melee := attacker.has_melee() and units_adjacent(attacker, from, target)
+	if not attacker.can_harm(target):
+		return ""
+	var melee := attacker.has_melee() and attacker.is_flyer() == target.is_flyer() and units_adjacent(attacker, from, target)
 	if melee and target.has_melee():
 		return "melee"
 	if attacker.has_ranged() and not is_pinned(attacker, from):
@@ -414,7 +433,7 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
 	if not u.has_melee():
 		return false
-	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and units_adjacent(u, anchor, t))
+	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.is_flyer() == u.is_flyer() and units_adjacent(u, anchor, t))
 
 
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
@@ -427,6 +446,12 @@ func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 	var own := u.cells_at(from)
 	var friends := friends_in_the_way(u)
 	var pinned := is_pinned(u, from)
+	var over_everything := u.is_indirect() or u.is_flyer()
+	var airborne := {}
+	for t in units:
+		if t.is_flyer() and are_enemies(u, t):
+			for c in t.cells():
+				airborne[c] = true
 	for y in height:
 		for x in width:
 			var c := Vector2i(x, y)
@@ -434,7 +459,7 @@ func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 			for mine in own:
 				best = minf(best, distance(mine, c))
 			if best > 0.0 and u.reaches(best):
-				out[c] = not pinned and (u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c, friends)))
+				out[c] = not pinned and (over_everything or airborne.has(c) or own.any(func(mine): return line_of_sight(mine, c, friends)))
 	return out
 
 
@@ -451,7 +476,11 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 	var dmg := float(weapon["power"]) * strength
 	if is_commanded(attacker, from):
 		dmg *= 1.0 + data.rule("command_bonus") / 100.0
-	if target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
+	if target.is_flyer():
+		# Hard to hit, but too light to shrug off small arms.
+		if mode == "ranged" and not attacker.is_flyer() and not weapon.get("anti_air", false):
+			dmg *= data.rule("vs_flyer_factor")
+	elif target.has_trait("vehicle") and not weapon.get("anti_vehicle", false):
 		dmg *= data.rule("vs_vehicle_factor")
 	for t in weapon.get("bonus_vs", {}):
 		if target.has_trait(t):
@@ -605,8 +634,7 @@ func start() -> void:
 	losses.clear()
 	_start_models.clear()
 	for u in units:
-		u.has_moved = false
-		u.has_acted = false
+		u.ready_for_turn()
 		u.fleeing = false
 		_start_models[u.id] = u.models()
 	_log("Round 1. The Order moves first.")
@@ -623,7 +651,7 @@ func end_turn() -> void:
 		var on_spores := false
 		for c in u.cells():
 			on_spores = on_spores or terrain_at(c) == "spores"
-		if on_spores:
+		if on_spores and not u.is_flyer():
 			if u.has_trait("bloom"):
 				u.hp = mini(u.max_hp, u.hp + 2)
 			elif not u.has_trait("vael") and not u.has_trait("vehicle"):
@@ -640,8 +668,7 @@ func end_turn() -> void:
 		round_number += 1
 		_log("Round %d." % round_number)
 	for u in team_units(turn_team):
-		u.has_moved = false
-		u.has_acted = false
+		u.ready_for_turn()
 	var w := winner()
 	if w != "":
 		_log("The battle is over: %s." % ("victory" if w == TEAM_PLAYER else "defeat"))
@@ -651,7 +678,8 @@ func end_turn() -> void:
 ## Covers the ground a unit stands on in spores.
 func _seed_spores(under: BattleUnit) -> void:
 	for c in under.cells():
-		terrain[c.y * width + c.x] = "spores"
+		if is_passable(c):
+			terrain[c.y * width + c.x] = "spores"
 
 
 func _spread_spores(from: Vector2i) -> void:
