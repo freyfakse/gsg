@@ -15,12 +15,13 @@ const SECONDS := {Kind.SHOT: 0.75, Kind.MELEE: 0.6, Kind.HEAL: 0.6}
 static var enabled := true
 
 ## Steps still to play, the current one first. Every step has "kind", "unit"
-## (who acts) and "seconds"; moves have "path"; the others have "target",
+## (who acts) and "seconds"; moves have "path" and, for a unit running off the
+## field, "leaves"; the others have "target",
 ## "hp_from" and "hp_to".
 var steps: Array[Dictionary] = []
 ## Seconds into the current step.
 var time: float = 0.0
-## Wiped-out units whose last moments haven't played yet.
+## Wiped-out or fled units whose last moments haven't played yet.
 var ghosts: Array[BattleUnit] = []
 
 var _cells: Dictionary = {}  # unit -> Vector2, where it is shown
@@ -33,12 +34,14 @@ func watch(battle: Battle) -> void:
 	if _battle:
 		_battle.moved.disconnect(_on_moved)
 		_battle.struck.disconnect(_on_struck)
+		_battle.left_field.disconnect(_on_left_field)
 		_battle.healed.disconnect(_on_healed)
 	finish()
 	_facing_left.clear()
 	_battle = battle
 	_battle.moved.connect(_on_moved)
 	_battle.struck.connect(_on_struck)
+	_battle.left_field.connect(_on_left_field)
 	_battle.healed.connect(_on_healed)
 
 
@@ -55,6 +58,8 @@ func advance(delta: float) -> void:
 		time -= step["seconds"]
 		if step["kind"] == Kind.MOVE:
 			_cells[step["unit"]] = Vector2(step["path"][-1])
+			if step.get("leaves", false):
+				ghosts.erase(step["unit"])
 		else:
 			_hp[step["target"]] = step["hp_to"]
 			if step["hp_to"] <= 0:
@@ -126,6 +131,13 @@ func _on_moved(u: BattleUnit, path: Array[Vector2i]) -> void:
 	if enabled and not _cells.has(u):
 		_cells[u] = Vector2(path[0])
 	_add({"kind": Kind.MOVE, "unit": u, "path": path, "seconds": SECONDS_PER_CELL * (path.size() - 1)})
+
+
+func _on_left_field(u: BattleUnit, exit: Vector2i) -> void:
+	if enabled:
+		ghosts.append(u)
+	var path: Array[Vector2i] = [u.cell, exit]
+	_add({"kind": Kind.MOVE, "unit": u, "path": path, "leaves": true, "seconds": SECONDS_PER_CELL * 3})
 
 
 func _on_struck(attacker: BattleUnit, target: BattleUnit, mode: String, hp_before: int) -> void:

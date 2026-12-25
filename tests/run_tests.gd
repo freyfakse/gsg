@@ -512,6 +512,17 @@ func test_withdrawing_leaves_a_weakened_siege() -> void:
 	check(w.levy_strength > 0.0, "the garrison refills in peace")
 
 
+func test_enemies_who_flee_a_siege_stay_a_threat() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	var enemy: BattleUnit = s.battle.team_units(Battle.TEAM_ENEMY)[0]
+	s.battle.units.erase(enemy)
+	check(s.enemy_share_left() < 1.0, "the fallen no longer count")
+	s.battle.fled.append(enemy)
+	check(is_equal_approx(s.enemy_share_left(), 1.0), "the fled still do")
+
+
 func test_reopening_a_siege_gives_the_same_field() -> void:
 	var gs := siege_state()
 	gs.end_turn()

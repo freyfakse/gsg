@@ -58,6 +58,14 @@ func _initialize() -> void:
 	check(animator.hp_of(victim) == 5 and animator.ghosts.has(victim), "the fallen stand until the shot lands")
 	sb._end_turn()
 	check(animator.ghosts.is_empty() or animator.ghosts[0] != victim, "ending the turn skips ahead")
+	# A unit leaving the field is shown until it is over the edge.
+	var runner: BattleUnit = sb.battle.team_units(sb.battle.turn_team)[0]
+	runner.cell = Vector2i(sb.battle.width - 1 if sb.battle.turn_team == Battle.TEAM_ENEMY else 0, 0)
+	runner.has_acted = false
+	animator.finish()
+	check(sb.battle.flee(runner) and animator.ghosts.has(runner), "a fleeing unit is still shown running")
+	animator.advance(5.0)
+	check(animator.ghosts.is_empty(), "until it is gone")
 	sb._animations.button_pressed = false
 	check(not animator.is_playing(), "animations can be switched off")
 	sb._player_ai.button_pressed = true

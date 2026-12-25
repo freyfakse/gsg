@@ -3,8 +3,9 @@ extends RefCounted
 ## A simple opponent: each squad heals a badly hurt neighbour if it can,
 ## otherwise moves to wherever it gets the best trade (damage dealt against
 ## counterattack taken, preferring cover), and if nothing is in reach, closes
-## on the nearest enemy. A squad that can attack always does, however bad the
-## trade: worn-down squads fight on rather than wait to be shot. Artillery fires from where it stands when it can.
+## on the nearest enemy. A squad that can attack does, however bad the trade,
+## unless its nerve has broken: then it only takes good trades, and otherwise
+## runs for the edge of the field. If it can't get away it fights. Artillery fires from where it stands when it can.
 
 ## Score of standing in cover, per percent of cover.
 const COVER_WEIGHT := 0.05
@@ -24,6 +25,10 @@ static func take_turn(battle: Battle) -> void:
 
 static func act(battle: Battle, u: BattleUnit) -> void:
 	var here := _best_attack_from(battle, u, u.cell)
+	if u.is_shaken() and not _has_good_fight(battle, u):
+		if _try_flee(battle, u):
+			return
+	battle.set_fleeing(u, false)
 	# A squad with a good shot takes it rather than tend the wounded.
 	if here["score"] < u.heal_amount(battle.data) and _try_heal(battle, u):
 		return
@@ -54,6 +59,34 @@ static func act(battle: Battle, u: BattleUnit) -> void:
 	var opt := _best_attack_from(battle, u, u.cell)
 	if opt["target"] != null:
 		battle.attack(u, opt["target"])
+
+
+## Whether some attack this turn would hurt the enemy more than the squad.
+static func _has_good_fight(battle: Battle, u: BattleUnit) -> bool:
+	var cells := [u.cell]
+	if battle.can_move(u) and not u.is_indirect():
+		cells = battle.reachable(u).keys()
+	return cells.any(func(c): return _best_attack_from(battle, u, c)["score"] > 0.0)
+
+
+## Leaves the field from its edge, or else runs towards it.
+static func _try_flee(battle: Battle, u: BattleUnit) -> bool:
+	if battle.exit_from(u, u.cell) != u.cell:
+		battle.set_fleeing(u, true)
+		return battle.flee(u)
+	if not battle.can_move(u):
+		return false
+	var exits: Array[Vector2i] = []
+	for y in battle.height:
+		for x in battle.width:
+			var c := Vector2i(x, y)
+			if battle.is_passable(c) and battle.exit_from(u, c) != c:
+				exits.append(c)
+	var goal := _closest_cell(battle, u, battle.path_distances(exits))
+	if goal == u.cell:
+		return false
+	battle.set_fleeing(u, true)
+	return battle.move_unit(u, goal)
 
 
 static func _try_heal(battle: Battle, u: BattleUnit) -> bool:
@@ -93,7 +126,11 @@ static func _closest_cell_to_enemy(battle: Battle, u: BattleUnit) -> Vector2i:
 	for t in battle.units:
 		if battle.are_enemies(u, t):
 			sources.append_array(t.cells())
-	var field := battle.path_distances(sources)
+	return _closest_cell(battle, u, battle.path_distances(sources))
+
+
+## The cell in reach with the lowest value in a field of distances.
+static func _closest_cell(battle: Battle, u: BattleUnit, field: Dictionary) -> Vector2i:
 	var best := u.cell
 	var best_d := _field_at(field, u, u.cell)
 	for c in battle.reachable(u):

@@ -114,6 +114,11 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   Vashari strike field one). A Captain gives their own squads within 2 cells
   +15% damage. The Levy brings platoons of 25 frail troopers and squadrons of
   4 vehicles.
+- **Morale:** raiders at half strength and Vashari down to a third lose their
+  nerve. Unless they see a good trade, they run for their own side, top or
+  bottom edge under a white flag, and leave the field on the turn after they
+  reach it. Cornered, they fight. The Bloom never flees, nor do the Order and
+  the Levy. The breaking point is `breaks_at` in `data/combat.json`.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
   artillery** fires indirectly over walls at range 3 to 10, cannot fire after
   moving, and is never counterattacked.
@@ -146,7 +151,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   battle starts. The size of the threat sets the size of the enemy force.
 - **Outcome:** missing figures become named dead and wounded, and kills are
   credited. Victory lifts the siege. If you lose or withdraw, the threat shrinks
-  by the share of the enemy you destroyed. Levy losses last until the world has
+  by the share of the enemy you destroyed; those who fled count as alive. Levy losses last until the world has
   been at peace for a while. One battle per world per month.
 - Cohorts left on the ground at a threatened world still push the threat back
   every month and sometimes take losses, without a battle.

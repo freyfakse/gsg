@@ -19,6 +19,8 @@ var has_moved := false
 var has_acted := false
 ## Enemy figures this squad has killed.
 var kills: int = 0
+## Running for the edge of the field, as of its last turn.
+var fleeing := false
 ## Special weapons and attached specialist, "" for none. See fit_out().
 var weapon_id: String = ""
 var specialist_id: String = ""
@@ -113,6 +115,12 @@ func models_at(health: int) -> int:
 ## Share of the squad still fighting, which scales its damage.
 func strength() -> float:
 	return float(models()) / max_models()
+
+
+## Whether losses have broken the squad's nerve. Mindless and fanatical units
+## have no breaking point.
+func is_shaken() -> bool:
+	return strength() <= float(_type.get("breaks_at", 0.0))
 
 
 func is_squad() -> bool:

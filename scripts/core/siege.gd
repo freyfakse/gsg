@@ -190,7 +190,7 @@ func levy_share_left() -> float:
 	if levy_full == 0:
 		return world.levy_strength
 	var n := 0
-	for u in battle.units:
+	for u in battle.units + battle.fled:
 		if u.side == "levy":
 			n += u.models()
 	return float(n) / levy_full
@@ -198,7 +198,7 @@ func levy_share_left() -> float:
 
 func enemy_share_left() -> float:
 	var hp := 0
-	for u in battle.units:
+	for u in battle.units + battle.fled:
 		if u.side == "enemy":
 			hp += u.hp
 	return float(hp) / maxi(1, enemy_hp)

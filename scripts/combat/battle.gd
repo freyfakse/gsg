@@ -18,6 +18,7 @@ signal event(text: String)
 ## `path` runs from the unit's old cell to its new one.
 signal moved(u: BattleUnit, path: Array[Vector2i])
 signal struck(attacker: BattleUnit, target: BattleUnit, mode: String, hp_before: int)
+signal left_field(u: BattleUnit, exit: Vector2i)
 signal healed(healer: BattleUnit, target: BattleUnit, hp_before: int)
 
 const TEAM_PLAYER := "player"
@@ -36,6 +37,8 @@ var terrain: Array[String] = []
 var units: Array[BattleUnit] = []
 ## Squads wiped out this battle, kept for the report.
 var fallen: Array[BattleUnit] = []
+## Units that got away over the edge of the field.
+var fled: Array[BattleUnit] = []
 ## Figures lost per side this battle.
 var losses: Dictionary = {}
 var started := false
@@ -282,6 +285,37 @@ func move_unit(u: BattleUnit, c: Vector2i) -> bool:
 	return true
 
 
+## The cell just off the map that a unit standing here can escape to, or the
+## cell itself if there is none. Nobody flees past the enemy's side.
+func exit_from(u: BattleUnit, anchor: Vector2i) -> Vector2i:
+	var home := Vector2i.LEFT if team_of(u) == TEAM_PLAYER else Vector2i.RIGHT
+	for d: Vector2i in [home, Vector2i.UP, Vector2i.DOWN]:
+		for c in u.cells_at(anchor):
+			if not in_bounds(c + d):
+				return anchor + d
+	return anchor
+
+
+## Takes a unit at the edge of the field out of the battle, alive.
+func flee(u: BattleUnit) -> bool:
+	var exit := exit_from(u, u.cell)
+	if not can_act(u) or exit == u.cell:
+		return false
+	units.erase(u)
+	fled.append(u)
+	left_field.emit(u, exit)
+	_log("%s flee the field." % u.name)
+	changed.emit()
+	return true
+
+
+## Marks a unit as running for the edge, or as back in the fight.
+func set_fleeing(u: BattleUnit, on: bool) -> void:
+	if on and not u.fleeing:
+		_log("%s break and run!" % u.name)
+	u.fleeing = on
+
+
 # --- Sight and distance ------------------------------------------------------
 
 static func distance(a: Vector2i, b: Vector2i) -> float:
@@ -508,6 +542,7 @@ func start() -> void:
 	round_number = 1
 	turn_team = TEAM_PLAYER
 	fallen.clear()
+	fled.clear()
 	losses.clear()
 	_start_models.clear()
 	for u in units:
@@ -591,10 +626,13 @@ func report() -> String:
 		for u in fallen:
 			if u.side == side:
 				gone += 1
-		if standing == 0 and gone == 0:
+		var away := fled.filter(func(u): return u.side == side).size()
+		if standing == 0 and gone == 0 and away == 0:
 			continue
 		lines.append("%s: %d units standing, %d lost, %d figures fallen" % [
 			data.sides[side]["name"], standing, gone, int(losses.get(side, 0))])
+		if away > 0:
+			lines[-1] += ", %d units fled" % away
 		if side == "order":
 			for u in units + fallen:
 				if u.side != "order":

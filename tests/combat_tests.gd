@@ -270,19 +270,64 @@ func test_ai_closes_in_and_fights() -> void:
 	check(b.turn_team == Battle.TEAM_PLAYER, "the AI ends its turn")
 
 
-func test_thinned_out_squads_keep_attacking() -> void:
-	for type in ["raider", "raider_gunner", "bloomborn", "vashari_blade", "vashari_lancer"]:
-		for gap in [1, 4]:
-			var b := field(16, 8)
-			var line := b.add_unit("line", Vector2i(3, 3))
-			var weak := b.add_unit(type, Vector2i(3 + gap, 3))
-			weak.hp = weak.hp_per_model()
-			b.start()
-			b.end_turn()
-			var struck := [0]
-			b.struck.connect(func(attacker, _t, _m, _hp): if attacker == weak: struck[0] += 1)
+## A squad down to its last figure, `gap` cells from a full line squad, on
+## the enemy's turn.
+func last_one(type: String, gap: int, x := 3) -> Dictionary:
+	var b := field(16, 8)
+	var out := {"battle": b, "line": b.add_unit("line", Vector2i(x, 3)), "weak": b.add_unit(type, Vector2i(x + gap, 3)), "blows": []}
+	out["weak"].hp = out["weak"].hp_per_model()
+	b.start()
+	b.end_turn()
+	b.struck.connect(func(attacker, _t, _m, _hp): if attacker == out["weak"]: out["blows"].append(attacker))
+	return out
+
+
+func test_the_bloom_never_flees() -> void:
+	for gap in [1, 4]:
+		var s := last_one("bloomborn", gap)
+		BattleAI.act(s["battle"], s["weak"])
+		check(s["blows"].size() == 1 and not s["weak"].fleeing, "one last Bloomborn attacks from %d cells away" % gap)
+
+
+func test_broken_squads_flee_the_field() -> void:
+	for type in ["raider", "raider_gunner", "vashari_blade"]:
+		var s := last_one(type, 3)
+		var b: Battle = s["battle"]
+		var weak: BattleUnit = s["weak"]
+		var hp := weak.hp
+		var turns := 0
+		while b.units.has(weak) and turns < 10:
 			BattleAI.act(b, weak)
-			check(struck[0] == 1 or not line.is_alive(), "one last %s attacks from %d cells away" % [type, gap])
+			check(weak.fleeing, "%s runs" % type)
+			b.end_turn()
+			b.end_turn()
+			turns += 1
+		check(b.fled.has(weak) and not b.fallen.has(weak) and weak.hp == hp, "%s gets away alive" % type)
+		check(turns > 1, "but not before the player has had a turn to stop it")
+		check(s["blows"].is_empty(), "without a fight")
+		check(b.winner() == Battle.TEAM_PLAYER, "and with nobody left the player wins")
+
+
+func test_squads_with_fight_left_do_not_flee() -> void:
+	var s := last_one("raider", 1)
+	s["weak"].hp = s["weak"].max_hp
+	BattleAI.act(s["battle"], s["weak"])
+	check(s["blows"].size() == 1 and not s["weak"].fleeing, "a full gang fights")
+	s = last_one("raider", 1)
+	s["line"].hp = 1
+	s["weak"].hp = s["weak"].max_hp / 4
+	BattleAI.act(s["battle"], s["weak"])
+	check(s["blows"].size() == 1 and not s["weak"].fleeing, "a broken one still takes an easy kill")
+
+
+func test_cornered_squads_fight() -> void:
+	var s := last_one("raider", 1)
+	var at: Vector2i = s["weak"].cell
+	for d in Battle.DIRS:
+		if s["battle"].unit_at(at + d) == null:
+			s["battle"].set_terrain(at + d, "wall")
+	BattleAI.act(s["battle"], s["weak"])
+	check(s["blows"].size() == 1, "with no way out a broken squad attacks")
 
 
 func test_ai_battle_finishes() -> void:

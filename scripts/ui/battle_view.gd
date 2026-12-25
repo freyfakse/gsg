@@ -296,6 +296,8 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 			draw_circle(Vector2.ZERO, minf(room, height) * 0.34, Color(0.1, 0.03, 0.02, 0.5))
 			draw_set_transform(Vector2.ZERO)
 
+	if u.fleeing:
+		_draw_white_flag(plate, cs)
 	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade)
 
 
@@ -322,6 +324,17 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 		draw_set_transform(Vector2.ZERO)
 	else:
 		draw_texture(tex, (feet - offset).round(), shade)
+
+
+## Marks a squad whose nerve has broken.
+func _draw_white_flag(plate: Rect2, cs: float) -> void:
+	var foot := plate.position + Vector2(plate.size.x - cs * 0.3, cs * 0.34)
+	var top := foot - Vector2(0, cs * 0.5)
+	var cloth := PackedVector2Array([top, top + Vector2(cs * 0.3, cs * 0.05), top + Vector2(cs * 0.24, cs * 0.13), top + Vector2(cs * 0.3, cs * 0.24), top + Vector2(0, cs * 0.2)])
+	draw_line(foot, top, Color(0.1, 0.08, 0.06), maxf(2.0, cs * 0.06))
+	draw_colored_polygon(cloth, Color(0.96, 0.95, 0.9))
+	cloth.append(top)
+	draw_polyline(cloth, Color(0.1, 0.08, 0.06), 1.0, true)
 
 
 ## The unit's letter and either its figures left or, for a lone unit, its health.
