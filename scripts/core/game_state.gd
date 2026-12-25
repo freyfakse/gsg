@@ -695,6 +695,11 @@ func resolve_siege(siege: Siege) -> Dictionary:
 			fought.append(cohort.display_name())
 		_squad_aftermath(siege.members[u.id].duplicate(), u, cohort, victory, keepers, result)
 
+	for u in siege.craft:
+		if siege.battle.fallen.has(u):
+			siege.craft[u].fittings.erase(Ship.STORMCRAFT_BAY)
+			log_event("The %s has lost a Stormcraft over %s." % [siege.craft[u].name, world.name])
+
 	world.last_battle_month = month_index
 	world.levy_strength = siege.levy_share_left()
 	dismiss_siege(world.id)

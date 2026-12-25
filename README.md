@@ -53,12 +53,13 @@ strategy game: design doc").
 ### Custom squads and cohorts
 
 - **Squad designs** (Army page): pick a squad type, its weapons and an attached
-  specialist, and name it. A Strainkeeper lets the squad heal, an Artificer adds
-  armour, a Signal-Adept adds range, a Warden adds melee power. The specialist
+  specialist, and name it. A Strainkeeper lets the squad heal instead of
+  attacking, an Artificer adds armour, a Signal-Adept adds range, a Warden adds melee power. The specialist
   is one of the squad's eight.
 - **Makeup** (Army page, Cohorts): plan how many squads of each design a cohort
   fields, up to 7 (14 for the First Cohort) beside its Captain. Without a plan,
-  squads form by what each warrior is trained for.
+  squads form by what each warrior is trained for, and Strainkeepers go one to
+  a line squad.
 - **Retraining:** warriors retrain to fit the plan, 4 a month per cohort, and
   novices join in the roles it lacks. Strainkeepers can't be retrained.
 - **Weapons** cost materiel once per squad and then belong to the cohort. Until
@@ -74,7 +75,9 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 - **Fittings:** each ship has 3 slots, and the same fitting can be taken more
   than once. Each adds to the price and 2 months to the work. Extra stowage
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
-  battle anywhere on the map. Torpedo tubes do nothing until space combat exists.
+  battle anywhere on the map. A Stormcraft bay (400 credits, 120 materiel, 3
+  months) sends a Stormcraft into each battle its cohorts fight; if it is shot
+  down, the bay goes too and has to be refitted. Torpedo tubes do nothing until space combat exists.
 - **Refits:** a ship at home with nobody aboard can change its fittings. It is
   out of service meanwhile. Only added fittings cost anything; removed ones are
   not refunded.
@@ -87,40 +90,87 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 **Combat sandbox** on the start screen opens a test bench for the battle layer
 (also runnable on its own: `scenes/combat_sandbox.tscn`, F6 in the editor).
 
-- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike,
+- **Editing:** pick a scenario (Raider defence, Bloom purge, Vashari strike, Air raid,
   Empty field) or start from scratch. Pick a brush on the left and left-click
   or drag on the grid to paint terrain or place units for any side;
-  right-click removes a unit. Random terrain, resize, and save/load one layout.
-- **Battle:** Start battle. The Order and Levy move first. Click a unit to see
+  right-click removes a unit. Order squads get the specialist picked under their
+  brushes. Random terrain, resize, and save/load one layout.
+- **Battle:** Start battle. The Order and Levy move first. Left-click a unit to see
   where it can move (blue) and which enemies it can attack (red ring, labelled
-  with the figures it would kill, ✕ if it would wipe them out); click to move,
-  then click a target to attack. Strainkeepers heal a green-ringed ally on
+  with the figures it would kill, ✕ if it would wipe them out); right-click a
+  cell to move there or a target to attack. Squads with a Strainkeeper heal a green-ringed ally on
   right-click. Space ends the turn. The AI plays the enemy by default; tick the
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
+- **Range and status:** the amber outline is the selected unit's weapon range
+  (any unit's, enemies too), with cells it has no
+  clear shot at darkened; point at a blue
+  cell to see its range from there. The strip under a unit that has moved but
+  not yet attacked turns amber if somebody is in reach, light grey if not. Units that are
+  done go dark.
 - **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
   health pool (vehicles come in squadrons of 4). Damage kills figures, and a squad
   hits only as hard as the share of figures it has left. A defender that
   survives strikes back at once with its remaining strength. Damage is mostly
   predictable: weapon power, cut by cover, armour, range and Vashari evasion,
   with ±10% luck. Small arms do 30% to vehicles; anti-vehicle weapons do full
-  damage. Each unit moves once (8 directions, terrain move cost) and then
-  attacks or heals once. Ranged attacks need line of sight (ruins and walls
-  block it).
+  damage. Every attack does at least 1. Each unit moves once (8 directions, terrain move cost) and then
+  attacks or heals once. Ranged attacks need a clear line of fire: ruins,
+  walls and units of the shooter's own team (Order and Levy alike) block it.
+  Indirect weapons fire over everything.
+- **Pinning:** a unit next to an enemy who can fight in melee can only fight
+  hand to hand, and shoots at nobody until it steps away. Tanks and artillery
+  have no melee attack, so they neither pin nor are pinned; next to one, a unit
+  uses whichever weapon hurts it more.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells
-  +15% damage. The Levy brings platoons of 24 frail troopers and squadrons of
+  +15% damage. The Levy brings platoons of 25 frail troopers and squadrons of
   4 vehicles.
+- **Morale:** raiders at half strength and Vashari down to a third lose their
+  nerve. Unless they see a good trade, they run for their own side, top or
+  bottom edge under a white flag, and leave the field on the turn after they
+  reach it. Once running they never rejoin the battle, but
+  cornered, they fight. The Bloom never flees, nor do the Order and
+  the Levy. The breaking point is `breaks_at` in `data/combat.json`.
+- **Flyers** cross any terrain, but never get cover. Ground melee and indirect
+  weapons can't hit them, walls don't hide them, and small arms do 30%
+  to them (45% for the Order's), anti-vehicle weapons 60%. Spitcaps, Seeker
+  rifles, Autocannons and Marksman rifles are anti-air and do full damage. **Levy gunships** hit everything on
+  the ground hard and break easily. **Vashari skimmers** can split their move
+  around their attack: strike, then slip away. Raiders and Vashari left with
+  nobody they could ever harm flee.
+- **Levy flak batteries** outrange and shred flyers, and do little to anyone
+  else. **Bloom drifters** hang low: they grapple whatever is next to them, on
+  the ground or in the air, and infantry can strike back at them. They shed
+  spores on every cell around them each turn, and once more when they burst.
+- **Stormcraft** are the Order's gunships and carry one squad. A squad next to
+  one boards by right-clicking it, which ends its turn. The craft can set it
+  down on a free cell beside it at any point in its own turn: right-click an
+  amber cell, which show up once it has flown or with "Set down squad". A squad
+  that lands can attack at once, unless it boarded that same turn. If the craft
+  is shot down, half the squad aboard is lost, or all of it over walls or water.
+- **Cover** cuts ranged damage. A unit larger than one cell only gets as much as
+  its most exposed cell; the unit panel shows what it gets where it stands and
+  on a cell it could move to.
 - **Vehicles** cover 2×2 cells and cannot squeeze through one-cell gaps. **Levy
-  artillery** fires indirectly over walls at range 3 to 10, cannot fire after
+  artillery** fires indirectly over walls at range 5 to 20, cannot fire after
   moving, and is never counterattacked.
 - **Bloom spores** choke anyone not Vael-bonded, heal the Bloom, and spore
-  nodes spread them every turn.
-- **Looks:** squads are drawn as clusters of figures (fallen ones faint),
-  vehicles as one large shape, in their side's colour and their race's shape: humans
-  (the Order, Levy and raiders) are squares, the Bloom circles, the Vashari
-  diamonds. Shapes are set per race in `data/combat.json`.
+  nodes spread them every turn. Bracketback brutes, its shock troops, are tough,
+  hit hard hand to hand and burst into spores when wiped out. Spitcap gunners
+  spit acid from an arm grown into a gun. Cannoncaps are living artillery whose
+  spore balls also leave spores where they land.
+- **Looks:** squads are drawn as groups of figures in their side's colour, each
+  unit type with its own drawing; the fallen leave dark marks. Your side faces
+  right, the enemy left. Drawings are SVG files in `assets/units/`, named after
+  the unit's id in `data/combat.json`. Pure magenta (`#ff00ff`, light `#ff80ff`,
+  dark `#800080`) marks the parts that take the side's colour. A unit type
+  without a drawing falls back to its race's plain shape. The ground is
+  `shaders/battlefield.gdshader`; in a siege it takes the world's land colours.
+- **Animations:** units walk their path, then shots, blows and casualties play
+  out one after another. Clicking the field skips ahead; "Show animations" turns
+  them off. A weapon's `effect` in the data files picks how its shots look.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
 ### Sieges in the campaign
@@ -129,8 +179,8 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   carrying a cohort arrives at one, the deployment dialogue opens. "Not now"
   closes it; "Deploy for battle" on the world card opens it again.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
-  ground) musters into squads by its cohort's makeup. Click a squad, then a
-  blue cell in the landing zone; right-click holds a squad in reserve, out of
+  ground) musters into squads by its cohort's makeup. Left-click a squad, then
+  right-click a blue cell in the landing zone; right-clicking a squad holds it in reserve, out of
   danger. Squads aboard a ship with drop pods can also land on any amber cell.
   The Levy garrison is on the field but can't be moved or deployed. Bigger
   worlds have a bigger garrison; tiny or disloyal ones have none.
@@ -138,7 +188,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   battle starts. The size of the threat sets the size of the enemy force.
 - **Outcome:** missing figures become named dead and wounded, and kills are
   credited. Victory lifts the siege. If you lose or withdraw, the threat shrinks
-  by the share of the enemy you destroyed. Levy losses last until the world has
+  by the share of the enemy you destroyed; those who fled count as alive. Levy losses last until the world has
   been at peace for a while. One battle per world per month.
 - Cohorts left on the ground at a threatened world still push the threat back
   every month and sometimes take losses, without a battle.
@@ -155,6 +205,7 @@ and takes 6 months; the ship joins the fleet at home when it is done.
 | `scripts/ui/` | Setup screen, game screen (banner, pages, world card), Escape menu and the sector map drawing. |
 | `data/combat.json` | Unit types, terrain types and hit-chance rules for battles. |
 | `scripts/combat/` | Battle rules with no UI: grid, units, attacks, turns (`battle.gd`), the AI and sandbox scenarios. |
+| `assets/` | SVG drawings of units and terrain. Keep their `.import` files on "keep": `scripts/ui/sprites.gd` reads them as text to recolour them. |
 | `tests/` | Headless tests. |
 
 ## Tests

@@ -451,6 +451,38 @@ func test_drop_pods_land_squads_anywhere() -> void:
 	check(landed.pod_ships.is_empty(), "cohorts on the ground can't use the pods")
 
 
+func test_stormcraft_join_sieges() -> void:
+	var gs := siege_state()
+	var ship: Ship = gs.order.ships[0]
+	ship.fittings = [Ship.STORMCRAFT_BAY, Ship.DROP_PODS]
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	check(s.craft.size() == 1, "a bay brings one Stormcraft")
+	var craft: BattleUnit = s.craft.keys()[0]
+	s.deploy_all()
+	check(s.is_deployed(craft) and s.deployed().size() == s.squads.size(), "it deploys with the cohort")
+	check(not s.deploy(craft, Vector2i(3, 2)), "and must fit in the zone")
+	s.battle.start()
+	var rider: BattleUnit = s.squads[1]
+	s.battle.units.erase(rider)
+	craft.passenger = rider
+	check(s.is_deployed(rider), "a squad aboard is in the battle")
+	rider.hp -= rider.hp_per_model() * 2
+	var toll := gs.resolve_siege(s)
+	check(toll["dead"] + toll["wounded"] == 2, "and its losses count")
+	check(ship.stormcraft() == 1, "a surviving Stormcraft stays with its ship")
+	gs = siege_state()
+	ship = gs.order.ships[0]
+	ship.fittings = [Ship.STORMCRAFT_BAY, Ship.DROP_PODS]
+	gs.end_turn()
+	s = gs.prepare_siege("kessaly")
+	s.deploy_all()
+	s.battle.start()
+	s.battle._kill(s.craft.keys()[0])
+	gs.resolve_siege(s)
+	check(ship.fittings == [Ship.DROP_PODS], "one shot down is gone, bay and all")
+
+
 func test_small_worlds_have_no_levy() -> void:
 	var gs := make_state("Full Charter (easy)")
 	check(gs.sector.get_world("vey").levy_garrison().is_empty(), "tiny Vey has no garrison")
@@ -512,6 +544,17 @@ func test_withdrawing_leaves_a_weakened_siege() -> void:
 	check(w.levy_strength > 0.0, "the garrison refills in peace")
 
 
+func test_enemies_who_flee_a_siege_stay_a_threat() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var s := gs.prepare_siege("kessaly")
+	var enemy: BattleUnit = s.battle.team_units(Battle.TEAM_ENEMY)[0]
+	s.battle.units.erase(enemy)
+	check(s.enemy_share_left() < 1.0, "the fallen no longer count")
+	s.battle.fled.append(enemy)
+	check(is_equal_approx(s.enemy_share_left(), 1.0), "the fled still do")
+
+
 func test_reopening_a_siege_gives_the_same_field() -> void:
 	var gs := siege_state()
 	gs.end_turn()
@@ -569,7 +612,7 @@ func test_every_plan_gives_every_fit_warrior_one_place() -> void:
 	designs[0].specialist = "warden"
 	designs[1].specialist = "strainkeeper"
 	designs[3].specialist = "artificer"
-	designs[4].specialist = "signal_adept"
+	gs.add_design().specialist = "signal_adept"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 200:
@@ -595,6 +638,23 @@ func test_every_plan_gives_every_fit_warrior_one_place() -> void:
 			check(false, "plan %d leaves nobody out: %d of %d" % [i, seen.size(), c.fit_strength()])
 			return
 	check(true, "every plan gives every fit warrior one place")
+
+
+func test_strainkeepers_are_attached_to_squads() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var c := full_cohort(gs)
+	var with_keeper := func(squads: Array[Dictionary]) -> Array:
+		return squads.filter(func(s): return s["specialist"] == "strainkeeper")
+	var found: Array = with_keeper.call(CohortPlan.muster(c, gs.order.designs))
+	check(found.size() == 1 and found[0]["type"] == "line" and found[0]["warriors"].size() > 1, "without a plan the keeper joins a line squad")
+	gs.plan_squads(c, gs.order.designs[0], 7)
+	found = with_keeper.call(CohortPlan.muster(c, gs.order.designs))
+	check(found.size() == 1, "a plan without a post for the keeper still finds one")
+
+
+func test_old_strainkeeper_squads_still_load() -> void:
+	var d := SquadDesign.from_dict({"id": 5, "name": "Strainkeepers", "type": "strainkeeper", "weapon": "", "specialist": "warden"})
+	check(d.type == "line" and d.specialist == "strainkeeper", "an old Strainkeeper design becomes a line squad with one attached")
 
 
 func test_weapons_are_bought_once_and_carried_into_battle() -> void:
@@ -644,7 +704,7 @@ func test_plans_survive_saving() -> void:
 		cd.erase("makeup")
 		cd.erase("equipment")
 	var old := GameState.from_dict(saved)
-	check(old.order.designs.size() == 5 and old.order.cohort(2).makeup.is_empty(), "older saves get the standard designs and no plan")
+	check(old.order.designs.size() == SquadDesign.TYPES.size() and old.order.cohort(2).makeup.is_empty(), "older saves get the standard designs and no plan")
 	gs.remove_design(d)
 	check(gs.order.cohort(5).makeup.is_empty(), "deleting a design clears it from plans")
 

@@ -37,18 +37,18 @@ func _initialize() -> void:
 	var levy_cell := levy.cell
 	screen._on_cell_pressed(levy_cell, MOUSE_BUTTON_LEFT)
 	check(screen._picked == null, "clicking the Levy does not pick it up")
-	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_LEFT)
+	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
 	screen._on_cell_pressed(levy_cell, MOUSE_BUTTON_RIGHT)
 	check(levy.cell == levy_cell and screen.battle.units.has(levy), "the Levy stays where it is")
 
 	var squad: BattleUnit = screen.siege.squads[0]
 	screen._on_cell_pressed(squad.cell, MOUSE_BUTTON_LEFT)
 	check(screen._picked == squad, "clicking a squad picks it up")
-	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_LEFT)
+	screen._on_cell_pressed(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
 	check(squad.cell == Vector2i(0, 0), "clicking a free cell places it")
 	screen._on_cell_pressed(squad.cell, MOUSE_BUTTON_LEFT)
 	var drop: Vector2i = screen._view.drop_cells.keys()[-1]
-	screen._on_cell_pressed(drop, MOUSE_BUTTON_LEFT)
+	screen._on_cell_pressed(drop, MOUSE_BUTTON_RIGHT)
 	check(squad.cell == drop and screen.siege.in_pod(squad), "clicking an amber cell sends it by drop pod")
 	screen._on_cell_pressed(drop, MOUSE_BUTTON_RIGHT)
 	check(not screen.siege.is_deployed(squad), "right-click holds it back")
@@ -69,6 +69,7 @@ func _initialize() -> void:
 	screen._begin()
 	check(screen.battle.started, "the battle begins")
 	screen._player_ai.button_pressed = true
+	screen._animations.button_pressed = false
 	screen._ai_timer.wait_time = 0.005
 	screen._start_ai_turn()
 	for i in 4000:

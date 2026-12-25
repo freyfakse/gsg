@@ -257,9 +257,7 @@ func _build_editor(col: VBoxContainer, d: SquadDesign, list: ItemList) -> void:
 
 	var experts := {"": "None"}
 	for id in data.specialists:
-		# A Strainkeeper squad already has its keeper.
-		if not (d.type == "strainkeeper" and id == "strainkeeper"):
-			experts[id] = data.specialists[id]["name"]
+		experts[id] = data.specialists[id]["name"]
 	col.add_child(_field("Specialist", _choice(experts, d.specialist,
 		func(s): state.edit_design(d, d.type, d.weapon, s))))
 	if d.specialist != "":
@@ -280,8 +278,7 @@ func _change_type(d: SquadDesign, type: String) -> void:
 	var data := CombatData.load_default()
 	if d.name == data.units[d.type]["name"] or d.name == "New squad":
 		d.name = data.units[type]["name"]
-	var expert := "" if type == "strainkeeper" and d.specialist == "strainkeeper" else d.specialist
-	state.edit_design(d, type, d.weapon, expert)
+	state.edit_design(d, type, d.weapon, d.specialist)
 
 
 func _field(label: String, control: Control) -> HBoxContainer:

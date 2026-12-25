@@ -10,7 +10,7 @@ extends RefCounted
 ## Columns squads look for a place in when deployed automatically, best first.
 const PREFERRED_COLUMNS := {
 	"line": [3, 2, 1, 0], "assault": [3, 2, 1, 0], "scout": [2, 3, 1, 0],
-	"captain": [2, 1, 3, 0], "strainkeeper": [1, 2, 0, 3], "heavy": [0, 1, 2, 3],
+	"captain": [2, 1, 3, 0], "heavy": [0, 1, 2, 3], "stormcraft": [0, 1, 2],
 }
 
 var world: World
@@ -23,6 +23,8 @@ var members: Dictionary = {}
 var cohort_of: Dictionary = {}
 ## Ships overhead whose drop pods can land squads from the cohorts aboard them.
 var pod_ships: Array[Ship] = []
+## Stormcraft from the ships overhead -> the ship each belongs to.
+var craft: Dictionary = {}
 ## Figures the Levy garrison would have at full strength.
 var levy_full: int = 0
 ## Enemy health when the battle was set up.
@@ -47,8 +49,15 @@ static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[Sq
 	for c in cohorts:
 		s._muster(c, designs)
 		for ship in ships:
-			if ship.id == c.ship_id and ship.drop_pods() > 0 and not s.pod_ships.has(ship):
+			if ship.id != c.ship_id:
+				continue
+			if ship.drop_pods() > 0 and not s.pod_ships.has(ship):
 				s.pod_ships.append(ship)
+			if not s.craft.values().has(ship):
+				for i in ship.stormcraft():
+					var u := s.battle.make_unit("stormcraft")
+					u.name = "Stormcraft (%s)" % ship.name
+					s.craft[u] = ship
 	return s
 
 
@@ -72,12 +81,12 @@ func _muster(c: Cohort, designs: Array[SquadDesign]) -> void:
 # --- Deployment --------------------------------------------------------------
 
 func is_deployed(u: BattleUnit) -> bool:
-	return battle.units.has(u)
+	return battle.units.has(u) or battle.aboard().has(u)
 
 
 ## Only the Order's own squads answer to the player before the battle.
 func can_command(u: BattleUnit) -> bool:
-	return not battle.started and squads.has(u)
+	return not battle.started and (squads.has(u) or craft.has(u))
 
 
 func deployed() -> Array[BattleUnit]:
@@ -92,7 +101,8 @@ func deploy_cells(u: BattleUnit) -> Dictionary:
 	var zone := BattlePresets.SIEGE_DEPLOY_ZONE
 	for y in range(zone.position.y, zone.end.y):
 		for x in range(zone.position.x, zone.end.x):
-			if battle.is_free_for(u, Vector2i(x, y)):
+			var fits_in := u.cells_at(Vector2i(x, y)).all(func(c): return zone.has_point(c))
+			if fits_in and battle.is_free_for(u, Vector2i(x, y)):
 				out[Vector2i(x, y)] = 0
 	return out
 
@@ -154,7 +164,7 @@ func hold_back(u: BattleUnit) -> bool:
 func hold_back_all() -> void:
 	if battle.started:
 		return
-	for u in deployed():
+	for u in deployed() + craft.keys():
 		battle.units.erase(u)
 	battle.changed.emit()
 
@@ -166,7 +176,8 @@ func deploy_all() -> void:
 	var rows := range(zone.position.y, zone.end.y)
 	var middle := zone.position.y + zone.size.y / 2.0 - 0.5
 	rows.sort_custom(func(a, b): return absf(a - middle) < absf(b - middle))
-	for u in squads:
+	# The Stormcraft first: they need the most room.
+	for u in craft.keys() + squads:
 		if is_deployed(u):
 			continue
 		var free := deploy_cells(u)
@@ -190,7 +201,7 @@ func levy_share_left() -> float:
 	if levy_full == 0:
 		return world.levy_strength
 	var n := 0
-	for u in battle.units:
+	for u in battle.units + battle.fled:
 		if u.side == "levy":
 			n += u.models()
 	return float(n) / levy_full
@@ -198,7 +209,7 @@ func levy_share_left() -> float:
 
 func enemy_share_left() -> float:
 	var hp := 0
-	for u in battle.units:
+	for u in battle.units + battle.fled:
 		if u.side == "enemy":
 			hp += u.hp
 	return float(hp) / maxi(1, enemy_hp)

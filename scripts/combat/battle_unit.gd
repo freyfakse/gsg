@@ -17,8 +17,14 @@ var hp: int = 1
 var max_hp: int = 1
 var has_moved := false
 var has_acted := false
+## Movement used up this turn, which matters to units that can move in parts.
+var move_spent: int = 0
 ## Enemy figures this squad has killed.
 var kills: int = 0
+## Its nerve has broken and it is running for the edge of the field, for good.
+var fleeing := false
+## The squad aboard, if this is a carrier. It is not in Battle.units meanwhile.
+var passenger: BattleUnit = null
 ## Special weapons and attached specialist, "" for none. See fit_out().
 var weapon_id: String = ""
 var specialist_id: String = ""
@@ -88,6 +94,18 @@ func move() -> int:
 	return int(_type["move"])
 
 
+## Movement left this turn. Hit-and-run units may split theirs around an
+## attack; anyone else moves once.
+func move_left() -> int:
+	return move() - (move_spent if has_trait("hit_and_run") else 0)
+
+
+func ready_for_turn() -> void:
+	has_moved = false
+	has_acted = false
+	move_spent = 0
+
+
 func size() -> int:
 	return int(_type.get("size", 1))
 
@@ -102,12 +120,28 @@ func hp_per_model() -> int:
 
 ## Figures still standing: a figure counts while any of its health is left.
 func models() -> int:
-	return ceili(float(maxi(hp, 0)) / hp_per_model())
+	return models_at(hp)
+
+
+## Figures standing if the unit had this much health.
+func models_at(health: int) -> int:
+	return ceili(float(maxi(health, 0)) / hp_per_model())
 
 
 ## Share of the squad still fighting, which scales its damage.
 func strength() -> float:
 	return float(models()) / max_models()
+
+
+## Whether losses have broken the squad's nerve. Mindless and fanatical units
+## have no breaking point.
+func is_shaken() -> bool:
+	return strength() <= float(_type.get("breaks_at", 0.0))
+
+
+## Whether the unit ever loses its nerve.
+func can_break() -> bool:
+	return _type.has("breaks_at")
 
 
 func is_squad() -> bool:
@@ -138,8 +172,28 @@ func min_range() -> int:
 	return int(ranged().get("min_range", 0))
 
 
+## Whether a target this many cells away is within the ranged weapon's reach.
+func reaches(dist: float) -> bool:
+	return dist <= float(ranged()["range"]) + 0.5 and dist >= min_range() - 0.5
+
+
 func has_trait(t: String) -> bool:
 	return t in _type["traits"]
+
+
+func is_flyer() -> bool:
+	return has_trait("flyer")
+
+
+## Whether the two could fight hand to hand: both on the ground, both in the
+## air, or one of them a flyer that trails along the ground.
+func on_level_with(other: BattleUnit) -> bool:
+	return is_flyer() == other.is_flyer() or has_trait("trailing") or other.has_trait("trailing")
+
+
+## Whether the unit has any weapon that could ever harm the other one.
+func can_harm(other: BattleUnit) -> bool:
+	return (has_ranged() and not (is_indirect() and other.is_flyer())) or (has_melee() and on_level_with(other))
 
 
 func is_alive() -> bool:
@@ -164,6 +218,8 @@ func covers(c: Vector2i) -> bool:
 
 
 func is_done() -> bool:
+	if has_trait("hit_and_run"):
+		return has_acted and move_left() <= 0
 	return has_acted or (has_moved and not can_act_after_moving())
 
 
@@ -174,7 +230,7 @@ func can_act_after_moving() -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"id": id, "type": type_id, "name": name, "x": cell.x, "y": cell.y,
-		"hp": hp, "moved": has_moved, "acted": has_acted, "kills": kills,
+		"hp": hp, "moved": has_moved, "acted": has_acted, "move_spent": move_spent, "kills": kills,
 		"weapon": weapon_id, "specialist": specialist_id,
 	}
 
@@ -187,5 +243,6 @@ static func from_dict(data: CombatData, d: Dictionary) -> BattleUnit:
 	u.hp = mini(int(d["hp"]), u.max_hp)
 	u.has_moved = d.get("moved", false)
 	u.has_acted = d.get("acted", false)
+	u.move_spent = int(d.get("move_spent", 0))
 	u.kills = int(d.get("kills", 0))
 	return u

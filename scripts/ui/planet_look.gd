@@ -9,13 +9,30 @@ const SHADER := preload("res://shaders/planet.gdshader")
 static func make_material(world: World) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	var world_seed := float(abs(world.id.hash()) % 1000) / 37.0
+	var world_seed := _seed_of(world)
 	m.set_shader_parameter("seed", world_seed)
 	m.set_shader_parameter("spin", 0.02 + fmod(world_seed, 0.03))
 	var p := _palette(world.culture, world_seed)
 	for key in p:
 		m.set_shader_parameter(key, p[key])
 	return m
+
+
+## The world's land colours, muted so figures stand out on them: ground for
+## battles there, main colour first.
+static func ground_colours(world: World) -> Array[Color]:
+	var p := _palette(world.culture, _seed_of(world))
+	var out: Array[Color] = []
+	for key in ["col_low", "col_high"]:
+		var c: Color = p.get(key, Color(0.4, 0.4, 0.36))
+		c.s *= 0.75
+		c.v = 0.27 + c.v * 0.2
+		out.append(c)
+	return out
+
+
+static func _seed_of(world: World) -> float:
+	return float(abs(world.id.hash()) % 1000) / 37.0
 
 
 ## Bigger worlds for bigger populations, within reason.

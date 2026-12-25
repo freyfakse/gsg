@@ -30,6 +30,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	super()
 	_set_battle(siege.battle)
+	var ground := PlanetLook.ground_colours(siege.world)
+	_view.set_ground_colours(ground[0], ground[1])
 	siege.deploy_all()
 	_log.append_text("[i]Your cohorts have reached %s. Deploy them before the battle begins.[/i]\n" % siege.world.name)
 
@@ -108,20 +110,17 @@ func _pick(u: BattleUnit) -> void:
 	_refresh()
 
 
+## Left-click picks a squad; right-click places the picked one, or holds back
+## the squad clicked on.
 func _setup_click(c: Vector2i, button: int) -> void:
 	var u := battle.unit_at(c)
-	if button == MOUSE_BUTTON_RIGHT:
-		if u and siege.can_command(u):
-			siege.hold_back(u)
-		else:
-			_pick(null)
-	elif u and siege.can_command(u):
-		_pick(u)
-	elif u:
-		_pick(null)
-		if u.side == "levy":
+	if button == MOUSE_BUTTON_LEFT:
+		_pick(u if u and siege.can_command(u) else null)
+		if u and u.side == "levy":
 			_hint.text = "The Levy hold their own positions. You can't move them."
-	elif _picked:
+	elif u and siege.can_command(u):
+		siege.hold_back(u)
+	elif u == null and _picked:
 		siege.deploy(_picked, c)
 
 
@@ -147,7 +146,7 @@ func _refresh() -> void:
 		_refresh_deployment()
 	else:
 		_refresh_play()
-		if battle.winner() != "":
+		if _shown_winner() != "":
 			_resolve()
 	_view.queue_redraw()
 
@@ -161,31 +160,37 @@ func _refresh_deployment() -> void:
 	for ship in siege.pod_ships:
 		_deploy_count.text += "\n%s drop pods: %d of %d used" % [ship.name, siege.pods_used(ship), ship.drop_pods()]
 	_begin_button.disabled = out == 0
-	_hint.text = "Click a squad, then a blue cell to place it. Right-click a squad on the map to hold it back."
+	_hint.text = "Left-click a squad, then right-click a blue cell to place it. Right-click a squad on the map to hold it back."
 	if not siege.pod_ships.is_empty():
 		_hint.text += " Squads aboard a ship with drop pods can also land on any amber cell."
 	for child in _squad_list.get_children():
 		_squad_list.remove_child(child)
 		child.queue_free()
+	for u in siege.craft:
+		_squad_list.add_child(_squad_button(u, u.name))
 	var cohort: Cohort = null
 	for u in siege.squads:
 		if siege.cohort_of[u.id] != cohort:
 			cohort = siege.cohort_of[u.id]
 			_squad_list.add_child(_heading(cohort.display_name()))
-		var b := _button("%s · %d%s" % [u.name, u.models(), _squad_status(u)], _pick.bind(u))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.clip_text = true
-		b.toggle_mode = true
-		b.button_pressed = u == _picked
-		if not siege.is_deployed(u):
-			b.modulate = Color(1, 1, 1, 0.6)
-		_squad_list.add_child(b)
+		_squad_list.add_child(_squad_button(u, "%s · %d" % [u.name, u.models()]))
+
+
+func _squad_button(u: BattleUnit, text: String) -> Button:
+	var b := _button(text + _squad_status(u), _pick.bind(u))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.toggle_mode = true
+	b.button_pressed = u == _picked
+	if not siege.is_deployed(u):
+		b.modulate = Color(1, 1, 1, 0.6)
+	return b
 
 
 func _squad_status(u: BattleUnit) -> String:
 	if not siege.is_deployed(u):
 		return " · in reserve"
-	return " · drop pod" if siege.in_pod(u) else ""
+	return " · drop pod" if siege.squads.has(u) and siege.in_pod(u) else ""
 
 
 # --- Aftermath ---------------------------------------------------------------

@@ -4,15 +4,18 @@ extends Control
 ## the log on the right, turn controls on the left, and the AI's pacing.
 ## CombatSandbox adds editing before the battle, SiegeScreen adds deployment.
 
-const AI_STEP_SECONDS := 0.25
+## Pause between the AI's units, after their animations.
+const AI_STEP_SECONDS := 0.15
 
 var battle: Battle
 var _view: BattleView
 var _play_box: VBoxContainer
 var _turn_label: Label
 var _end_turn_button: Button
+var _unload_button: Button
 var _enemy_ai: CheckBox
 var _player_ai: CheckBox
+var _animations: CheckBox
 var _info: RichTextLabel
 var _log: RichTextLabel
 var _hint: Label
@@ -42,6 +45,7 @@ func _ready() -> void:
 	_view.cell_pressed.connect(_on_cell_pressed)
 	_view.cell_dragged.connect(_on_cell_dragged)
 	_view.cell_hovered.connect(_on_cell_hovered)
+	_view.animator.finished.connect(func(): if battle: _refresh())
 	middle.add_child(_view)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -114,12 +118,25 @@ func _build_play_box() -> VBoxContainer:
 	_end_turn_button = _button("End turn (Space)", _end_turn)
 	_end_turn_button.custom_minimum_size = Vector2(0, 36)
 	_play_box.add_child(_end_turn_button)
+	_unload_button = _button("Set down squad", _show_landing)
+	_unload_button.tooltip_text = "Shows where the selected Stormcraft can set down the squad aboard."
+	_unload_button.visible = false
+	_play_box.add_child(_unload_button)
 	_enemy_ai = _check("AI plays the enemy", true)
 	_play_box.add_child(_enemy_ai)
 	_player_ai = _check("AI plays the Order and Levy", false)
 	_play_box.add_child(_player_ai)
 	_play_box.add_child(_button("AI plays this turn", _start_ai_turn))
+	_animations = _check("Show animations", BattleAnimator.enabled)
+	_animations.toggled.connect(_set_animated)
+	_play_box.add_child(_animations)
 	return _play_box
+
+
+func _set_animated(on: bool) -> void:
+	BattleAnimator.enabled = on
+	if not on:
+		_view.animator.finish()
 
 
 func _check(text: String, on: bool) -> CheckBox:
@@ -169,6 +186,7 @@ func _ai_controls(team: String) -> bool:
 func _end_turn() -> void:
 	if not battle.started or _ai_running():
 		return
+	_view.animator.finish()
 	_view.clear_selection()
 	battle.end_turn()
 	_maybe_run_ai()
@@ -201,6 +219,8 @@ func _stop_ai() -> void:
 
 
 func _ai_step() -> void:
+	if _view.animator.is_playing():
+		return
 	while not _ai_queue.is_empty():
 		var u := battle.unit_by_id(_ai_queue.pop_front())
 		if u and battle.winner() == "":
@@ -215,6 +235,8 @@ func _ai_step() -> void:
 func _select(u: BattleUnit) -> void:
 	_view.clear_selection()
 	if u == null:
+		_update_unload_button()
+		_show_info(_view.hover)
 		return
 	_view.selected = u
 	if battle.team_of(u) == battle.turn_team and not _ai_controls(battle.turn_team):
@@ -225,40 +247,72 @@ func _select(u: BattleUnit) -> void:
 				if battle.can_attack(u, t):
 					_view.targets[t] = battle.forecast(u, t)
 			for t in battle.units:
-				if battle.can_heal(u, t):
+				if battle.can_heal(u, t) or battle.can_board(u, t):
 					_view.heal_targets.append(t)
+		# Once the carrier has moved, there is nothing else to show.
+		if _view.move_cells.is_empty():
+			_view.drop_cells = battle.unload_cells(u)
+	_update_unload_button()
+	_show_info(_view.hover)
 	_view.queue_redraw()
 
 
+func _update_unload_button() -> void:
+	var u := _view.selected
+	_unload_button.visible = u != null and not _ai_running() and not battle.unload_cells(u).is_empty()
+
+
+## Shows where the selected carrier can set down its squad, instead of where it
+## can fly.
+func _show_landing() -> void:
+	var u := _view.selected
+	if u:
+		_view.move_cells = {}
+		_view.drop_cells = battle.unload_cells(u)
+		_view.queue_redraw()
+
+
+## Left-click selects; right-click gives the selected unit an order.
 func _play_click(c: Vector2i, button: int) -> void:
 	if _ai_running() or battle.winner() != "":
 		return
 	var sel := _view.selected
 	var clicked := battle.unit_at(c)
-	if button == MOUSE_BUTTON_RIGHT:
-		if sel and clicked and _view.heal_targets.has(clicked):
-			battle.heal(sel, clicked)
-			_select(sel)
-		return
-	if sel and clicked and _view.targets.has(clicked):
+	if button == MOUSE_BUTTON_LEFT:
+		_select(clicked)
+	elif sel and _view.drop_cells.has(c):
+		var landed := sel.passenger
+		battle.unload(sel, c)
+		_select(landed)
+	elif sel and clicked and _view.heal_targets.has(clicked) and battle.can_board(sel, clicked):
+		battle.board(sel, clicked)
+		_select(clicked)
+	elif sel and clicked and _view.heal_targets.has(clicked):
+		battle.heal(sel, clicked)
+		_select(sel)
+	elif sel and clicked and _view.targets.has(clicked):
 		battle.attack(sel, clicked)
 		_select(sel if sel.is_alive() else null)
-		return
-	if sel and (clicked == null or clicked == sel) and _view.move_cells.has(c) and c != sel.cell:
+	elif sel and (clicked == null or clicked == sel) and _view.move_cells.has(c) and c != sel.cell:
 		battle.move_unit(sel, c)
 		_select(sel)
-		return
-	_select(clicked)
+
+
+## The winner, once the last blow has been shown.
+func _shown_winner() -> String:
+	return "" if _view.animator.is_playing() else battle.winner()
 
 
 func _refresh_play() -> void:
-	var w := battle.winner()
+	var w := _shown_winner()
 	if w != "":
 		_turn_label.text = "Victory" if w == Battle.TEAM_PLAYER else "Defeat"
 	else:
 		_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
+	_update_unload_button()
 	_end_turn_button.disabled = w != "" or _ai_running()
-	_hint.text = "Click a unit, then a blue cell to move or a red-ringed enemy to attack (the label shows figures it would kill). Right-click a green-ringed ally to heal. Space ends the turn."
+	_hint.text = "Left-click selects a unit. Right-click a blue cell to move there, a red-ringed enemy to attack (the label shows figures it would kill), a green-ringed ally to heal or a green-ringed Stormcraft to board. Space ends the turn. A click on the field skips an animation."
+	_show_info(_view.hover)
 
 
 # --- Events ------------------------------------------------------------------
@@ -299,6 +353,19 @@ func _figures_text(u: BattleUnit, kills: int, destroys: bool) -> String:
 	return ", %d %s" % [kills, "figure falls" if kills == 1 else "figures fall"]
 
 
+## The cover the whole unit gets where it stands, and where it would go if
+## the pointer is on a cell it can move to.
+func _cover_text(u: BattleUnit, pointed_at: Vector2i) -> String:
+	if u.is_flyer():
+		return "Cover: none, it flies"
+	var t := "Cover %d%%" % battle.unit_cover(u, u.cell)
+	if u == _view.selected and pointed_at != u.cell and (_view.move_cells.has(pointed_at) or _view.drop_cells.has(pointed_at)):
+		t += ", %d%% if it moves here" % battle.unit_cover(u, pointed_at)
+	if u.size() > 1:
+		t += " (its most exposed square counts)"
+	return t
+
+
 func _show_info(c: Vector2i) -> void:
 	var u: BattleUnit = null
 	if c != BattleView.NO_CELL:
@@ -316,21 +383,30 @@ func _show_info(c: Vector2i) -> void:
 		else:
 			t += "Health %d/%d\n" % [u.hp, u.max_hp]
 		t += "Armour %d · Move %d%s\n" % [u.armour(), u.move(), " · %d×%d cells" % [u.size(), u.size()] if u.size() > 1 else ""]
+		t += _cover_text(u, c) + "\n"
 		if u.has_ranged():
 			var w := u.ranged()
 			t += "Ranged: power %d, range %s%d%s%s\n" % [w["power"], "%d–" % u.min_range() if u.min_range() > 0 else "", w["range"],
-				", indirect" if u.is_indirect() else "", ", anti-vehicle" if w.get("anti_vehicle", false) else ""]
+				", indirect" if u.is_indirect() else "", (", anti-vehicle" if w.get("anti_vehicle", false) else "") + (", anti-air" if w.get("anti_air", false) else "")]
 		if u.has_melee():
 			t += "Melee: power %d%s\n" % [u.melee()["power"], ", anti-vehicle" if u.melee().get("anti_vehicle", false) else ""]
 		if u.weapon_id != "":
 			t += "Weapons: %s\n" % battle.data.weapon(u.weapon_id)["name"]
 		if u.specialist_id != "":
 			t += "Attached: %s\n" % battle.data.specialists[u.specialist_id]["name"]
+		if u.passenger:
+			t += "Aboard: %s, %d figures\n" % [u.passenger.name, u.passenger.models()]
 		var traits := u.traits()
 		if not traits.is_empty():
 			t += "Traits: %s\n" % ", ".join(traits)
 		if battle.is_commanded(u, u.cell):
 			t += "[color=#e0c070]Under the Captain's command: +%d%% damage[/color]\n" % int(battle.data.rule("command_bonus"))
+		if u.has_ranged() and battle.is_pinned(u, u.cell):
+			t += "[color=#e0b05a]Pinned in melee: can't shoot[/color]\n"
+		if u.fleeing:
+			t += "[color=#e0b05a]Broken: running for the edge of the field[/color]\n"
+		elif u.is_shaken():
+			t += "[color=#e0b05a]Shaken: may flee[/color]\n"
 		if u.kills > 0:
 			t += "Kills: %d\n" % u.kills
 		var sel := _view.selected
@@ -344,6 +420,6 @@ func _show_info(c: Vector2i) -> void:
 				t += "[color=#999999]No counterattack.[/color]\n"
 	if c != BattleView.NO_CELL:
 		var info := battle.terrain_info(c)
-		t += "\n[color=#999999]%s · move cost %d · cover %d%%%s[/color]" % [
+		t += "\n[color=#999999]This square: %s · move cost %d · cover %d%%%s[/color]" % [
 			info["name"], info["move_cost"], info["cover"], " · blocks sight" if info["blocks_sight"] else ""]
 	_info.text = t

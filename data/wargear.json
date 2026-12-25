@@ -2,8 +2,8 @@
 	"_about": "Weapons and attached specialists for the Order's custom squads. A squad without a weapon choice carries the standard weapons from combat.json. A weapon replaces the squad's 'ranged' and/or 'melee' entry; 'move_change' and 'armour_change' are added to the squad's own numbers. 'cost' is materiel per squad, paid once. Weapon extras: 'ignores_cover', 'ignores_evasion', and 'bonus_vs' (trait -> damage multiplier). A specialist takes the place of one of the squad's figures.",
 	"weapons": {
 		"line": {
-			"line_burners": {"name": "Burners", "cost": 12, "about": "Short reach, but burns through cover and half again as deadly to the Bloom.", "ranged": {"power": 22, "range": 3, "ignores_cover": true, "bonus_vs": {"bloom": 1.5}}},
-			"line_seekers": {"name": "Seeker rifles", "cost": 12, "about": "Guided rounds that evasive Vashari can't dodge. Poor in a brawl.", "ranged": {"power": 22, "range": 7, "ignores_evasion": true}, "melee": {"power": 12}},
+			"line_burners": {"name": "Burners", "cost": 12, "about": "Short reach, but burns through cover and half again as deadly to the Bloom.", "ranged": {"power": 22, "range": 3, "ignores_cover": true, "bonus_vs": {"bloom": 1.5}, "effect": "flame"}},
+			"line_seekers": {"name": "Seeker rifles", "cost": 12, "about": "Guided rounds that evasive Vashari can't dodge. Poor in a brawl. Good against flyers.", "ranged": {"power": 22, "range": 7, "ignores_evasion": true, "anti_air": true}, "melee": {"power": 12}},
 			"line_breachers": {"name": "Breach guns", "cost": 10, "about": "Devastating close up, useless far off.", "ranged": {"power": 32, "range": 2}, "melee": {"power": 22}}
 		},
 		"assault": {
@@ -12,11 +12,11 @@
 			"assault_pistols": {"name": "Twin pistols", "cost": 10, "about": "Fights nearly as well at a few paces as hand to hand.", "ranged": {"power": 22, "range": 4}, "melee": {"power": 26}}
 		},
 		"heavy": {
-			"heavy_autocannons": {"name": "Autocannons", "cost": 18, "about": "Direct fire: can move and shoot, but needs to see its target and can be shot back at.", "ranged": {"power": 34, "range": 8, "anti_vehicle": true}},
+			"heavy_autocannons": {"name": "Autocannons", "cost": 18, "about": "Direct fire: can move and shoot, but needs to see its target and can be shot back at. Good against flyers.", "ranged": {"power": 34, "range": 8, "anti_vehicle": true, "anti_air": true}},
 			"heavy_siege": {"name": "Siege mortars", "cost": 20, "about": "Reaches most of the field. Can't defend itself up close.", "ranged": {"power": 46, "range": 15, "min_range": 5, "indirect": true, "anti_vehicle": true}, "melee": {"power": 6}, "move_change": -1}
 		},
 		"scout": {
-			"scout_marksmen": {"name": "Marksman rifles", "cost": 14, "about": "Long, patient shots that cover and evasion don't stop.", "ranged": {"power": 16, "range": 11, "ignores_cover": true, "ignores_evasion": true}, "melee": {"power": 6}},
+			"scout_marksmen": {"name": "Marksman rifles", "cost": 14, "about": "Long, patient shots that cover and evasion don't stop. Good against flyers.", "ranged": {"power": 16, "range": 11, "ignores_cover": true, "ignores_evasion": true, "anti_air": true}, "melee": {"power": 6}},
 			"scout_knives": {"name": "Carbines and knives", "cost": 8, "about": "Fast raiders who finish the fight up close.", "ranged": {"power": 16, "range": 4}, "melee": {"power": 22}, "move_change": 1}
 		}
 	},

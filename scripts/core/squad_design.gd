@@ -5,13 +5,12 @@ extends RefCounted
 
 ## Squad types that can be designed. A Captain and their retinue come with
 ## every cohort and are not planned.
-const TYPES := ["line", "assault", "heavy", "scout", "strainkeeper"]
+const TYPES := ["line", "assault", "heavy", "scout"]
 const TYPE_ROLES := {
 	"line": Warrior.Role.LINE,
 	"assault": Warrior.Role.ASSAULT,
 	"heavy": Warrior.Role.HEAVY,
 	"scout": Warrior.Role.SCOUT,
-	"strainkeeper": Warrior.Role.STRAINKEEPER,
 }
 
 var id: int = 0
@@ -50,6 +49,14 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary) -> SquadDesign:
+	if d["type"] == "strainkeeper":
+		# Older saves had Strainkeepers as a squad type of their own.
+		d = d.duplicate()
+		d["type"] = "line"
+		d["weapon"] = ""
+		d["specialist"] = "strainkeeper"
+		if d["name"] == "Strainkeepers":
+			d["name"] = "Line squad with Strainkeeper"
 	var s := create(int(d["id"]), d["name"], d["type"])
 	# Wargear may have been removed from the data since the save was made.
 	var data := CombatData.load_default()
