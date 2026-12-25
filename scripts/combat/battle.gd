@@ -382,11 +382,33 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := Vector2i(-999
 	if attacker.has_melee() and units_adjacent(attacker, from, target):
 		return "melee"
 	if attacker.has_ranged():
-		var dist := unit_distance(attacker, from, target)
-		if dist <= float(attacker.ranged()["range"]) + 0.5 and dist >= attacker.min_range() - 0.5:
+		if attacker.reaches(unit_distance(attacker, from, target)):
 			if attacker.is_indirect() or units_see(attacker, from, target):
 				return "ranged"
 	return ""
+
+
+## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
+## can also see them. Indirect weapons need no sight.
+func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
+	var out := {}
+	if not u.has_ranged():
+		return out
+	var own := u.cells_at(from)
+	for y in height:
+		for x in width:
+			var c := Vector2i(x, y)
+			var best := INF
+			for mine in own:
+				best = minf(best, distance(mine, c))
+			if best > 0.0 and u.reaches(best):
+				out[c] = u.is_indirect() or own.any(func(mine): return line_of_sight(mine, c))
+	return out
+
+
+## Whether the unit could still attack or heal somebody from where it stands.
+func has_use_for_action(u: BattleUnit) -> bool:
+	return units.any(func(t): return can_attack(u, t) or (can_act(u) and can_heal(u, t)))
 
 
 ## Expected damage before luck, with the attacker at `from` and `strength`.

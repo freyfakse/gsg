@@ -13,6 +13,10 @@ signal cell_hovered(cell: Vector2i)
 const GRID_LINE := Color(0, 0, 0, 0.16)
 const MOVE_TINT := Color(0.55, 0.8, 1.0, 0.22)
 const DROP_TINT := Color(1.0, 0.7, 0.3, 0.2)
+const RANGE_LINE := Color(1.0, 0.72, 0.25, 0.9)
+## Laid over cells in range that the weapon can't see.
+const UNSEEN_TINT := Color(0.0, 0.0, 0.0, 0.32)
+const READY := Color(1.0, 0.78, 0.25)
 const SELECT := Color(1, 1, 1)
 const TARGET := Color(1.0, 0.3, 0.25)
 const HEAL_TARGET := Color(0.4, 1.0, 0.5)
@@ -164,6 +168,10 @@ func _draw() -> void:
 			draw_rect(cell_rect(c).grow(-1), MOVE_TINT)
 		for c in drop_cells:
 			draw_rect(cell_rect(c).grow(-1), DROP_TINT)
+		if selected and battle.units.has(selected):
+			# Pointing at a cell it can go to shows its reach from there.
+			var from := hover if move_cells.has(hover) or drop_cells.has(hover) else selected.cell
+			_draw_range(battle.cells_in_range(selected, from), cs)
 	if hover != NO_CELL:
 		draw_rect(cell_rect(hover).grow(-1), Color(1, 1, 1, 0.5), false, 2.0)
 
@@ -196,6 +204,24 @@ func _draw() -> void:
 		var label := Rect2(r.position + Vector2(r.size.x * 0.5 - cs * 0.4, -fs - 2), Vector2(cs * 0.8, fs + 4))
 		draw_rect(label, Color(0, 0, 0, 0.8))
 		draw_string(font, Vector2(label.position.x, label.end.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs, Color(1, 0.55, 0.5))
+
+
+## Outlines the cells a weapon reaches and darkens those out of its sight.
+func _draw_range(cells: Dictionary, cs: float) -> void:
+	for c: Vector2i in cells:
+		var r := cell_rect(c)
+		if not cells[c]:
+			draw_rect(r, UNSEEN_TINT)
+		var a := r.position
+		var b := r.end
+		if not cells.has(c + Vector2i.UP):
+			draw_line(a, Vector2(b.x, a.y), RANGE_LINE, 2.0)
+		if not cells.has(c + Vector2i.DOWN):
+			draw_line(Vector2(a.x, b.y), b, RANGE_LINE, 2.0)
+		if not cells.has(c + Vector2i.LEFT):
+			draw_line(a, Vector2(a.x, b.y), RANGE_LINE, 2.0)
+		if not cells.has(c + Vector2i.RIGHT):
+			draw_line(Vector2(b.x, a.y), b, RANGE_LINE, 2.0)
 
 
 func unit_rect(u: BattleUnit, anchor: Vector2i) -> Rect2:
@@ -298,6 +324,8 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 
 	if u.fleeing:
 		_draw_white_flag(plate, cs)
+	if not animator.is_playing() and u.has_moved and not done and battle.can_act(u):
+		_draw_ready_mark(plate, cs, battle.has_use_for_action(u))
 	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade)
 
 
@@ -324,6 +352,18 @@ func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: 
 		draw_set_transform(Vector2.ZERO)
 	else:
 		draw_texture(tex, (feet - offset).round(), shade)
+
+
+## A crosshair on a unit that has moved but not yet attacked or healed: bright
+## when there is somebody in reach, grey when there isn't.
+func _draw_ready_mark(plate: Rect2, cs: float, useful: bool) -> void:
+	var rad := maxf(5.0, cs * 0.17)
+	var c := plate.position + Vector2(rad, rad)
+	var col := READY if useful else Color(0.72, 0.72, 0.72)
+	draw_circle(c, rad + 1.5, Color(0.05, 0.05, 0.07, 0.9))
+	draw_arc(c, rad * 0.62, 0, TAU, 20, col, maxf(1.5, cs * 0.045), true)
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		draw_line(c + d * rad * 0.35, c + d * rad, col, maxf(1.5, cs * 0.045))
 
 
 ## Marks a squad whose nerve has broken.

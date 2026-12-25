@@ -151,6 +151,11 @@ func min_range() -> int:
 	return int(ranged().get("min_range", 0))
 
 
+## Whether a target this many cells away is within the ranged weapon's reach.
+func reaches(dist: float) -> bool:
+	return dist <= float(ranged()["range"]) + 0.5 and dist >= min_range() - 0.5
+
+
 func has_trait(t: String) -> bool:
 	return t in _type["traits"]
 

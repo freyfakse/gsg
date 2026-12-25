@@ -100,6 +100,11 @@ and takes 6 months; the ship joins the fleet at home when it is done.
   right-click. Space ends the turn. The AI plays the enemy by default; tick the
   second box to let it play your side too, or untick the first to play both
   sides by hand. "Back to editing" restores the layout.
+- **Range and status:** the amber outline is the selected unit's weapon range
+  (any unit's, enemies too), with cells it can't see darkened; point at a blue
+  cell to see its range from there. A crosshair marks units that have moved but
+  not yet attacked: amber if somebody is in reach, grey if not. Units that are
+  done go dark.
 - **Rules (Advance Wars-like):** every unit is a squad of figures sharing a
   health pool (vehicles come in squadrons of 4). Damage kills figures, and a squad
   hits only as hard as the share of figures it has left. A defender that

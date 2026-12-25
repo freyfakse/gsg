@@ -363,6 +363,40 @@ func test_old_layouts_with_strainkeepers_load() -> void:
 	check(u != null and u.type_id == "line" and u.has_trait("heal"), "they become line squads with one attached")
 
 
+func test_range_shown_matches_what_can_be_shot() -> void:
+	for type in ["line", "heavy", "levy_tank", "levy_artillery"]:
+		var b := field(24, 12)
+		var u := b.add_unit(type, Vector2i(2, 5))
+		for y in range(3, 7):
+			b.set_terrain(Vector2i(6, y), "wall")
+		var shown := b.cells_in_range(u, u.cell)
+		var ok := true
+		for y in b.height:
+			for x in b.width:
+				var t := b.add_unit("raider", Vector2i(x, y))
+				if t == null:
+					continue
+				if not b.units_adjacent(u, u.cell, t):
+					ok = ok and (b.attack_mode(u, t) == "ranged") == shown.get(t.cell, false)
+				b.remove_unit(t)
+		check(ok and not shown.is_empty(), "the range shown for %s is its real one" % type)
+	var melee := field()
+	check(melee.cells_in_range(melee.add_unit("bloomborn", Vector2i(3, 3)), Vector2i(3, 3)).is_empty(), "melee units have no range")
+
+
+func test_moved_units_know_if_they_can_still_act() -> void:
+	var b := field(24, 8)
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(23, 7))
+	b.start()
+	b.move_unit(line, Vector2i(1, 0))
+	check(not line.is_done() and not b.has_use_for_action(line), "nobody in reach yet")
+	raider.cell = Vector2i(4, 0)
+	check(b.has_use_for_action(line), "now there is")
+	b.attack(line, raider)
+	check(not b.has_use_for_action(line), "and only until it has attacked")
+
+
 func test_layout_round_trip() -> void:
 	var b := BattlePresets.build("Raider defence", 5)
 	var copy := Battle.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
