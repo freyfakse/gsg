@@ -34,7 +34,9 @@ func _initialize() -> void:
 
 	sb._toggle_battle()
 	check(sb.battle.started, "the battle starts")
-	var mover: BattleUnit = sb.battle.team_units(Battle.TEAM_PLAYER)[0]
+	var movers := sb.battle.team_units(Battle.TEAM_PLAYER).filter(func(u):
+		return u.can_act_after_moving() and sb.battle.reachable(u).size() > 1)
+	var mover: BattleUnit = movers[0]
 	sb._play_click(mover.cell, MOUSE_BUTTON_LEFT)
 	check(sb._view.selected == mover, "clicking a unit selects it")
 	var from := mover.cell
@@ -50,6 +52,14 @@ func _initialize() -> void:
 			break
 		await create_timer(0.01).timeout
 	check(not animator.is_playing() and animator.cell_of(mover) == Vector2(mover.cell), "and walks to its new one")
+	check(sb._view.strip_colour(mover) != BattleView.STRIP, "a unit that can still act is marked")
+	var other: BattleUnit = movers[1]
+	for c in sb.battle.reachable(other):
+		if c != other.cell and sb.battle.move_unit(other, c):
+			break
+	check(animator.is_playing() and sb._view.strip_colour(mover) != BattleView.STRIP, "and stays marked while another walks")
+	check(sb._view.strip_colour(other) == BattleView.STRIP, "which is only marked once it arrives")
+	animator.finish()
 	# A killing blow: the victim is shown until the blow has played.
 	var victim: BattleUnit = sb.battle.team_units(Battle.TEAM_ENEMY)[0]
 	victim.hp = 0

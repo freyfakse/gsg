@@ -48,6 +48,8 @@ var hover := NO_CELL
 var animator := BattleAnimator.new()
 
 var _held_button := 0
+## Unit -> Battle.has_use_for_action(), until the battle changes.
+var _useful: Dictionary = {}
 var _ground: ColorRect
 var _ground_cells: PackedByteArray
 
@@ -79,12 +81,18 @@ func set_ground_colours(ground: Color, patches: Color) -> void:
 
 
 func set_battle(b: Battle) -> void:
-	if battle and battle.changed.is_connected(queue_redraw):
-		battle.changed.disconnect(queue_redraw)
+	if battle and battle.changed.is_connected(_on_battle_changed):
+		battle.changed.disconnect(_on_battle_changed)
 	battle = b
-	battle.changed.connect(queue_redraw)
+	battle.changed.connect(_on_battle_changed)
+	_useful.clear()
 	animator.watch(battle)
 	clear_selection()
+
+
+func _on_battle_changed() -> void:
+	_useful.clear()
+	queue_redraw()
 
 
 func clear_selection() -> void:
@@ -328,10 +336,7 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 
 	if u.fleeing:
 		_draw_white_flag(plate, cs)
-	var strip := STRIP
-	if not animator.is_playing() and u.has_moved and not done and battle.can_act(u):
-		strip = READY if battle.has_use_for_action(u) else READY_IDLE
-	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade, strip)
+	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade, strip_colour(u))
 
 
 func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color, fall := 0.0) -> void:
@@ -368,6 +373,16 @@ func _draw_white_flag(plate: Rect2, cs: float) -> void:
 	draw_colored_polygon(cloth, Color(0.96, 0.95, 0.9))
 	cloth.append(top)
 	draw_polyline(cloth, Color(0.1, 0.08, 0.06), 1.0, true)
+
+
+## Colour of the strip under a unit: whether it still has something to do after
+## moving. It changes once the unit has been shown arriving.
+func strip_colour(u: BattleUnit) -> Color:
+	if not u.has_moved or u.is_done() or not battle.can_act(u) or animator.has_steps_left(u):
+		return STRIP
+	if not _useful.has(u):
+		_useful[u] = battle.has_use_for_action(u)
+	return READY if _useful[u] else READY_IDLE
 
 
 ## The unit's letter and either its figures left or, for a lone unit, its health.
