@@ -3,8 +3,8 @@
 <path d="M20 6.5L51 7.7V12L20 11.5z" fill="#4a4f58"/>
 <path d="M50 6.2h7v7.2h-7z" fill="#2c3036"/>
 <path d="M29 6.3h4v6h-4z" fill="#2c3036"/>
-<path d="M5.3 13.5L52.6 20V36H7z" fill="#ff00ff"/>
-<path d="M5.3 13.5L52.6 20V23.5L5.3 17z" fill="#ff80ff"/>
+<path d="M5.3 13.5L44 18.8Q54.5 20.8 56.5 33L54 36H7z" fill="#ff00ff"/>
+<path d="M5.3 13.5L44 18.8Q50 20 53.2 23.6L5.3 17z" fill="#ff80ff"/>
 <path d="M7 14.5Q8 3 16.5 3 23 3.5 23.5 16.5z" fill="#800080"/>
 <path d="M9.5 9.5Q11.5 5 16.5 5" stroke="#ff80ff" stroke-width="1.8" fill="none"/>
 <path d="M6 19.5Q9 18.5 13 19.5L54 34.5Q57 37 54.5 40 30 43 7 41 1 30 6 19.5z" fill="#26282b"/>
