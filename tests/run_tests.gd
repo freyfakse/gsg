@@ -103,6 +103,51 @@ func test_travel_by_gate_and_drive() -> void:
 	check(gs.unload_cohort(c) and c.location == "kessaly", "the cohort lands where the ship is")
 
 
+func test_gates_form_a_tree() -> void:
+	var sector := Sector.load_from_file("res://data/sector.json")
+	var root: String = sector.dead_gate["world"]
+	var gated := {root: ""}  # world -> the world its gate leads back to
+	var open: Array[String] = [root]
+	var gates := 0
+	for lane in sector.lanes:
+		if lane["kind"] == Sector.GATE:
+			gates += 1
+	while not open.is_empty():
+		var id: String = open.pop_front()
+		for n in sector.neighbours(id):
+			if sector.lane_between(id, n)["kind"] == Sector.GATE and not gated.has(n):
+				gated[n] = id
+				open.append(n)
+	check(gates == gated.size() - 1, "the gates have no loops and none is cut off from the root")
+	for sub in sector.subsectors:
+		check(gated.get(sub["hub"], "") == root, "%s hangs off the root" % sub["name"])
+	for w in sector.all_worlds():
+		check(sector.travel_months(root, w.id) >= 0, "%s can be reached" % w.name)
+		if w.id != root:
+			check(not sector.subsector_of(w).is_empty(), "%s lies in a sub-sector" % w.name)
+			if gated.has(w.id) and gated[w.id] != root:
+				check(sector.subsector_of(sector.get_world(gated[w.id])) == sector.subsector_of(w), "%s's gate stays in its sub-sector" % w.name)
+
+
+func test_routes_follow_the_gates() -> void:
+	var sector := Sector.load_from_file("res://data/sector.json")
+	check(sector.route("kessaly", "ostra") == (["kessaly", "halveth", "sorrowgate", "tamsin", "ostra"] as Array[String]), "far gates are reached through the root")
+	check(sector.travel_months("kessaly", "ostra") == 4, "at a month a gate")
+	check(sector.route("vey", "vey") == (["vey"] as Array[String]), "no way to go is a route of one")
+
+
+func test_saves_from_before_a_world_existed() -> void:
+	var gs := make_state("Rebuilding (normal)")
+	gs.sector.get_world("ostra").threat = 61.0
+	var d: Dictionary = JSON.parse_string(JSON.stringify(gs.to_dict()))
+	for id in ["dunmarrow", "quill"]:
+		d["worlds"].erase(id)
+	var copy := GameState.from_dict(d)
+	check(not copy.sector.get_world("dunmarrow").has_threat(), "a world the save doesn't know starts calm")
+	check(copy.sector.get_world("ostra").threat == 61.0, "and the others keep their state")
+	copy.end_turn()
+
+
 func test_planet_orders_start_with_few_ships() -> void:
 	check(make_state("Full Charter (easy)").order.ships.size() == 3, "a full planet-based order has 3 ships")
 	check(make_state("Rebuilding (normal)").order.ships.size() == 2, "a half-strength one has 2")
