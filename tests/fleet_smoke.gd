@@ -81,6 +81,7 @@ func _initialize() -> void:
 	box.battle.add_ship("raider_cutter", Vector2i(18, 14))
 	box._player_ai.button_pressed = false
 	box._toggle_battle()
+	box.battle.rng.seed = 1  # the boarders can lose with worse dice
 	box._on_cell_pressed(Vector2i(5, 5), MOUSE_BUTTON_LEFT)
 	check(box._view.boardable.has(foe), "a ship without shields can be boarded")
 	box._board(s, foe)
