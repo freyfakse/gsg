@@ -116,6 +116,11 @@ func regrow() -> int:
 	return int(_type.get("regrow", 0))
 
 
+## The kind of decks boarders find (see ShipDecks).
+func interior() -> String:
+	return _type["interior"]
+
+
 func armour() -> int:
 	return maxi(0, int(_type["armour"]) - corroded)
 

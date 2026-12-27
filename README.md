@@ -147,6 +147,12 @@ They are not part of the campaign yet.
     then place them as in a siege. Squads break in at the stern; each Drop pods
     fitting lands 3 anywhere on the ship; a Stormcraft carries one and fights
     alongside. Nothing is spent until you begin.
+  - **Interiors** differ by faction and size, and in detail from ship to ship:
+    a pillared hall with cells in Order ships, gun decks along the flanks in the
+    Navy's, a cannon barrel splitting the dreadnought in two, a ring in Gatewright
+    ships, loot-filled holds in raiders', one open curving space in Vashari ships,
+    and caves of spores in the Bloom's. Small warships have a single passage. They
+    are laid out in `scripts/space/ship_decks.gd`.
   - **The fight** is on the enemy's decks, by the rules of ground battles. Damage
     to a ship thins its crew, so soften it up first. Untick **Fight your boardings
     yourself** to send everyone and leave it to chance, as the AI always does.

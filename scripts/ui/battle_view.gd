@@ -33,10 +33,11 @@ const GROUND_KINDS := {"rough": 1, "ruins": 2, "wall": 2, "water": 3, "spores": 
 const FLYER_LIFT := 0.28
 ## Drawings to pick from for terrain with something standing on it.
 const PROPS := {"ruins": ["ruins_0", "ruins_1", "ruins_2"], "rough": ["rough_0", "rough_1"], "machinery": ["machinery_0", "machinery_1"]}
-const WALL_TOP := Color(0.44, 0.45, 0.48)
-const WALL_FACE := Color(0.23, 0.24, 0.27)
 
 var battle: Battle
+## Colours of walls, seen from above and from the side.
+var wall_top := Color(0.44, 0.45, 0.48)
+var wall_face := Color(0.23, 0.24, 0.27)
 var selected: BattleUnit
 ## Cells the selected unit can move to.
 var move_cells: Dictionary = {}
@@ -511,19 +512,19 @@ func _draw_wall(c: Vector2i, r: Rect2) -> void:
 		top.size.y *= 0.62
 		var face := Rect2(r.position.x, top.end.y, r.size.x, r.size.y - top.size.y)
 		draw_rect(Rect2(face.position + Vector2(0, face.size.y), Vector2(r.size.x, r.size.y * 0.14)), Color(0, 0, 0, 0.3))
-		draw_rect(face, WALL_FACE)
+		draw_rect(face, wall_face)
 		for i in 3:
 			var x := face.position.x + face.size.x * (i + 0.5) / 3.0
 			draw_line(Vector2(x, face.position.y), Vector2(x, face.end.y), Color(0, 0, 0, 0.3), 1.0)
-	draw_rect(top, WALL_TOP)
+	draw_rect(top, wall_top)
 	# Slabs along the walkway.
 	for i in 2:
 		var y := r.position.y + r.size.y * (0.25 + i * 0.5)
 		if y < top.end.y:
-			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), WALL_TOP.darkened(0.25), 1.0)
-	draw_line(Vector2(r.get_center().x, top.position.y), Vector2(r.get_center().x, top.end.y), WALL_TOP.darkened(0.25), 1.0)
+			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), wall_top.darkened(0.25), 1.0)
+	draw_line(Vector2(r.get_center().x, top.position.y), Vector2(r.get_center().x, top.end.y), wall_top.darkened(0.25), 1.0)
 	var edge := Color(0.08, 0.08, 0.1)
-	var light := WALL_TOP.lightened(0.3)
+	var light := wall_top.lightened(0.3)
 	if not wall_at.call(Vector2i.UP):
 		draw_line(top.position, Vector2(top.end.x, top.position.y), light, 2.0)
 	if not wall_at.call(Vector2i.LEFT):

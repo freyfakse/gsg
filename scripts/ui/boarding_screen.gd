@@ -6,6 +6,18 @@ extends BattleScreen
 
 signal closed
 
+## Floor, its patches, and walls for each kind of defender, as in the garrisons
+## of data/space.json.
+const DECK_COLOURS := {
+	"order": [Color("35302a"), Color("40382c"), Color("5f5136")],
+	"oathbreakers": [Color("30272a"), Color("3d2b2e"), Color("573639")],
+	"navy": [Color("29303d"), Color("323b4b"), Color("465370")],
+	"gatewrights": [Color("22343a"), Color("2a4145"), Color("6e6040")],
+	"Human": [Color("3a2f27"), Color("4a3425"), Color("573f30")],
+	"Vashari": [Color("2d2840"), Color("3a3152"), Color("6f6a8c")],
+	"Bloom": [Color("2f3320"), Color("443a30"), Color("4b4f2d")],
+}
+
 var boarding: Boarding
 
 var _deploy_box: VBoxContainer
@@ -25,7 +37,10 @@ func setup(new_boarding: Boarding) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	super()
-	_view.set_ground_colours(Color(0.2, 0.22, 0.26), Color(0.25, 0.27, 0.31))
+	var colours: Array = DECK_COLOURS[boarding.defenders()]
+	_view.set_ground_colours(colours[0], colours[1])
+	_view.wall_top = colours[2]
+	_view.wall_face = colours[2].darkened(0.55)
 	_set_battle(boarding.battle)
 	_log.append_text("[i]The squads of %s make ready to board %s.[/i]\n" % [boarding.ship.name, boarding.target.name])
 

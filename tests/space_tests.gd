@@ -268,6 +268,36 @@ func test_boardings_can_be_played_out() -> void:
 	check(g[2].team == Battle.TEAM_PLAYER, "clearing the decks takes the ship")
 
 
+func test_ships_differ_inside() -> void:
+	var data := SpaceData.load_default()
+	var seen := {}
+	for type in data.ships:
+		if int(data.ships[type]["crew"]) == 0:
+			continue
+		var s := SpaceShip.create(data, type)
+		seen[s.interior()] = true
+		var maps := {}
+		for deck_seed in 30:
+			var extent := ShipDecks.size_of(s.interior(), s.length())
+			var b := Battle.create(extent.x, extent.y)
+			b.rng.seed = deck_seed
+			ShipDecks.lay(b, s.interior())
+			maps[",".join(b.terrain)] = true
+			var reached := b.path_distances([Vector2i.ZERO] as Array[Vector2i])
+			var room := 0
+			var bow := 0
+			for y in b.height:
+				for x in range(ShipDecks.OUTSIDE, b.width):
+					if b.is_passable(Vector2i(x, y)):
+						room += int(x >= ShipDecks.OUTSIDE + 3)
+						bow = maxi(bow, x)
+						if not reached.has(Vector2i(x, y)):
+							room = -1000
+			check(room >= 22 and bow >= b.width - 6, "%s %d has room, a way through, and no closed pockets" % [type, deck_seed])
+		check(maps.size() > 20, "no two of %s need be alike" % type)
+	check(seen.size() == ShipDecks.HEIGHTS.size(), "every kind of interior is in use")
+
+
 func test_the_player_picks_who_boards() -> void:
 	var g := grapple("cruiser", "raider_hulk", [Ship.DROP_PODS] as Array[String])
 	var o := Boarding.create(g[0], g[1], g[2])

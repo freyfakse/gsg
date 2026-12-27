@@ -272,6 +272,9 @@ func path_distances(sources: Array[Vector2i], flying := false) -> Dictionary:
 			var nxt := cur + d
 			if not (in_bounds(nxt) if flying else is_passable(nxt)):
 				continue
+			# No cutting corners, as in reachable().
+			if not flying and d.x != 0 and d.y != 0 and not (is_passable(cur + Vector2i(d.x, 0)) and is_passable(cur + Vector2i(0, d.y))):
+				continue
 			var cost: int = dist[cur] + (1 if flying else int(terrain_info(nxt)["move_cost"]))
 			if not dist.has(nxt) or cost < dist[nxt]:
 				dist[nxt] = cost
