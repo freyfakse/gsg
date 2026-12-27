@@ -251,7 +251,7 @@ func _draw_ship(s: SpaceShip, font: Font, cs: float) -> void:
 	else:
 		# Red under every enemy, whatever colours it flies.
 		var hostile := s.team == Battle.TEAM_ENEMY
-		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else s.side), (0.2 if hostile else 0.13) * alpha))
+		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else s.flag()), (0.2 if hostile else 0.13) * alpha))
 	_draw_hull(s, at, place["angle"], alpha, cs, Color(0.5, 0.5, 0.55) if done else Color.WHITE)
 	if hull <= s.max_hull() * battle.data.rule("crippled_at"):
 		for i in 5:
@@ -277,7 +277,7 @@ func _draw_hull(s: SpaceShip, at: Vector2, angle: float, alpha: float, cs: float
 	if s.race() != "Bloom":
 		draw_circle(at - f * length * 0.48, cs * (0.09 + 0.02 * sin(_time * 15.0 + s.id * 2.0)), Color(ENGINE, 0.8 * alpha))
 	# Drawn at twice the size, since turning it blurs it.
-	var tex := Sprites.ship(s.type_id, roundi(length), SpaceData.colour_of_side(s.side))
+	var tex := Sprites.ship(s.type_id, roundi(length), SpaceData.colour_of_side(s.flag()))
 	draw_set_transform(at, angle, Vector2(0.5, 0.5))
 	draw_texture(tex, -tex.get_size() / 2.0, Color(shade, alpha))
 	draw_set_transform(Vector2.ZERO)
@@ -292,7 +292,7 @@ func _draw_fire(font: Font, cs: float) -> void:
 	var b := _centre(animator.place_of(target)["cell"])
 	var tint := Color.TRANSPARENT
 	if s.side == "order":
-		tint = SpaceEffects.LANCE if step["weapon"]["effect"] == "beam" else SpaceData.colour_of_side(s.side)
+		tint = SpaceEffects.LANCE if step["weapon"]["effect"] == "beam" else SpaceData.colour_of_side(s.flag())
 	SpaceEffects.draw_fire(self, step["weapon"], a, b, from["angle"], s.length() * cs, tint, animator.progress(), cs)
 	SpaceEffects.draw_hit(self, step["hit"], a, b, target.length() * cs * 0.55, font, animator.progress(), cs)
 

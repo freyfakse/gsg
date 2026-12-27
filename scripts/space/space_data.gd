@@ -1,8 +1,8 @@
 class_name SpaceData
 extends RefCounted
 ## Ship types, terrain and rule numbers for battles in space, read from
-## data/space.json so they can be tuned without touching code. It has the
-## sides of ground battles, and those that only have ships.
+## data/space.json so they can be tuned without touching code. Besides the Order
+## and the enemy, who also fight on the ground, it has sides of its own.
 
 const PATH := "res://data/space.json"
 
@@ -10,7 +10,7 @@ var ships: Dictionary = {}
 var terrain: Dictionary = {}
 var fittings: Dictionary = {}
 var rules: Dictionary = {}
-## Human sides without an army: id -> "name" and "colour".
+## Sides besides the Order and the enemy: id -> "name" and "colour".
 var sides: Dictionary = {}
 
 static var _cache: SpaceData
@@ -40,11 +40,10 @@ func rule(key: String) -> float:
 	return float(rules[key])
 
 
-## Every side there is, with the enemy last.
+## Every side with ships of its own, with the enemy last.
 static func side_ids() -> Array:
-	var out := CombatData.load_default().sides.keys()
-	out.erase("enemy")
-	return out + load_default().sides.keys() + ["enemy"]
+	return (["order"] + load_default().sides.keys() + ["enemy"]).filter(func(side):
+		return not load_default().ship_ids_for_side(side).is_empty())
 
 
 ## The team a side fights for unless told otherwise.

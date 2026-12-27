@@ -388,7 +388,7 @@ func _lose(s: SpaceShip) -> void:
 
 
 func _named(s: SpaceShip) -> String:
-	return "[color=#%s]%s[/color]" % [SpaceData.colour_of_side(s.side).lightened(0.25).to_html(false), s.name]
+	return "[color=#%s]%s[/color]" % [SpaceData.colour_of_side(s.flag()).lightened(0.25).to_html(false), s.name]
 
 
 # --- Layouts -----------------------------------------------------------------

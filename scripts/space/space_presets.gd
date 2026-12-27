@@ -2,7 +2,7 @@ class_name SpacePresets
 extends RefCounted
 ## Ready-made battles for the fleet sandbox.
 
-const NAMES: Array[String] = ["Raider ambush", "Vashari strike", "Bloom swarm", "Line of battle", "Gate defence", "Oathbreakers", "Empty space"]
+const NAMES: Array[String] = ["Raider ambush", "Vashari strike", "Bloom swarm", "Line of battle", "Gate defence", "Oathbreakers", "Navy reprisal", "Empty space"]
 
 
 static func build(preset: String) -> SpaceBattle:
@@ -31,8 +31,7 @@ static func build(preset: String) -> SpaceBattle:
 			scatter(b, 23)
 			b.add_ship("cruiser", Vector2i(3, 8), 0, "Last Light", tubes)
 			for y in [5, 11]:
-				b.add_ship("levy_frigate", Vector2i(3, y))
-			b.add_ship("levy_monitor", Vector2i(1, 7))
+				b.add_ship("navy_destroyer", Vector2i(3, y))
 			for y in [3, 5, 11, 13]:
 				b.add_ship("bloom_seed", Vector2i(15, y))
 			for y in [6, 10]:
@@ -43,7 +42,7 @@ static func build(preset: String) -> SpaceBattle:
 			b.add_ship("capital", Vector2i(3, 8), 0, "Iron Answer", both)
 			b.add_ship("cruiser", Vector2i(3, 5), 0, "Patience")
 			for y in [3, 12]:
-				b.add_ship("levy_frigate", Vector2i(4, y))
+				b.add_ship("corvette", Vector2i(4, y), 0, "Lantern" if y == 3 else "Grey Wake")
 			for y in [4, 6, 10, 12]:
 				b.add_ship("raider_hulk", Vector2i(17, y))
 			for y in [2, 8, 14]:
@@ -60,18 +59,35 @@ static func build(preset: String) -> SpaceBattle:
 			for y in [3, 8, 13]:
 				b.add_ship("vashari_dart", Vector2i(16, y))
 		"Oathbreakers":
+			# An order that broke its Charter, hunted by yours and the Navy.
+			scatter(b, 13)
+			b.add_ship("cruiser", Vector2i(3, 8), 0, "Long Watch", tubes)
+			b.add_ship("corvette", Vector2i(4, 10), 0, "Steadfast")
+			b.add_ship("navy_cruiser", Vector2i(3, 5))
+			for y in [3, 12]:
+				b.add_ship("navy_destroyer", Vector2i(4, y))
+			_add_foe(b, "capital", Vector2i(18, 8), "Broken Seal", tubes)
+			_add_foe(b, "cruiser", Vector2i(17, 5), "Cold Mercy", craft)
+			_add_foe(b, "cruiser", Vector2i(17, 11), "Old Promise")
+			for y in [3, 13]:
+				_add_foe(b, "corvette", Vector2i(16, y), "Last Word" if y == 3 else "No Master")
+		"Navy reprisal":
 			# The whole of a strong order's fleet, against one Navy squadron.
 			scatter(b, 13)
 			b.add_ship("capital", Vector2i(2, 8), 0, "Iron Answer", [Ship.TORPEDO_TUBES, Ship.TORPEDO_TUBES, Ship.STORMCRAFT_BAY, Ship.STORMCRAFT_BAY] as Array[String])
-			b.add_ship("cruiser", Vector2i(3, 5), 0, "Cold Mercy", tubes)
-			b.add_ship("cruiser", Vector2i(3, 11), 0, "Old Promise", craft)
+			b.add_ship("cruiser", Vector2i(3, 5), 0, "Patience", tubes)
+			b.add_ship("cruiser", Vector2i(3, 11), 0, "Unbowed", craft)
 			for y in [3, 13]:
 				b.add_ship("corvette", Vector2i(4, y), 0, "Lantern" if y == 3 else "Seventh Dawn")
-			b.add_ship("navy_battleship", Vector2i(18, 8), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
-			b.add_ship("navy_cruiser", Vector2i(17, 5), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
-			for y in [3, 12]:
-				b.add_ship("navy_destroyer", Vector2i(16, y), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
+			_add_foe(b, "navy_dreadnought", Vector2i(18, 8))
+			for y in [5, 11]:
+				_add_foe(b, "navy_destroyer", Vector2i(16, y))
 	return b
+
+
+## Puts a human ship on the enemy's team.
+static func _add_foe(b: SpaceBattle, type: String, c: Vector2i, ship_name := "", fittings: Array[String] = []) -> void:
+	b.add_ship(type, c, 4, ship_name, fittings, Battle.TEAM_ENEMY)
 
 
 ## Lays random asteroid fields, nebulae and planetoids between the fleets.

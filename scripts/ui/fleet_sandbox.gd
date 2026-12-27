@@ -135,7 +135,7 @@ func _build_left() -> Control:
 		if side == "order":
 			_edit_box.add_child(_choice(LOADOUTS.keys(), func(i): _loadout.assign(LOADOUTS.values()[i])))
 	var hostile := _check("Place human ships as enemies", false)
-	hostile.tooltip_text = "Ships of the Order, Levy, Navy and Gatewrights you place fight against you."
+	hostile.tooltip_text = "Ships of the Order, Navy and Gatewrights you place fight against you. The Order's become Oathbreakers."
 	hostile.toggled.connect(func(on): _hostile = on)
 	_edit_box.add_child(hostile)
 	_edit_box.add_child(UiKit.label("In the way", "Heading"))
@@ -419,8 +419,8 @@ func _show_info() -> void:
 		s = _view.selected
 	var t := ""
 	if s:
-		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [SpaceData.colour_of_side(s.side).lightened(0.2).to_html(false), s.name, s.type_name(),
-			s.race() if s.side == "enemy" else SpaceData.side_name(s.side)]
+		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [SpaceData.colour_of_side(s.flag()).lightened(0.2).to_html(false), s.name, s.type_name(),
+			s.race() if s.side == "enemy" else SpaceData.side_name(s.flag())]
 		t += "Hull %d/%d · Shields %d/%d\n" % [s.hull, s.max_hull(), s.shield, s.max_shield()]
 		t += "Armour %d · Evasion %d%%\nMove %d · Turning 45° costs %d\n" % [s.armour(), s.evasion(), battle.move_of(s), s.turn_cost()]
 		if s.recharge() > 0:

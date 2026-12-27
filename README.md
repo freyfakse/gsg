@@ -141,10 +141,12 @@ They are not part of the campaign yet.
 - **In the way:** asteroids are slow going but give cover, shields fail in nebulae,
   and planetoids block ships and fire.
 - **Allies:** the Concord Navy is the greatest naval power in the Reach, with
-  destroyers, cruisers and battleships that outclass the Order's ships. The
+  destroyers, cruisers and battleships that outclass the Order's ships, and
+  dreadnoughts with a cannon as long as the ship. The
   Gatewrights have toll cutters, whose tethers slow a ship in its next turn, and
-  anchor ships, in whose field no enemy can jump. The Levy has a frigate and a
-  monitor. Tick **Place human ships as enemies** to fight any of them.
+  anchor ships, in whose field no enemy can jump. Tick
+  **Place human ships as enemies** to fight any of them. Order ships placed that
+  way are Oathbreakers, in colours of their own.
 - **Enemies:** raiders have fast cutters and hulks with heavy, short-ranged
   broadsides. Vashari ships are hard to hit and can jump every third round. The
   Bloom sends seeds that burst against ships, and spore-ships that regrow.

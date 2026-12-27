@@ -68,6 +68,12 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	return s
 
 
+## The side whose colours it flies. An Order's ship on the enemy's team has
+## broken its oath.
+func flag() -> String:
+	return "oathbreakers" if side == "order" and team == Battle.TEAM_ENEMY else side
+
+
 func type_name() -> String:
 	return _type["name"]
 
