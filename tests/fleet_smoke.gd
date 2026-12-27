@@ -44,6 +44,27 @@ func _initialize() -> void:
 	box._toggle_battle()
 	check(box.battle.ship_at(Vector2i(5, 5)) != null and not box.battle.started, "and the layout comes back")
 
+	# Ships that are done stay dark while others act, and spent guns lose their arcs.
+	BattleAnimator.enabled = true
+	box._load_preset("Empty space")
+	var view := box._view
+	var waiting := box.battle.add_ship("corvette", Vector2i(2, 2))
+	var gunner := box.battle.add_ship("cruiser", Vector2i(5, 8))
+	var prey := box.battle.add_ship("raider_hulk", Vector2i(6, 11))
+	box.battle.start()
+	box.battle.move_ship(waiting, Vector3i(4, 2, 0))
+	view.animator.finish()
+	check(view._is_spent(waiting), "a ship with nothing left to do is dark")
+	box.battle.move_ship(gunner, Vector3i(6, 8, 0))
+	check(view.animator.is_playing() and view._is_spent(waiting) and not view._is_spent(gunner), "and stays dark while another moves")
+	view.animator.finish()
+	box.battle.fire(gunner, prey)
+	check(view.animator.is_playing() and view._is_spent(waiting), "or fires")
+	view.animator.finish()
+	var loaded := gunner.weapons.filter(func(w): return view._is_loaded(gunner, w)).map(func(w): return w["name"])
+	check(loaded == ["Bow lance", "Port broadside"], "only guns that haven't fired show where they bear")
+	BattleAnimator.enabled = false
+
 	# A boarding, played out on the enemy's decks.
 	box._load_preset("Empty space")
 	var s := box.battle.add_ship("cruiser", Vector2i(5, 5))

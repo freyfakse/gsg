@@ -233,11 +233,28 @@ func _draw() -> void:
 			Color(1, 0.55, 0.5) if f["hull"] > 0 else SpaceEffects.SHIELD)
 
 
-## Tints the cells each weapon with an arc of its own bears on. All-round
-## weapons get a ring.
+## Whether to darken a ship because it has nothing left to do this turn. One
+## whose move or shot is still being shown isn't there yet.
+func _is_spent(s: SpaceShip) -> bool:
+	if not battle.started or s.team != battle.turn_team or not s.is_alive() or animator.steps.any(func(step): return step["ship"] == s):
+		return false
+	if battle.winner() != "":
+		# The last shot is still in the air: leave the others as they were.
+		return animator.is_playing() and (s.has_moved or s.has_fired or s.has_boarded)
+	return battle.is_done(s)
+
+
+## Whether a weapon can still fire this turn or, for a ship waiting for its
+## turn, will be able to in the next.
+func _is_loaded(s: SpaceShip, w: Dictionary) -> bool:
+	return s.reloading[s.weapons.find(w)] <= (0 if s.team == battle.turn_team else 1)
+
+
+## Tints the cells each loaded weapon with an arc of its own bears on.
+## All-round weapons get a ring.
 func _draw_arcs(from: Vector2i, facing: int) -> void:
 	for arc in ARC_TINTS:
-		var mounts := selected.weapons.filter(func(w): return w["arc"] == arc)
+		var mounts := selected.weapons.filter(func(w): return w["arc"] == arc and _is_loaded(selected, w))
 		if mounts.is_empty():
 			continue
 		for y in battle.height:
@@ -246,7 +263,7 @@ func _draw_arcs(from: Vector2i, facing: int) -> void:
 				if mounts.any(func(w): return battle.weapon_reaches(w, from, facing, c)):
 					draw_rect(cell_rect(c), ARC_TINTS[arc])
 	for w in selected.weapons:
-		if w["arc"] == "all":
+		if w["arc"] == "all" and _is_loaded(selected, w):
 			draw_arc(_centre(from), (w["range"] + 0.5) * cell_size(), 0, TAU, 64, Color(1, 1, 1, 0.28), 1.2, true)
 
 
@@ -256,7 +273,7 @@ func _draw_ship(s: SpaceShip, font: Font, cs: float) -> void:
 	var hull := animator.hull_of(s)
 	var shield := animator.shield_of(s)
 	var alpha: float = place["alpha"]
-	var done := battle.started and s.team == battle.turn_team and not animator.is_playing() and battle.winner() == "" and battle.is_done(s)
+	var done := _is_spent(s)
 	if s == selected and s.is_alive():
 		draw_arc(at, cs * 0.56, 0, TAU, 32, Color.WHITE, 2.0, true)
 	else:
