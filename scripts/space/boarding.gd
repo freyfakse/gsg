@@ -7,6 +7,8 @@ extends RefCounted
 
 ## What a squad can be armed as. Only one can be the Captain's.
 const TYPES: Array[String] = ["line", "assault", "heavy", "scout", "captain"]
+## Weapons squads take instead of their usual ones, which need open sky.
+const WEAPONS := {"heavy": "heavy_autocannons"}
 ## A force this large is led by a Captain unless the player says otherwise.
 const CAPTAIN_FROM := 4
 ## Columns of the breach that squads line up in, best first.
@@ -56,6 +58,7 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 
 func _raise(type: String) -> BattleUnit:
 	var u := battle.make_unit(type)
+	u.fit_out(battle.data, WEAPONS.get(type, ""), "")
 	u.name = "%s (%s)" % [u.type_name(), NameGen.warrior_name(battle.rng).split(" ")[-1]]
 	return u
 

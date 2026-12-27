@@ -305,6 +305,7 @@ func test_the_player_picks_who_boards() -> void:
 	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "led by a Captain")
 	var heavy := o.rearm(o.squads[1], "heavy")
 	check(o.squads.has(heavy) and heavy.type_id == "heavy" and o.is_deployed(heavy), "a squad can be armed another way")
+	check(heavy.has_ranged() and not heavy.is_indirect(), "heavy squads bring direct fire aboard")
 	o.rearm(o.squads[2], "captain")
 	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "but there is only one Captain")
 	o.hold_back(o.squads[3])
@@ -369,9 +370,12 @@ func test_nothing_goes_over_walls_aboard() -> void:
 	var foe := b.add_unit("raider", Vector2i(7, 3))
 	check(b.attack_mode(flyer, foe) == "" and b.attack_mode(foe, flyer) == "", "and neither fires through it")
 	var heavy := b.add_unit("heavy", Vector2i(1, 6))
-	check(b.attack_mode(heavy, foe) == "" and not b.cells_in_range(heavy, heavy.cell)[Vector2i(7, 3)], "nor do heavy weapons over it")
 	b.set_terrain(Vector2i(6, 3), "open")
 	check(b.attack_mode(flyer, foe) == "ranged", "but through a door they can")
+	heavy.cell = Vector2i(2, 3)
+	flyer.cell = Vector2i(0, 0)
+	check(b.has_clear_shot(heavy, heavy.cell, foe) and b.attack_mode(heavy, foe) == "" and b.cells_in_range(heavy, heavy.cell).is_empty(),
+		"indirect weapons don't fire aboard, even with a clear view")
 	b.roofed = false
 	check(b.reachable(flyer).keys().any(func(c): return c.x > 6) and b.attack_mode(heavy, foe) == "ranged", "outdoors both go over")
 

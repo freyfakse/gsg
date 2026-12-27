@@ -155,7 +155,8 @@ They are not part of the campaign yet.
     and caves of spores in the Bloom's. Small warships have a single passage. They
     are laid out in `scripts/space/ship_decks.gd`.
   - **The fight** is on the enemy's decks, by the rules of ground battles, but nothing
-    flies or fires over walls. Damage
+    flies or fires over walls. Indirect weapons don't work aboard, so heavy squads
+    bring autocannons. Damage
     to a ship thins its crew, so soften it up first. Untick **Fight your boardings
     yourself** to send everyone and leave it to chance, as the AI always does.
   - **After it:** a ship you take joins your side, with the boarders as its crew.

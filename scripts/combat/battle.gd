@@ -41,7 +41,8 @@ var width: int = 20
 var height: int = 14
 ## Terrain id per cell, row by row.
 var terrain: Array[String] = []
-## Whether the battle is indoors: then nothing flies or fires over walls.
+## Whether the battle is indoors: then nothing flies or fires over walls, and
+## indirect weapons have no room to fire at all.
 var roofed := false
 var units: Array[BattleUnit] = []
 ## Squads wiped out this battle, kept for the report.
@@ -426,9 +427,9 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> S
 	var melee := attacker.has_melee() and attacker.on_level_with(target) and units_adjacent(attacker, from, target)
 	if melee and target.has_melee():
 		return "melee"
-	if attacker.has_ranged() and not is_pinned(attacker, from):
+	if can_shoot_here(attacker) and not is_pinned(attacker, from):
 		if attacker.reaches(unit_distance(attacker, from, target)):
-			if (attacker.is_indirect() and not roofed) or has_clear_shot(attacker, from, target):
+			if attacker.is_indirect() or has_clear_shot(attacker, from, target):
 				# Next to somebody who can't fight back hand to hand: the better weapon.
 				if not melee or damage_estimate(attacker, target, "ranged", from, 1.0) > damage_estimate(attacker, target, "melee", from, 1.0):
 					return "ranged"
@@ -444,17 +445,22 @@ func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
 	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.on_level_with(u) and units_adjacent(u, anchor, t))
 
 
+## Whether the unit has a ranged weapon that works on this field.
+func can_shoot_here(u: BattleUnit) -> bool:
+	return u.has_ranged() and not (roofed and u.is_indirect())
+
+
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
 ## also has a clear shot at them, which a pinned unit never has. Indirect
 ## weapons fire over everything.
 func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 	var out := {}
-	if not u.has_ranged():
+	if not can_shoot_here(u):
 		return out
 	var own := u.cells_at(from)
 	var friends := {} if u.is_flyer() else friends_in_the_way(u)
 	var pinned := is_pinned(u, from)
-	var over_everything := (u.is_indirect() or u.is_flyer()) and not roofed
+	var over_everything := u.is_indirect() or (u.is_flyer() and not roofed)
 	var airborne := {}
 	for t in units:
 		if t.is_flyer() and are_enemies(u, t):
