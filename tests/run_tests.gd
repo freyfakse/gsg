@@ -350,7 +350,7 @@ func test_ship_types_differ() -> void:
 	check(gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS], Ship.CORVETTE) == null, "a corvette has one slot")
 	var corvette := gs.build_ship([], Ship.CORVETTE)
 	var capital := gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS], Ship.CAPITAL)
-	check(corvette != null and capital != null, "a capital ship has five")
+	check(corvette != null and capital != null, "a Commandery has five")
 	check(gs.order.credits == 10000 - 300 - 1400 - 5 * 250, "each type has its price")
 	check(corvette.yard_months == 3 and capital.yard_months == 12 + 5 * 2, "and its building time")
 	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
@@ -551,7 +551,7 @@ func test_the_navy_watches_the_orders_fleet() -> void:
 	var gs := make_state("Full Charter (easy)")
 	gs.order.ships[0].hull = Ship.CAPITAL
 	gs._apply_charter()
-	check(gs.order.opinions[Factions.NAVY] == 50.0, "the Navy accepts one capital ship")
+	check(gs.order.opinions[Factions.NAVY] == 50.0, "the Navy accepts one Commandery")
 	gs.order.ships[1].hull = Ship.CAPITAL
 	gs._apply_charter()
 	check(gs.order.opinions[Factions.NAVY] == 49.5, "a second one worries it")

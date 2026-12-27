@@ -51,7 +51,7 @@ func test_ships_fly_ahead_and_pay_for_turning() -> void:
 	check(not ends.has(Vector3i(9, 6, 0)), "but never backwards")
 	check(ends[Vector3i(10, 6, 2)]["cost"] == 2 and ends.has(Vector3i(10, 9, 2)), "a right angle costs 2 of its 5")
 	var big := b.add_ship("capital", Vector2i(3, 3), 0)
-	check(b.reachable(big)[Vector3i(3, 3, 1)]["cost"] == 2, "a capital ship turns at double the cost")
+	check(b.reachable(big)[Vector3i(3, 3, 1)]["cost"] == 2, "a Commandery turns at double the cost")
 	check(b.move_ship(s, Vector3i(12, 7, 1)) and s.cell == Vector2i(12, 7) and s.facing == 1, "it goes where it is sent")
 	check(not b.move_ship(s, Vector3i(13, 8, 1)), "once a turn")
 
@@ -352,6 +352,28 @@ func test_every_drop_pod_bay_counts() -> void:
 		var o := Boarding.create(g[0], g[1], g[2])
 		check(o.deployed().size() == 15 and o.pods_used() == 15, "and there is room for all of them aboard a %s" % type)
 	check(grapple("capital", "raider_cutter", [Ship.DROP_PODS] as Array[String])[1].troops == 7, "one bay takes from the squads there are")
+
+
+func test_nothing_goes_over_walls_aboard() -> void:
+	var g := grapple("capital", "raider_hulk", [Ship.STORMCRAFT_BAY] as Array[String])
+	var o := Boarding.create(g[0], g[1], g[2])
+	var b := o.battle
+	var flyer := o.craft[0]
+	b.units.assign([flyer])
+	b.terrain.fill("open")
+	for y in b.height:
+		b.set_terrain(Vector2i(6, y), "wall")
+	flyer.cell = Vector2i(2, 3)
+	b.start()
+	check(b.reachable(flyer).keys().all(func(c): return c.x < 5), "a Stormcraft stays on its side of a bulkhead")
+	var foe := b.add_unit("raider", Vector2i(7, 3))
+	check(b.attack_mode(flyer, foe) == "" and b.attack_mode(foe, flyer) == "", "and neither fires through it")
+	var heavy := b.add_unit("heavy", Vector2i(1, 6))
+	check(b.attack_mode(heavy, foe) == "" and not b.cells_in_range(heavy, heavy.cell)[Vector2i(7, 3)], "nor do heavy weapons over it")
+	b.set_terrain(Vector2i(6, 3), "open")
+	check(b.attack_mode(flyer, foe) == "ranged", "but through a door they can")
+	b.roofed = false
+	check(b.reachable(flyer).keys().any(func(c): return c.x > 6) and b.attack_mode(heavy, foe) == "ranged", "outdoors both go over")
 
 
 func test_navy_ships_fight_in_line_and_screen_each_other() -> void:

@@ -5,6 +5,7 @@ extends RefCounted
 
 const CORVETTE := "corvette"
 const CRUISER := "cruiser"
+## The Commandery. Saves know it by its old name.
 const CAPITAL := "capital"
 ## The types of ship. "capacity" is in warriors: a regular cohort is 60, the
 ## First Cohort 120. "slots" is how many fittings it has room for; the same
@@ -23,7 +24,7 @@ const HULLS := {
 		"about": "The order's workhorse, for two regular cohorts or the First Cohort.",
 	},
 	CAPITAL: {
-		"name": "Capital ship", "credits": 1400, "materiel": 260, "months": 12,
+		"name": "Commandery", "credits": 1400, "materiel": 260, "months": 12,
 		"capacity": 240, "slots": 5, "speed": 0.7, "length": 1.35,
 		"about": "Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
 	},

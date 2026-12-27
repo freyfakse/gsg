@@ -95,13 +95,13 @@ On the Fleet page. **Ships** lists the fleet, where a selected ship can be refit
 or decommissioned; **Order a new ship** designs one from scratch. A new ship joins the
 fleet at home when it is done.
 
-- **Types:** a corvette, a cruiser or a capital ship. The type can't be changed later.
+- **Types:** a corvette, a cruiser or a Commandery. The type can't be changed later.
 
   | Type | Carries | Fittings | Bare hull | Drive lanes |
   | --- | --- | --- | --- | --- |
   | Corvette | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
   | Cruiser | 120 | 3 | 600 credits, 100 materiel, 6 months | 2 months |
-  | Capital ship | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
+  | Commandery | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
 
   Gates take every ship through in a month. With a ship selected, the map shows
   how long each lane takes it. Orders start with cruisers.
@@ -147,14 +147,15 @@ They are not part of the campaign yet.
     then place them as in a siege. Squads break in at the stern; each Drop pods
     fitting lands 3 anywhere on the ship, and brings squads to fill its pods if
     the ship has too few; a Stormcraft carries one and fights
-    alongside. Nothing is spent until you begin.
+    alongside, where the decks are wide enough for it. Nothing is spent until you begin.
   - **Interiors** differ by faction and size, and in detail from ship to ship:
     a pillared hall with cells in Order ships, gun decks along the flanks in the
     Navy's, a cannon barrel splitting the dreadnought in two, a ring in Gatewright
     ships, loot-filled holds in raiders', one open curving space in Vashari ships,
     and caves of spores in the Bloom's. Small warships have a single passage. They
     are laid out in `scripts/space/ship_decks.gd`.
-  - **The fight** is on the enemy's decks, by the rules of ground battles. Damage
+  - **The fight** is on the enemy's decks, by the rules of ground battles, but nothing
+    flies or fires over walls. Damage
     to a ship thins its crew, so soften it up first. Untick **Fight your boardings
     yourself** to send everyone and leave it to chance, as the AI always does.
   - **After it:** a ship you take joins your side, with the boarders as its crew.

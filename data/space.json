@@ -34,7 +34,7 @@
 			{"name": "Bow lance", "arc": "bow", "power": 18, "range": 7, "effect": "beam"},
 			{"name": "Broadside", "arc": "sides", "power": 32, "range": 5, "effect": "shells"},
 			{"name": "Turrets", "arc": "all", "power": 9, "range": 3, "effect": "shells", "tracking": true}]},
-		"capital": {"name": "Capital ship", "side": "order", "length": 1.85, "hull": 245, "shield": 60, "recharge": 15, "armour": 5, "evasion": 0, "move": 4, "turn": 2, "crew": 2, "interior": "nave", "troops": 7, "weapons": [
+		"capital": {"name": "Commandery", "side": "order", "length": 1.85, "hull": 245, "shield": 60, "recharge": 15, "armour": 5, "evasion": 0, "move": 4, "turn": 2, "crew": 2, "interior": "nave", "troops": 7, "weapons": [
 			{"name": "Bow lances", "arc": "bow", "power": 32, "range": 8, "effect": "beam"},
 			{"name": "Broadside", "arc": "sides", "power": 54, "range": 6, "effect": "shells"},
 			{"name": "Turrets", "arc": "all", "power": 16, "range": 4, "effect": "shells", "tracking": true}]},

@@ -38,7 +38,7 @@ const NOVITIATE_EXTRA_MONTHS := 24
 const CANDIDATE_POOL_CAP := 60
 const TRIAL_YIELD := [1.5, 1.0, 0.5]
 
-## Capital ships the Navy lets an order have, and what each one over that
+## Commanderies the Navy lets an order have, and what each one over that
 ## costs in its opinion every month.
 const NAVY_TOLERATES_CAPITALS := 1
 const NAVY_UNEASE_PER_CAPITAL := 0.5

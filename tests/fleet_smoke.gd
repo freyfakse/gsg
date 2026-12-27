@@ -18,7 +18,7 @@ func _initialize() -> void:
 	for i in 6:
 		box._fit(Ship.DROP_PODS, 1)
 	box._on_cell_pressed(Vector2i(3, 12), MOUSE_BUTTON_LEFT)
-	check(box.battle.ship_at(Vector2i(3, 12)).pods() == 15, "a capital ship has room for five bays, 15 pods")
+	check(box.battle.ship_at(Vector2i(3, 12)).pods() == 15, "a Commandery has room for five bays, 15 pods")
 	box.battle.remove_ship(box.battle.ship_at(Vector2i(3, 12)))
 	for i in 5:
 		box._fit(Ship.DROP_PODS, -1)

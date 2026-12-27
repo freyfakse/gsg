@@ -34,6 +34,7 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 	o.has_breach = space.breach_open(from.cell, to)
 	var extent := ShipDecks.size_of(to.interior(), to.length())
 	o.battle = Battle.create(extent.x, extent.y)
+	o.battle.roofed = true
 	o.breach = Rect2i(0, 0, ShipDecks.OUTSIDE, extent.y)
 	# A ship has the same decks however often it is boarded.
 	o.battle.rng.seed = hash([space.rng.seed, to.id])
