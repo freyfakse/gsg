@@ -23,6 +23,8 @@ var _layout: Dictionary = {}
 var _brush: String = "ship:cruiser"
 var _brush_group := ButtonGroup.new()
 var _loadout: Array[String] = []
+## Whether human ships are placed against the player instead of alongside.
+var _hostile := false
 
 var _view: SpaceView
 var _start_button: Button
@@ -125,13 +127,17 @@ func _build_left() -> Control:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
 	var data := SpaceData.load_default()
-	for side in CombatData.load_default().sides:
+	for side in SpaceData.side_ids():
 		_edit_box.add_child(UiKit.label(SpaceData.side_name(side), "Heading"))
 		var grid := _brush_grid()
 		for id in data.ship_ids_for_side(side):
 			grid.add_child(_brush_button("ship:" + id, data.ships[id]["name"], Sprites.ship(id, 16, SpaceData.colour_of_side(side))))
 		if side == "order":
 			_edit_box.add_child(_choice(LOADOUTS.keys(), func(i): _loadout.assign(LOADOUTS.values()[i])))
+	var hostile := _check("Place human ships as enemies", false)
+	hostile.tooltip_text = "Ships of the Order, Levy, Navy and Gatewrights you place fight against you."
+	hostile.toggled.connect(func(on): _hostile = on)
+	_edit_box.add_child(hostile)
 	_edit_box.add_child(UiKit.label("In the way", "Heading"))
 	var grid := _brush_grid()
 	for id in data.terrain:
@@ -148,7 +154,7 @@ func _build_left() -> Control:
 	_play_box.add_child(_end_turn_button)
 	_enemy_ai = _check("AI plays the enemy", true)
 	_play_box.add_child(_enemy_ai)
-	_player_ai = _check("AI plays the Order and Levy", false)
+	_player_ai = _check("AI plays your side", false)
 	_play_box.add_child(_player_ai)
 	_play_box.add_child(_button("AI plays this turn", _start_ai_turn))
 	var animations := _check("Show animations", BattleAnimator.enabled)
@@ -254,7 +260,7 @@ func _paint(c: Vector2i, button: int) -> void:
 		var fitted: Array[String] = []
 		if battle.data.ships[type]["side"] == "order":
 			fitted.assign(_loadout.slice(0, Ship.HULLS[type]["slots"]))
-		battle.add_ship(type, c, -1, "", fitted)
+		battle.add_ship(type, c, -1, "", fitted, Battle.TEAM_ENEMY if _hostile else "")
 	else:
 		battle.set_terrain(c, _brush)
 
@@ -401,7 +407,7 @@ func _refresh() -> void:
 		if winner != "":
 			_turn_label.text = "Victory" if winner == Battle.TEAM_PLAYER else "Defeat"
 		else:
-			_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
+			_turn_label.text = "Round %d · %s" % [battle.round_number, "Your side" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
 		_end_turn_button.disabled = battle.winner() != "" or _ai_running()
 		_hint.text = "Left-click selects a ship. Point at a blue dot and turn the mouse wheel (or Q and E) to choose which way to face, then right-click to go. Right-click a ringed enemy to fire everything that bears. Firing ends a ship's movement. Space ends the turn."
 	_show_info()
@@ -423,12 +429,16 @@ func _show_info() -> void:
 			t += "Regrows %d hull a round\n" % s.regrow()
 		if s.jump_range() > 0:
 			t += "Jump: up to %d cells, %s\n" % [s.jump_range(), "ready" if s.jump_rest == 0 else "ready in %d rounds" % s.jump_rest]
+		if s.anchor_range() > 0:
+			t += "Anchor: enemies within %d cells can't jump\n" % s.anchor_range()
+		if s.slowed > 0:
+			t += "[color=#e0b05a]Tethered: moves %d less[/color]\n" % s.slowed
 		if battle.is_crippled(s):
 			t += "[color=#e0b05a]Crippled: slower and hits less hard[/color]\n"
 		for i in s.weapons.size():
 			var w := s.weapons[i]
 			t += "[color=#%s]%s: power %d, range %s%d%s%s[/color]\n" % ["d0d4dc" if s.ready_to_fire(i) else "777c88", w["name"], w["power"],
-				"%d–" % w["min_range"] if w.has("min_range") else "", w["range"], ", ignores shields" if w.get("pierces", false) else "",
+				"%d–" % w["min_range"] if w.has("min_range") else "", w["range"], (", ignores shields" if w.get("pierces", false) else "") + (", slows by %d" % w["slows"] if w.has("slows") else ""),
 				"" if s.ready_to_fire(i) else (" (fired)" if s.reloading[i] == 1 else " (reloading, %d)" % (s.reloading[i] - 1))]
 		if _view.targets.has(s):
 			var f: Dictionary = _view.targets[s]

@@ -1,8 +1,12 @@
 {
-	"_about": "Ships and terrain for battles in space. Edit freely: the numbers are read at start. 'move' is spent on flying ahead (1 per cell) and on turning by 45 degrees ('turn' each). 'shield' soaks up damage before the hull does and wins back 'recharge' at the start of its side's turn; 'regrow' does the same for the hull. 'armour' is taken off every hit. 'evasion' is a percentage cut to damage taken. A 'jump' lets the ship appear anywhere within so many cells, every 'jump_rest' rounds. A weapon bears on an 'arc': bow, port, starboard, sides (one battery to each side) or all. 'reload' is how many rounds it stays silent after firing. 'pierces' goes through shields, 'tracking' ignores evasion, and a weapon that 'spends' the ship destroys it. 'effect' is how its fire looks: shells, beam, torpedo, craft, acid or burst. Fittings add their weapon to an Order ship, with the power multiplied by how many of them it has. 'length' is how long the ship is drawn, in cells.",
+	"_about": "Ships and terrain for battles in space. Edit freely: the numbers are read at start. 'move' is spent on flying ahead (1 per cell) and on turning by 45 degrees ('turn' each). 'shield' soaks up damage before the hull does and wins back 'recharge' at the start of its side's turn; 'regrow' does the same for the hull. 'armour' is taken off every hit. 'evasion' is a percentage cut to damage taken. A 'jump' lets the ship appear anywhere within so many cells, every 'jump_rest' rounds. A weapon bears on an 'arc': bow, port, starboard, sides (one battery to each side) or all. 'reload' is how many rounds it stays silent after firing. 'pierces' goes through shields, 'tracking' ignores evasion, a weapon that 'spends' the ship destroys it, and one that 'slows' takes that much off the movement of whoever it hits in their next turn. No enemy can jump out of or into the 'anchor' of a ship, a field that reaches so many cells. 'effect' is how its fire looks: shells, beam, torpedo, craft, acid or burst. Fittings add their weapon to an Order ship, with the power multiplied by how many of them it has. 'length' is how long the ship is drawn, in cells.",
 	"rules": {
 		"bow_factor": 0.75, "stern_factor": 1.5, "luck": 0.1,
 		"crippled_at": 0.34, "crippled_power": 0.6, "crippled_move": 2
+	},
+	"sides": {
+		"navy": {"name": "Concord Navy", "colour": "3d5fc4"},
+		"gatewrights": {"name": "Gatewrights", "colour": "2f9c8f"}
 	},
 	"terrain": {
 		"asteroids": {"name": "Asteroid field", "move_cost": 2, "cover": 30, "about": "slow going, gives cover"},
@@ -27,6 +31,22 @@
 		"levy_monitor": {"name": "Levy monitor", "side": "levy", "length": 1.34, "hull": 155, "shield": 15, "recharge": 5, "armour": 4, "evasion": 0, "move": 3, "turn": 1, "weapons": [
 			{"name": "Siege cannon", "arc": "bow", "power": 42, "range": 9, "effect": "shells", "reload": 1},
 			{"name": "Turrets", "arc": "all", "power": 9, "range": 3, "effect": "shells", "tracking": true}]},
+		"navy_destroyer": {"name": "Navy destroyer", "side": "navy", "length": 1.18, "hull": 80, "shield": 20, "recharge": 7, "armour": 2, "evasion": 15, "move": 6, "turn": 1, "weapons": [
+			{"name": "Torpedoes", "arc": "bow", "power": 32, "range": 8, "min_range": 2, "effect": "torpedo", "pierces": true, "reload": 2},
+			{"name": "Broadside", "arc": "sides", "power": 22, "range": 5, "effect": "shells"}]},
+		"navy_cruiser": {"name": "Navy cruiser", "side": "navy", "length": 1.5, "hull": 185, "shield": 45, "recharge": 12, "armour": 4, "evasion": 0, "move": 5, "turn": 1, "weapons": [
+			{"name": "Bow guns", "arc": "bow", "power": 24, "range": 7, "effect": "shells"},
+			{"name": "Broadside", "arc": "sides", "power": 50, "range": 6, "effect": "shells"},
+			{"name": "Turrets", "arc": "all", "power": 13, "range": 4, "effect": "shells", "tracking": true}]},
+		"navy_battleship": {"name": "Navy battleship", "side": "navy", "length": 2.1, "hull": 360, "shield": 90, "recharge": 20, "armour": 7, "evasion": 0, "move": 3, "turn": 2, "weapons": [
+			{"name": "Bow lances", "arc": "bow", "power": 46, "range": 9, "effect": "beam"},
+			{"name": "Broadside", "arc": "sides", "power": 88, "range": 7, "effect": "shells"},
+			{"name": "Turrets", "arc": "all", "power": 24, "range": 5, "effect": "shells", "tracking": true}]},
+		"gate_cutter": {"name": "Toll cutter", "side": "gatewrights", "length": 1.05, "hull": 60, "shield": 25, "recharge": 10, "armour": 1, "evasion": 20, "move": 6, "turn": 1, "weapons": [
+			{"name": "Tether", "arc": "bow", "power": 12, "range": 6, "effect": "beam", "tracking": true, "slows": 3},
+			{"name": "Broadside", "arc": "sides", "power": 15, "range": 4, "effect": "shells"}]},
+		"gate_anchor": {"name": "Anchor ship", "side": "gatewrights", "length": 1.6, "hull": 140, "shield": 75, "recharge": 20, "armour": 3, "evasion": 0, "move": 4, "turn": 1, "anchor": 6, "weapons": [
+			{"name": "Arc projector", "arc": "all", "power": 28, "range": 5, "effect": "beam", "tracking": true}]},
 		"raider_cutter": {"name": "Raider cutter", "side": "enemy", "race": "Human", "length": 1.01, "hull": 45, "shield": 0, "recharge": 0, "armour": 1, "evasion": 25, "move": 8, "turn": 1, "weapons": [
 			{"name": "Bow guns", "arc": "bow", "power": 18, "range": 3, "effect": "shells"},
 			{"name": "Broadside", "arc": "sides", "power": 9, "range": 3, "effect": "shells"}]},

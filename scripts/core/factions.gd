@@ -4,12 +4,13 @@ extends RefCounted
 ## The Assembly is not listed here: its opinion is the order's Charter standing.
 
 const LEVY := "levy"
+const NAVY := "navy"
 const GATEWRIGHTS := "gatewrights"
 const TECHGUILDS := "techguilds"
 const SISTERS := "sisters"
 const VASHARI := "vashari"
 
-const ORDER := [LEVY, GATEWRIGHTS, TECHGUILDS, SISTERS, VASHARI]
+const ORDER := [LEVY, NAVY, GATEWRIGHTS, TECHGUILDS, SISTERS, VASHARI]
 
 const INFO := {
 	LEVY: {
@@ -18,9 +19,15 @@ const INFO := {
 		"wants": "Threats broken before they reach Concord worlds. Hates seeing worlds lost.",
 		"start": 50.0,
 	},
+	NAVY: {
+		"name": "Concord Navy",
+		"about": "The Assembly's battle fleet, and the greatest naval power in the Reach. Its battleships outweigh anything an order may build.",
+		"wants": "Raiders cleared from its lanes, and orders that leave great fleets to it. More than one capital ship makes it uneasy.",
+		"start": 50.0,
+	},
 	GATEWRIGHTS: {
 		"name": "Gatewrights",
-		"about": "The guild that broke from the Techguilds and runs the gates.",
+		"about": "The guild that broke from the Techguilds and runs the gates, guarded by its own cutters and anchor ships.",
 		"wants": "Paying customers and an undisturbed monopoly on travel.",
 		"start": 50.0,
 	},

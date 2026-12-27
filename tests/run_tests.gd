@@ -547,6 +547,21 @@ func test_oversized_order_angers_sister_orders() -> void:
 	check(gs.order.opinions[Factions.SISTERS] < before, "sister orders resent an order over the cap")
 
 
+func test_the_navy_watches_the_orders_fleet() -> void:
+	var gs := make_state("Full Charter (easy)")
+	gs.order.ships[0].hull = Ship.CAPITAL
+	gs._apply_charter()
+	check(gs.order.opinions[Factions.NAVY] == 50.0, "the Navy accepts one capital ship")
+	gs.order.ships[1].hull = Ship.CAPITAL
+	gs._apply_charter()
+	check(gs.order.opinions[Factions.NAVY] == 49.5, "a second one worries it")
+	gs._opinions_after_victory(World.THREAT_RAIDERS)
+	check(gs.order.opinions[Factions.NAVY] == 52.5, "but it is glad to see raiders beaten")
+	var saved := gs.to_dict()
+	saved["order"]["opinions"].erase(Factions.NAVY)
+	check(GameState.from_dict(JSON.parse_string(JSON.stringify(saved))).order.opinions[Factions.NAVY] == 50.0, "in older saves it starts out neutral")
+
+
 func test_opinions_survive_saving() -> void:
 	var gs := make_state("Rebuilding (normal)")
 	gs.order.change_opinion(Factions.TECHGUILDS, -17.0)

@@ -2,7 +2,7 @@ class_name SpacePresets
 extends RefCounted
 ## Ready-made battles for the fleet sandbox.
 
-const NAMES: Array[String] = ["Raider ambush", "Vashari strike", "Bloom swarm", "Line of battle", "Empty space"]
+const NAMES: Array[String] = ["Raider ambush", "Vashari strike", "Bloom swarm", "Line of battle", "Gate defence", "Oathbreakers", "Empty space"]
 
 
 static func build(preset: String) -> SpaceBattle:
@@ -48,6 +48,29 @@ static func build(preset: String) -> SpaceBattle:
 				b.add_ship("raider_hulk", Vector2i(17, y))
 			for y in [2, 8, 14]:
 				b.add_ship("raider_cutter", Vector2i(17, y))
+		"Gate defence":
+			scatter(b, 31)
+			b.add_ship("gate_anchor", Vector2i(4, 8))
+			for y in [5, 11]:
+				b.add_ship("gate_cutter", Vector2i(5, y))
+			b.add_ship("cruiser", Vector2i(2, 6), 0, "Far Herald", tubes)
+			b.add_ship("corvette", Vector2i(3, 13), 0, "Patience")
+			for y in [6, 10]:
+				b.add_ship("vashari_glaive", Vector2i(17, y))
+			for y in [3, 8, 13]:
+				b.add_ship("vashari_dart", Vector2i(16, y))
+		"Oathbreakers":
+			# The whole of a strong order's fleet, against one Navy squadron.
+			scatter(b, 13)
+			b.add_ship("capital", Vector2i(2, 8), 0, "Iron Answer", [Ship.TORPEDO_TUBES, Ship.TORPEDO_TUBES, Ship.STORMCRAFT_BAY, Ship.STORMCRAFT_BAY] as Array[String])
+			b.add_ship("cruiser", Vector2i(3, 5), 0, "Cold Mercy", tubes)
+			b.add_ship("cruiser", Vector2i(3, 11), 0, "Old Promise", craft)
+			for y in [3, 13]:
+				b.add_ship("corvette", Vector2i(4, y), 0, "Lantern" if y == 3 else "Seventh Dawn")
+			b.add_ship("navy_battleship", Vector2i(18, 8), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
+			b.add_ship("navy_cruiser", Vector2i(17, 5), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
+			for y in [3, 12]:
+				b.add_ship("navy_destroyer", Vector2i(16, y), 4, "", [] as Array[String], Battle.TEAM_ENEMY)
 	return b
 
 

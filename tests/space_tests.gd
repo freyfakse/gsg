@@ -148,6 +148,41 @@ func test_jumping_rests_the_drive() -> void:
 	check(b.move_ship(s, Vector3i(18, 7, 4)) and not b.reachable(s).has(Vector3i(12, 7, 0)), "but not twice in a row")
 
 
+func test_tethers_slow_their_target_for_a_turn() -> void:
+	var b := space()
+	var s := b.add_ship("gate_cutter", Vector2i(5, 6))
+	var foe := b.add_ship("raider_cutter", Vector2i(10, 6))
+	b.start()
+	b.fire(s, foe)
+	b.end_turn()
+	check(b.move_of(foe) == foe.base_move() - 3, "a tethered ship is slower in its next turn")
+	b.end_turn()
+	check(b.move_of(foe) == foe.base_move(), "and then breaks free")
+
+
+func test_anchors_stop_enemies_jumping() -> void:
+	var b := space()
+	b.add_ship("gate_anchor", Vector2i(3, 7))
+	var near := b.add_ship("vashari_dart", Vector2i(8, 7))
+	var far := b.add_ship("vashari_dart", Vector2i(14, 7))
+	b.start()
+	b.end_turn()
+	check(not b.reachable(near).values().any(func(o): return o["jump"]), "nobody jumps out of the field")
+	var landings := b.reachable(far).keys().filter(func(e): return b.reachable(far)[Vector3i(18, 7, 4)]["jump"] and e.x < 9 and e.y == 7 and e.z == 0)
+	check(b.reachable(far)[Vector3i(18, 7, 4)]["jump"] and landings.is_empty(), "or into it, though they can jump elsewhere")
+
+
+func test_human_ships_can_fight_each_other() -> void:
+	var b := space()
+	var ours := b.add_ship("cruiser", Vector2i(5, 6))
+	var foe := b.add_ship("navy_battleship", Vector2i(9, 6), -1, "", [] as Array[String], Battle.TEAM_ENEMY)
+	check(foe.facing == 4, "an enemy squadron faces the player")
+	b.start()
+	check(b.can_fire(ours, foe), "and is fair game")
+	var copy := SpaceBattle.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
+	check(copy.team_ships(Battle.TEAM_ENEMY).size() == 1, "a layout keeps who fights for whom")
+
+
 func test_bloom_seeds_burst_and_spore_ships_regrow() -> void:
 	var b := space()
 	var s := b.add_ship("cruiser", Vector2i(10, 6), 0)
