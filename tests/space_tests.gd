@@ -325,6 +325,32 @@ func test_the_player_picks_who_boards() -> void:
 	check(g[1].troops == 1, "a squad held back stays with its ship")
 
 
+func test_every_stormcraft_has_room_and_a_squad_of_choice() -> void:
+	var bays: Array[String] = []
+	bays.resize(5)
+	bays.fill(Ship.STORMCRAFT_BAY)
+	for type in ["raider_cutter", "corvette", "gate_cutter", "vashari_dart", "navy_destroyer", "raider_hulk", "navy_dreadnought"]:
+		var ships := grapple("capital", type, bays)
+		var all := Boarding.create(ships[0], ships[1], ships[2])
+		check(all.craft.size() == 5 and all.craft.all(all.is_deployed) and all.deployed().size() == all.squads.size(),
+			"five Stormcraft and every squad fit outside a %s" % type)
+	var g := grapple("capital", "raider_cutter", bays)
+	var o := Boarding.create(g[0], g[1], g[2])
+	var a := o.squads[0]
+	var b := o.squads[1]
+	var stood := b.cell
+	check(o.assign(o.craft[0], a) and o.craft[0].passenger == a and not o.battle.units.has(a), "a squad is picked for a Stormcraft")
+	check(o.assign(o.craft[0], b) and o.craft[0].passenger == b and a.cell == stood and o.battle.units.has(a), "another takes its place, and it theirs")
+	o.assign(o.craft[1], a)
+	check(o.assign(o.craft[1], b) and o.craft[1].passenger == b and o.craft[0].passenger == a, "two Stormcraft swap squads")
+	check(o.assign(o.craft[1], null) and o.craft[1].passenger == null and o.battle.units.has(b), "nobody can be picked too")
+	check(o.deployed().size() == o.squads.size(), "and no squad is lost on the way")
+	g[2].shield = 40
+	var far := Boarding.create(g[0], g[1], g[2])
+	var flying := far.craft[0].passenger
+	check(not far.has_breach and far.assign(far.craft[0], null) and not far.is_deployed(flying), "with no breach whoever gets out stays behind")
+
+
 func test_pods_and_stormcraft_go_through_shields() -> void:
 	var fittings: Array[String] = [Ship.DROP_PODS, Ship.STORMCRAFT_BAY]
 	var g := grapple("capital", "navy_cruiser", fittings, 5)

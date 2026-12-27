@@ -146,7 +146,7 @@ They are not part of the campaign yet.
   - **Picking squads:** choose each squad's type and special weapons (free here), who goes and who stays,
     then place them as in a siege. Squads break in at the stern; each Drop pods
     fitting lands 3 anywhere on the ship, and brings squads to fill its pods if
-    the ship has too few; a Stormcraft carries one and fights
+    the ship has too few; a Stormcraft carries one, picked from its list, and fights
     alongside, where the decks are wide enough for it. Nothing is spent until you begin.
   - **Interiors** differ by faction and size, and in detail from ship to ship:
     a pillared hall with cells in Order ships, gun decks along the flanks in the

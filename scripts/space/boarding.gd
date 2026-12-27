@@ -9,8 +9,9 @@ extends RefCounted
 const TYPES: Array[String] = ["line", "assault", "heavy", "scout", "captain"]
 ## A force this large is led by a Captain unless the player says otherwise.
 const CAPTAIN_FROM := 4
-## Columns of the breach that squads line up in, best first.
-const PREFERRED_COLUMNS := {"heavy": [0, 1, 2], "captain": [1, 2, 0]}
+## Columns of the breach that squads line up in, best first, counted back from
+## the hull.
+const PREFERRED_COLUMNS := {"heavy": [3, 2, 1], "captain": [2, 1, 3]}
 
 var fleet: SpaceBattle
 var ship: SpaceShip
@@ -35,10 +36,12 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 	var extent := ShipDecks.size_of(to.interior(), to.length())
 	o.battle = Battle.create(extent.x, extent.y)
 	o.battle.roofed = true
-	o.breach = Rect2i(0, 0, ShipDecks.OUTSIDE, extent.y)
 	# A ship has the same decks however often it is boarded.
 	o.battle.rng.seed = hash([space.rng.seed, to.id])
 	ShipDecks.lay(o.battle, to.interior())
+	var room := room_for(space.stormcraft_ready(from), from.troops, extent.y)
+	ShipDecks.add_room(o.battle, room - ShipDecks.OUTSIDE)
+	o.breach = Rect2i(0, 0, room, extent.y)
 	for type in o.garrison():
 		var u := o._place_defender(type)
 		# Damage to the ship thins its crew.
@@ -52,6 +55,15 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 	o.battle.changed.connect(o._turn_back)
 	o.deploy_all()
 	return o
+
+
+## Columns the breach needs so that everybody fits, however small the ship.
+static func room_for(flying: int, on_foot: int, rows: int) -> int:
+	var side := int(CombatData.load_default().units["stormcraft"]["size"])
+	var columns := ShipDecks.OUTSIDE
+	while flying > (columns / side) * (rows / side) or columns * rows < flying * side * side + on_foot:
+		columns += 1
+	return columns
 
 
 ## A squad named after `leader`, or after somebody new.
@@ -202,6 +214,38 @@ func embark(u: BattleUnit, into: BattleUnit) -> bool:
 	return true
 
 
+## Puts a squad in a Stormcraft in place of whoever is in it, or nobody if null.
+## The one who gets out takes the other's place, or else lines up at the breach
+## if they can, and stays behind if they can't.
+func assign(into: BattleUnit, u: BattleUnit) -> bool:
+	var out := into.passenger
+	if not can_command(into) or not craft.has(into) or not battle.units.has(into) or u == out:
+		return false
+	var from := _craft_with(u) if u else null
+	var stood := u.cell if u and battle.units.has(u) else Battle.NOWHERE
+	into.passenger = null
+	if u and not embark(u, into):
+		into.passenger = out
+		return false
+	if out:
+		var free := deploy_cells(out)
+		if from:
+			from.passenger = out
+		elif stood != Battle.NOWHERE:
+			_put(out, stood)
+		elif not free.is_empty():
+			_put(out, _preferred_cell(out, free))
+	battle.changed.emit()
+	return true
+
+
+func _craft_with(u: BattleUnit) -> BattleUnit:
+	for c in craft:
+		if c.passenger == u:
+			return c
+	return null
+
+
 ## A squad or Stormcraft stays behind, and so does a squad aboard it.
 func hold_back(u: BattleUnit) -> bool:
 	if not can_command(u) or not is_deployed(u):
@@ -246,10 +290,12 @@ func deploy_all() -> void:
 func _preferred_cell(u: BattleUnit, free: Dictionary) -> Vector2i:
 	# Stormcraft keep out of the way, along the edge.
 	if craft.has(u):
-		return free.keys()[0]
-	for x in PREFERRED_COLUMNS.get(u.type_id, [2, 1, 0]):
+		var cells := free.keys()
+		cells.sort()
+		return cells[0]
+	for back in PREFERRED_COLUMNS.get(u.type_id, [1, 2, 3]):
 		for i in battle.height:
-			var c := Vector2i(x, battle.height / 2 + (i + 1) / 2 * (1 if i % 2 == 0 else -1))
+			var c := Vector2i(breach.end.x - back, battle.height / 2 + (i + 1) / 2 * (1 if i % 2 == 0 else -1))
 			if free.has(c):
 				return c
 	return free.keys()[0]

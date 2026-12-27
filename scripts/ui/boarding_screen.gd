@@ -173,13 +173,16 @@ func _refresh_deployment() -> void:
 	if boarding.ship.pods() > 0:
 		_hint.text += " Drop pods land on any amber cell."
 	if not boarding.craft.is_empty():
-		_hint.text += " Right-click a Stormcraft to put the squad aboard."
+		_hint.text += " Pick who flies in each Stormcraft from its list, or right-click it to put the squad aboard."
 	_hint.text += " Right-click a squad to hold it back."
 	for child in _squad_list.get_children():
 		_squad_list.remove_child(child)
 		child.queue_free()
 	for u in boarding.craft:
-		_squad_list.add_child(_unit_button(u))
+		var row := HBoxContainer.new()
+		_squad_list.add_child(row)
+		row.add_child(_unit_button(u))
+		row.add_child(_passenger_choice(u))
 	for u in boarding.squads:
 		var row := HBoxContainer.new()
 		_squad_list.add_child(row)
@@ -212,6 +215,23 @@ func _type_choice(u: BattleUnit) -> OptionButton:
 	return b
 
 
+## Which squad flies in a Stormcraft.
+func _passenger_choice(into: BattleUnit) -> OptionButton:
+	var b := OptionButton.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.fit_to_longest_item = false
+	b.clip_text = true
+	b.custom_minimum_size.x = 200
+	b.tooltip_text = "The squad it carries"
+	b.add_item("Carries nobody")
+	for u in boarding.squads:
+		b.add_item("%s, %s" % [Boarding.leader_of(u), u.type_name().trim_suffix(" squad")])
+	b.select(boarding.squads.find(into.passenger) + 1)
+	b.disabled = not boarding.is_deployed(into)
+	b.item_selected.connect(func(i): boarding.assign(into, boarding.squads[i - 1] if i > 0 else null))
+	return b
+
+
 ## The same special weapons that cohorts can be given.
 func _weapon_choice(u: BattleUnit) -> OptionButton:
 	var b := OptionButton.new()
@@ -240,7 +260,7 @@ func _way_of(u: BattleUnit) -> String:
 		return ""
 	if boarding.in_pod(u):
 		return " · pod"
-	return "" if battle.units.has(u) else " · Stormcraft"
+	return "" if battle.units.has(u) else " · air"
 
 
 # --- Aftermath ---------------------------------------------------------------

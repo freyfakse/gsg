@@ -5,7 +5,7 @@ extends RefCounted
 ## in at the stern, and the bow is at the right. Details differ from ship to
 ## ship, by the battle's own dice.
 
-## Open columns at the stern, outside the hull.
+## Open columns at the stern, outside the hull. See add_room().
 const OUTSIDE := 3
 ## Rows of each kind of interior.
 const HEIGHTS := {
@@ -45,6 +45,17 @@ static func lay(b: Battle, kind: String) -> void:
 	if b.rng.randf() < 0.5:
 		_flip(b)
 	_seal_pockets(b)
+
+
+## Adds open columns behind the stern. Call before any unit is aboard.
+static func add_room(b: Battle, columns: int) -> void:
+	var decks := b.terrain.duplicate()
+	var old_width := b.width
+	b.width += columns
+	b.terrain.resize(b.width * b.height)
+	for y in b.height:
+		for x in b.width:
+			_put(b, x, y, "open" if x < columns else decks[y * old_width + x - columns])
 
 
 # --- Interiors ---------------------------------------------------------------
