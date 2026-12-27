@@ -96,6 +96,11 @@ func race() -> String:
 	return _type.get("race", "Human")
 
 
+## Whether humans could fly it. Boarders destroy a ship they can't.
+func can_be_taken() -> bool:
+	return race() == "Human"
+
+
 func length() -> float:
 	return _type["length"]
 

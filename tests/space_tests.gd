@@ -242,11 +242,12 @@ func test_boarders_who_fail_wear_the_crew_down() -> void:
 	check(g[2].team == Battle.TEAM_ENEMY and g[0].defence_of(g[2]) < before and g[1].troops == 0, "the ship holds, with fewer to defend it")
 
 
-func test_bloom_ships_are_burned_not_taken() -> void:
-	var g := grapple("capital", "bloom_sporeship")
-	g[0].launch_boarders(g[1], g[2])
-	g[0].settle_boarding(g[1], g[2], true, 4.0)
-	check(not g[0].ships.has(g[2]) and g[1].troops == 4, "the boarders burn it out and come back")
+func test_alien_ships_are_destroyed_not_taken() -> void:
+	for type in ["bloom_sporeship", "vashari_dart", "vashari_glaive"]:
+		var g := grapple("capital", type)
+		g[0].launch_boarders(g[1], g[2])
+		g[0].settle_boarding(g[1], g[2], true, 4.0)
+		check(not g[0].ships.has(g[2]) and g[0].lost.has(g[2]) and g[1].troops == 4, "the boarders destroy a %s and come back" % type)
 
 
 func test_boardings_can_be_played_out() -> void:

@@ -335,8 +335,8 @@ func _draw_boarding(font: Font, cs: float) -> void:
 		var fs := maxi(14, int(cs * 0.42))
 		var at := b + Vector2(-cs * 2.0, -cs * 0.7)
 		var text: String = "Taken!" if step["won"] else "Fought off"
-		if step["won"] and step["target"].race() == "Bloom":
-			text = "Burned out!"
+		if step["won"] and not step["target"].can_be_taken():
+			text = "Destroyed!"
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, cs * 4.0, fs, 6, Color.BLACK)
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, cs * 4.0, fs, BOARD if step["won"] else Color(0.8, 0.82, 0.86))
 

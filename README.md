@@ -160,6 +160,8 @@ They are not part of the campaign yet.
     to a ship thins its crew, so soften it up first. Untick **Fight your boardings
     yourself** to send everyone and leave it to chance, as the AI always does.
   - **After it:** a ship you take joins your side, with the boarders as its crew.
+    Humans can't fly Vashari or Bloom ships, so those are destroyed and the
+    boarders return.
     If they fail they are lost, and the enemy's crew is weaker for the next
     attempt. Stormcraft can't take a ship alone, and one shot down costs its bay.
 - **The Order:** few guns for its size, but it boards. A ship whose squads are
@@ -176,8 +178,7 @@ They are not part of the campaign yet.
   hide well in asteroids, which don't slow them.
 - **Vashari:** hard to hit, and can jump every third round.
 - **Bloom:** its acid eats armour for good. Spore-ships regrow, and launch a seed
-  every third round that bursts against ships. They can be burned out by boarders,
-  but not taken.
+  every third round that bursts against ships.
 - **Place human ships as enemies** lets you fight the Navy, Gatewrights or Order.
 - **Tuning:** ships, weapons and terrain are in `data/space.json`, the rules in
   `scripts/space/space_battle.gd`, and the decks in `scripts/space/boarding.gd`. Tests: `tests/space_tests.gd` and

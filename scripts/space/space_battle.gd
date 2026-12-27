@@ -526,16 +526,16 @@ func board(s: SpaceShip, target: SpaceShip) -> bool:
 
 
 ## Ends a boarding. `left` is what remains of the winners, in squads. A ship
-## that is taken changes sides, and can act from its new owner's next turn. One
-## of the Bloom's can only be burned out.
+## that is taken changes sides, and can act from its new owner's next turn. An
+## alien ship is destroyed instead, and the boarders return.
 func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float) -> void:
 	var remain := maxi(1, roundi(left))
 	var was_flag := target.flag()
-	if won and target.race() == "Bloom":
+	if won and not target.can_be_taken():
 		s.troops += remain
 		s.kills += 1
 		target.hull = 0
-		event.emit("[b]%s is burned out from within.[/b] The boarders return." % _named(target))
+		event.emit("[b]%s is destroyed from within.[/b] The boarders return." % _named(target))
 		boarded.emit(s, target, true, was_flag)
 		_lose(target)
 	elif won:

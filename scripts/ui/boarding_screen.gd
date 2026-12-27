@@ -55,7 +55,7 @@ func _build_left() -> Control:
 	box.add_child(UiKit.label("Boarding", "Title"))
 	box.add_child(UiKit.label("%s, %s" % [boarding.target.name, boarding.target.type_name()], "Dim", true))
 	box.add_child(UiKit.label("Clear the ship and it is yours, with your squads as its crew. If they fall, they are lost, but so are the defenders they took with them." \
-		if boarding.target.race() != "Bloom" else "Clear the ship and it burns. Nobody can crew a ship of the Bloom.", "Dim", true))
+		if boarding.target.can_be_taken() else "Clear the ship and it is destroyed, and your squads return. Humans can't fly an alien ship.", "Dim", true))
 
 	_deploy_box = VBoxContainer.new()
 	_deploy_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -152,7 +152,7 @@ func _refresh() -> void:
 	if over:
 		var won := battle.winner() == Battle.TEAM_PLAYER
 		_hint.text = "The boarders are lost." if not won else \
-			("%s is burned out." if boarding.target.race() == "Bloom" else "%s is yours.") % boarding.target.name
+			("%s is yours." if boarding.target.can_be_taken() else "%s is destroyed.") % boarding.target.name
 	elif battle.turn_team == Battle.TEAM_PLAYER:
 		_turn_label.text = "Round %d · Your boarders" % battle.round_number
 
