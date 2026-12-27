@@ -48,7 +48,7 @@ func _ready() -> void:
 # --- Layout ------------------------------------------------------------------
 
 func _build_left() -> Control:
-	var panel := _panel(330)
+	var panel := _panel(440)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
@@ -128,8 +128,8 @@ func _setup_click(c: Vector2i, button: int) -> void:
 		boarding.deploy(_picked, c)
 
 
-func _rearm(u: BattleUnit, type: String) -> void:
-	var armed := boarding.rearm(u, type)
+func _rearm(u: BattleUnit, type: String, weapon := "") -> void:
+	var armed := boarding.rearm(u, type, weapon)
 	_pick(armed)
 
 
@@ -185,11 +185,12 @@ func _refresh_deployment() -> void:
 		_squad_list.add_child(row)
 		row.add_child(_unit_button(u))
 		row.add_child(_type_choice(u))
+		row.add_child(_weapon_choice(u))
 	_show_info(_view.hover)
 
 
 func _unit_button(u: BattleUnit) -> Button:
-	var b := _button(u.name.get_slice("(", 1).trim_suffix(")") + _way_of(u), _pick.bind(u))
+	var b := _button((Boarding.leader_of(u) if boarding.squads.has(u) else u.name) + _way_of(u), _pick.bind(u))
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -208,6 +209,26 @@ func _type_choice(u: BattleUnit) -> OptionButton:
 		b.add_item(String(battle.data.units[type]["name"]).trim_suffix(" squad"))
 	b.select(Boarding.TYPES.find(u.type_id))
 	b.item_selected.connect(func(i): _rearm(u, Boarding.TYPES[i]))
+	return b
+
+
+## The same special weapons that cohorts can be given.
+func _weapon_choice(u: BattleUnit) -> OptionButton:
+	var b := OptionButton.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.fit_to_longest_item = false
+	b.clip_text = true
+	b.custom_minimum_size.x = 158
+	b.add_item("Standard")
+	var options := battle.data.weapons_for(u.type_id)
+	var ids := [""] + options.keys()
+	for id in options:
+		b.add_item(options[id]["name"])
+		b.set_item_tooltip(b.item_count - 1, options[id]["about"])
+	b.select(ids.find(u.weapon_id))
+	b.disabled = options.is_empty()
+	b.tooltip_text = options.get(u.weapon_id, {}).get("about", "")
+	b.item_selected.connect(func(i): _rearm(u, u.type_id, ids[i]))
 	return b
 
 

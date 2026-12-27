@@ -54,10 +54,17 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 	return o
 
 
-func _raise(type: String) -> BattleUnit:
+## A squad named after `leader`, or after somebody new.
+func _raise(type: String, weapon := "", leader := "") -> BattleUnit:
 	var u := battle.make_unit(type)
-	u.name = "%s (%s)" % [u.type_name(), NameGen.warrior_name(battle.rng).split(" ")[-1]]
+	u.fit_out(battle.data, weapon, "")
+	u.name = "%s (%s)" % [u.type_name(), leader if leader != "" else NameGen.warrior_name(battle.rng).split(" ")[-1]]
 	return u
+
+
+## The name of whoever leads a squad.
+static func leader_of(u: BattleUnit) -> String:
+	return u.name.get_slice("(", 1).trim_suffix(")")
 
 
 ## The unit types that hold the ship.
@@ -102,22 +109,23 @@ func deployed() -> Array[BattleUnit]:
 	return squads.filter(is_deployed)
 
 
-## Arms a squad as another type, where it stands. The Captain only leads one:
-## whoever had them becomes a line squad.
-func rearm(u: BattleUnit, type: String) -> BattleUnit:
-	if not can_command(u) or not squads.has(u) or u.type_id == type:
+## Arms a squad as another type, where it stands, with special weapons of that
+## type or "" for standard arms. The Captain only leads one: whoever had them
+## becomes a line squad.
+func rearm(u: BattleUnit, type: String, weapon := "") -> BattleUnit:
+	if not can_command(u) or not squads.has(u) or (u.type_id == type and u.weapon_id == weapon):
 		return u
-	if type == "captain":
+	if type == "captain" and u.type_id != "captain":
 		for other in squads.duplicate():
 			if other.type_id == "captain":
 				_swap(other, "line")
-	var armed := _swap(u, type)
+	var armed := _swap(u, type, weapon)
 	battle.changed.emit()
 	return armed
 
 
-func _swap(u: BattleUnit, type: String) -> BattleUnit:
-	var armed := _raise(type)
+func _swap(u: BattleUnit, type: String, weapon := "") -> BattleUnit:
+	var armed := _raise(type, weapon, leader_of(u))
 	armed.cell = u.cell
 	squads[squads.find(u)] = armed
 	var at := battle.units.find(u)

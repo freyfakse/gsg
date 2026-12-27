@@ -143,7 +143,7 @@ They are not part of the campaign yet.
 - **Boarding:** the Order's specialty. A ship with squads aboard can board an enemy
   within 2 cells whose shields are down: use the button under **Boarding**. Drop
   pods and Stormcraft reach 5 cells and go through shields.
-  - **Picking squads:** choose what each squad is armed as, who goes and who stays,
+  - **Picking squads:** choose each squad's type and special weapons (free here), who goes and who stays,
     then place them as in a siege. Squads break in at the stern; each Drop pods
     fitting lands 3 anywhere on the ship, and brings squads to fill its pods if
     the ship has too few; a Stormcraft carries one and fights
@@ -156,7 +156,7 @@ They are not part of the campaign yet.
     are laid out in `scripts/space/ship_decks.gd`.
   - **The fight** is on the enemy's decks, by the rules of ground battles, but nothing
     flies or fires over walls. Indirect weapons don't work aboard, which leaves
-    heavy squads only their melee. Damage
+    heavy squads only their melee unless you give them autocannons. Damage
     to a ship thins its crew, so soften it up first. Untick **Fight your boardings
     yourself** to send everyone and leave it to chance, as the AI always does.
   - **After it:** a ship you take joins your side, with the boarders as its crew.

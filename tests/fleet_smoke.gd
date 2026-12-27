@@ -89,6 +89,8 @@ func _initialize() -> void:
 	decks._pick(boarding_squad(decks))
 	decks._setup_click(decks._picked.cell, MOUSE_BUTTON_RIGHT)
 	check(decks.boarding.deployed().size() == 3, "a right-click holds a squad back")
+	decks._weapon_choice(decks._picked).item_selected.emit(1)
+	check(decks._picked.weapon_id != "", "special weapons are picked from the list")
 	decks._rearm(decks._picked, "scout")
 	decks._setup_click(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
 	check(decks.boarding.deployed().size() == 4, "and sends the one picked")
