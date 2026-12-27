@@ -305,7 +305,7 @@ func test_the_player_picks_who_boards() -> void:
 	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "led by a Captain")
 	var heavy := o.rearm(o.squads[1], "heavy")
 	check(o.squads.has(heavy) and heavy.type_id == "heavy" and o.is_deployed(heavy), "a squad can be armed another way")
-	check(heavy.has_ranged() and not heavy.is_indirect(), "heavy squads bring direct fire aboard")
+	check(heavy.is_indirect(), "and keeps its usual weapons, useful aboard or not")
 	o.rearm(o.squads[2], "captain")
 	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "but there is only one Captain")
 	o.hold_back(o.squads[3])
