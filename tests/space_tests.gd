@@ -341,6 +341,19 @@ func test_pods_and_stormcraft_go_through_shields() -> void:
 	check(g[1].craft_mount() == -1 and g[2].team == Battle.TEAM_ENEMY, "one that is shot down is lost with its bay")
 
 
+func test_every_drop_pod_bay_counts() -> void:
+	var bays: Array[String] = []
+	for i in 5:
+		bays.append(Ship.DROP_PODS)
+	for type in ["navy_battleship", "raider_cutter"]:
+		var g := grapple("capital", type, bays, 5)
+		g[2].shield = 10
+		check(g[1].troops == 15 and g[0].boarders_sent(g[1], g[1].cell, g[2]) == 15, "five bays bring and send 15 squads")
+		var o := Boarding.create(g[0], g[1], g[2])
+		check(o.deployed().size() == 15 and o.pods_used() == 15, "and there is room for all of them aboard a %s" % type)
+	check(grapple("capital", "raider_cutter", [Ship.DROP_PODS] as Array[String])[1].troops == 7, "one bay takes from the squads there are")
+
+
 func test_navy_ships_fight_in_line_and_screen_each_other() -> void:
 	var b := space()
 	var s := b.add_ship("navy_cruiser", Vector2i(5, 6))

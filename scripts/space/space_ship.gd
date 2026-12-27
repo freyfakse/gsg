@@ -59,9 +59,9 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	s.hull = s.max_hull()
 	s.shield = s.max_shield()
 	s.crew = int(s._type["crew"])
-	s.troops = s.max_troops()
 	s.spawn_rest = s.spawn_cooldown()
 	s.fittings = fitted.duplicate()
+	s.troops = s.max_troops()
 	for w in s._type["weapons"]:
 		if w["arc"] == "sides":
 			for arc in ["port", "starboard"]:
@@ -180,8 +180,10 @@ func spawn_cooldown() -> int:
 	return int(_type.get("spawn_rest", 0))
 
 
+## Drop pod bays bring the squads to fill them.
 func max_troops() -> int:
-	return int(_type.get("troops", 0))
+	var usual := int(_type.get("troops", 0))
+	return maxi(usual, pods()) if usual > 0 else 0
 
 
 ## Squads it can land by drop pod in each boarding.

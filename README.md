@@ -145,7 +145,8 @@ They are not part of the campaign yet.
   pods and Stormcraft reach 5 cells and go through shields.
   - **Picking squads:** choose what each squad is armed as, who goes and who stays,
     then place them as in a siege. Squads break in at the stern; each Drop pods
-    fitting lands 3 anywhere on the ship; a Stormcraft carries one and fights
+    fitting lands 3 anywhere on the ship, and brings squads to fill its pods if
+    the ship has too few; a Stormcraft carries one and fights
     alongside. Nothing is spent until you begin.
   - **Interiors** differ by faction and size, and in detail from ship to ship:
     a pillared hall with cells in Order ships, gun decks along the flanks in the

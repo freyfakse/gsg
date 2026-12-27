@@ -9,21 +9,17 @@ signal exit_requested
 ## Pause between the AI's ships, after their animations.
 const AI_STEP_SECONDS := 0.2
 const ERASE := "_erase"
-## Fittings to choose from for the Order's ships: name -> fittings.
-const LOADOUTS := {
-	"No fittings": [],
-	"Torpedo tubes": [Ship.TORPEDO_TUBES],
-	"Stormcraft bay": [Ship.STORMCRAFT_BAY],
-	"Drop pods": [Ship.DROP_PODS],
-	"2 torpedo tubes, 1 Stormcraft bay": [Ship.TORPEDO_TUBES, Ship.TORPEDO_TUBES, Ship.STORMCRAFT_BAY],
-}
+## Fittings that matter in a fight.
+const FITTINGS: Array[String] = [Ship.TORPEDO_TUBES, Ship.STORMCRAFT_BAY, Ship.DROP_PODS]
 const SIDE_HIT := {"bow": "Hits its bow, the best protected part.", "side": "Hits its side.", "stern": "Hits its stern, the weakest part."}
 
 var battle: SpaceBattle
 var _layout: Dictionary = {}
 var _brush: String = "ship:cruiser"
 var _brush_group := ButtonGroup.new()
+## Fittings for the Order's ships to come, in the order they were added.
 var _loadout: Array[String] = []
+var _fittings_box: VBoxContainer
 ## Whether human ships are placed against the player instead of alongside.
 var _hostile := false
 
@@ -138,7 +134,9 @@ func _build_left() -> Control:
 		for id in data.ship_ids_for_side(side):
 			grid.add_child(_brush_button("ship:" + id, data.ships[id]["name"], Sprites.ship(id, 16, SpaceData.colour_of_side(side))))
 		if side == "order":
-			_edit_box.add_child(_choice(LOADOUTS.keys(), func(i): _loadout.assign(LOADOUTS.values()[i])))
+			_fittings_box = VBoxContainer.new()
+			_edit_box.add_child(_fittings_box)
+			_show_fittings()
 	var hostile := _check("Place human ships as enemies", false)
 	hostile.tooltip_text = "Ships of the Order, Navy and Gatewrights you place fight against you. The Order's become Oathbreakers."
 	hostile.toggled.connect(func(on): _hostile = on)
@@ -201,8 +199,52 @@ func _brush_grid() -> GridContainer:
 	return grid
 
 
+## Slots of the Order ship being placed, or of the largest while it isn't one.
+func _slots() -> int:
+	return Ship.HULLS.get(_brush.trim_prefix("ship:"), Ship.HULLS[Ship.CAPITAL])["slots"]
+
+
+## A row for each fitting, to add and remove it. A smaller ship leaves out the
+## ones added last.
+func _show_fittings() -> void:
+	for child in _fittings_box.get_children():
+		_fittings_box.remove_child(child)
+		child.queue_free()
+	var fitted := _loadout.slice(0, _slots())
+	_fittings_box.add_child(UiKit.label("Fittings for the next ship: %d of %d slots" % [fitted.size(), _slots()], "Dim"))
+	for f in FITTINGS:
+		var row := HBoxContainer.new()
+		_fittings_box.add_child(row)
+		var label := UiKit.label(Ship.FITTINGS[f]["name"])
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.tooltip_text = Ship.FITTINGS[f]["about"]
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(label)
+		var fewer := _button("−", _fit.bind(f, -1))
+		fewer.disabled = fitted.count(f) == 0
+		row.add_child(fewer)
+		var count := UiKit.label(str(fitted.count(f)))
+		count.custom_minimum_size = Vector2(24, 0)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(count)
+		var more := _button("+", _fit.bind(f, 1))
+		more.disabled = fitted.size() >= _slots()
+		row.add_child(more)
+
+
+func _fit(fitting: String, by: int) -> void:
+	_loadout = _loadout.slice(0, _slots())
+	if by > 0 and _loadout.size() < _slots():
+		_loadout.append(fitting)
+	elif by < 0:
+		_loadout.erase(fitting)
+	_show_fittings()
+
+
 func _brush_button(brush: String, text: String, picture: Texture2D) -> Button:
-	var b := _button(text, func(): _brush = brush)
+	var b := _button(text, func():
+		_brush = brush
+		_show_fittings())
 	b.toggle_mode = true
 	b.button_group = _brush_group
 	b.button_pressed = brush == _brush
@@ -270,7 +312,7 @@ func _paint(c: Vector2i, button: int) -> void:
 		var type := _brush.substr(5)
 		var fitted: Array[String] = []
 		if battle.data.ships[type]["side"] == "order":
-			fitted.assign(_loadout.slice(0, Ship.HULLS[type]["slots"]))
+			fitted.assign(_loadout.slice(0, _slots()))
 		battle.add_ship(type, c, -1, "", fitted, Battle.TEAM_ENEMY if _hostile else "")
 	else:
 		battle.set_terrain(c, _brush)
