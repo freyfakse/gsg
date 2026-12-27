@@ -77,6 +77,13 @@ func _initialize() -> void:
 	box._board(s, foe)
 	var decks := box._boarding
 	await process_frame
+	decks._pick(boarding_squad(decks))
+	decks._setup_click(decks._picked.cell, MOUSE_BUTTON_RIGHT)
+	check(decks.boarding.deployed().size() == 3, "a right-click holds a squad back")
+	decks._rearm(decks._picked, "scout")
+	decks._setup_click(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
+	check(decks.boarding.deployed().size() == 4, "and sends the one picked")
+	decks._begin()
 	decks._player_ai.button_pressed = true
 	decks._ai_timer.wait_time = 0.01
 	decks._start_ai_turn()
@@ -99,3 +106,7 @@ func check(ok: bool, message: String) -> void:
 	if not ok:
 		printerr("FAIL: " + message)
 		quit(1)
+
+
+func boarding_squad(decks: BoardingScreen) -> BattleUnit:
+	return decks.boarding.squads[1]

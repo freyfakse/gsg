@@ -141,14 +141,18 @@ They are not part of the campaign yet.
 - **In the way:** asteroids are slow going but give cover, shields fail in nebulae,
   and planetoids block ships and fire.
 - **Boarding:** the Order's specialty. A ship with squads aboard can board an enemy
-  within 2 cells whose shields are down: use the button under **Boarding**. With
-  the Drop pods fitting it reaches 5 cells and goes through shields, 3 squads per
-  bay in each battle. Damage thins a crew, so soften a ship up first. By default
-  you fight the boarding yourself on the enemy's decks, by the rules of ground
-  battles; untick **Fight your boardings yourself** to leave it to chance. A ship
-  you take joins your side, with the boarders as its crew. If they fail they are
-  lost, and the enemy's crew is weaker for the next attempt. The AI's boardings
-  are always left to chance.
+  within 2 cells whose shields are down: use the button under **Boarding**. Drop
+  pods and Stormcraft reach 5 cells and go through shields.
+  - **Picking squads:** choose what each squad is armed as, who goes and who stays,
+    then place them as in a siege. Squads break in at the stern; each Drop pods
+    fitting lands 3 anywhere on the ship; a Stormcraft carries one and fights
+    alongside. Nothing is spent until you begin.
+  - **The fight** is on the enemy's decks, by the rules of ground battles. Damage
+    to a ship thins its crew, so soften it up first. Untick **Fight your boardings
+    yourself** to send everyone and leave it to chance, as the AI always does.
+  - **After it:** a ship you take joins your side, with the boarders as its crew.
+    If they fail they are lost, and the enemy's crew is weaker for the next
+    attempt. Stormcraft can't take a ship alone, and one shot down costs its bay.
 - **The Order:** few guns for its size, but it boards. A ship whose squads are
   away is easier to take. Order ships placed as enemies are Oathbreakers.
 - **Concord Navy:** the greatest naval power in the Reach, with destroyers,

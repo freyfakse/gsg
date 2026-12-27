@@ -437,25 +437,37 @@ func fire_mount(s: SpaceShip, mount: int, target: SpaceShip) -> bool:
 
 # --- Boarding ----------------------------------------------------------------
 
-## Whether boarding craft can reach a target from a cell: they need its shields
-## down. Drop pods go further, and through shields.
+## Whether a ship could send boarders from a cell. Drop pods and Stormcraft go
+## further than boarding craft, and through shields.
 func boarders_reach(s: SpaceShip, from: Vector2i, target: SpaceShip) -> bool:
-	if s.troops == 0 or not target.can_be_boarded():
-		return false
-	return _craft_reach(from, target) or (s.pods > 0 and _within(from, target.cell, data.rule("pod_range")) and has_clear_shot(from, target.cell))
+	return target.can_be_boarded() and boarders_sent(s, from, target) > 0
 
 
-func _craft_reach(from: Vector2i, target: SpaceShip) -> bool:
+## Whether boarding craft can cross from a cell: they need the shields down.
+func breach_open(from: Vector2i, target: SpaceShip) -> bool:
 	return target.shield == 0 and _within(from, target.cell, data.rule("board_range")) and has_clear_shot(from, target.cell)
+
+
+## Stormcraft a ship has that haven't flown lately.
+func stormcraft_ready(s: SpaceShip) -> int:
+	var mount := s.craft_mount()
+	return s.fittings.count(Ship.STORMCRAFT_BAY) if mount >= 0 and s.ready_to_fire(mount) else 0
 
 
 func can_board(s: SpaceShip, target: SpaceShip) -> bool:
 	return is_active(s) and not s.has_boarded and target.team != s.team and target.is_alive() and boarders_reach(s, s.cell, target)
 
 
-## Squads a ship would send across: all it has, or as many as it has pods for.
+## The most squads a ship can send across: all it has or, where boarding craft
+## can't go, as many as its pods and Stormcraft carry.
 func boarders_sent(s: SpaceShip, from: Vector2i, target: SpaceShip) -> int:
-	return s.troops if _craft_reach(from, target) else mini(s.troops, s.pods)
+	if s.troops == 0:
+		return 0
+	if breach_open(from, target):
+		return s.troops
+	if _within(from, target.cell, data.rule("pod_range")) and has_clear_shot(from, target.cell):
+		return mini(s.troops, s.pods() + stormcraft_ready(s))
+	return 0
 
 
 ## How strongly a ship is held, in squads. Damage thins its crew.
@@ -463,29 +475,38 @@ func defence_of(target: SpaceShip) -> float:
 	return (target.crew + target.troops) * (0.5 + 0.5 * target.hull / target.max_hull())
 
 
-## Chance that boarders sent from a cell take a ship.
+## Chance that all the boarders a ship can send from a cell take a target.
 func boarding_odds(s: SpaceShip, from: Vector2i, target: SpaceShip) -> float:
-	return _odds(boarders_sent(s, from, target) * (1.0 - screen_over(target)), defence_of(target))
+	return _odds(_weight(boarders_sent(s, from, target), stormcraft_ready(s)) * (1.0 - screen_over(target)), defence_of(target))
+
+
+## What squads and the Stormcraft with them are worth together, in squads.
+func _weight(squads: int, craft: int) -> float:
+	return squads + craft * data.rule("craft_worth")
 
 
 static func _odds(boarders: float, defence: float) -> float:
 	return clampf(boarders * boarders / (boarders * boarders + defence * defence), 0.05, 0.95)
 
 
-## Sends the boarders off. Gives {"squads", "arriving": the share of them that
-## gets past the target's screen, "pods": whether they go in drop pods}, or
-## nothing if they can't go. settle_boarding() must follow.
-func launch_boarders(s: SpaceShip, target: SpaceShip) -> Dictionary:
-	if not can_board(s, target):
+## Sends boarders off, all that can go unless told otherwise. Gives {"squads",
+## "craft": the Stormcraft with them, "arriving": the share of them that gets
+## past the target's screen}, or nothing if they can't go. settle_boarding()
+## must follow.
+func launch_boarders(s: SpaceShip, target: SpaceShip, squads := -1, craft := -1) -> Dictionary:
+	if not can_board(s, target) or squads == 0:
 		return {}
-	var by_pod := not _craft_reach(s.cell, target)
-	var force := {"squads": boarders_sent(s, s.cell, target), "arriving": 1.0 - screen_over(target), "pods": by_pod}
+	var most := boarders_sent(s, s.cell, target)
+	squads = most if squads < 0 else mini(squads, most)
+	craft = stormcraft_ready(s) if craft < 0 else mini(craft, stormcraft_ready(s))
+	var force := {"squads": squads, "craft": craft, "arriving": 1.0 - screen_over(target)}
 	s.has_boarded = true
-	s.troops -= force["squads"]
-	if by_pod:
-		s.pods -= force["squads"]
-	event.emit("%s sends %d %s to board %s%s." % [_named(s), force["squads"], "squad" if force["squads"] == 1 else "squads",
-		_named(target), " in drop pods" if by_pod else ""])
+	s.troops -= squads
+	if craft > 0:
+		var mount := s.craft_mount()
+		s.reloading[mount] = 1 + int(s.weapons[mount].get("reload", 0))
+	event.emit("%s sends %d %s%s to board %s." % [_named(s), squads, "squad" if squads == 1 else "squads",
+		" and %d Stormcraft" % craft if craft > 0 else "", _named(target)])
 	if force["arriving"] < 1.0:
 		event.emit("Its escorts shoot down %d%% of them." % roundi((1.0 - force["arriving"]) * 100.0))
 	return force
@@ -496,11 +517,11 @@ func board(s: SpaceShip, target: SpaceShip) -> bool:
 	var force := launch_boarders(s, target)
 	if force.is_empty():
 		return false
-	var boarders: float = force["squads"] * force["arriving"]
+	var boarders: float = _weight(force["squads"], force["craft"]) * force["arriving"]
 	var defence := defence_of(target)
 	var won := rng.randf() < _odds(boarders, defence)
 	var toll := 0.6 * rng.randf_range(0.6, 1.2) * (defence / boarders if won else boarders / defence)
-	settle_boarding(s, target, won, (boarders if won else float(target.crew + target.troops)) * clampf(1.0 - toll, 0.15, 1.0))
+	settle_boarding(s, target, won, (force["squads"] * force["arriving"] if won else float(target.crew + target.troops)) * clampf(1.0 - toll, 0.15, 1.0))
 	return true
 
 

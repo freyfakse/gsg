@@ -218,7 +218,7 @@ func test_boarders_need_the_shields_down() -> void:
 	pods[2].shield = 20
 	check(pods[0].can_board(pods[1], pods[2]), "drop pods go further, and through shields")
 	pods[0].launch_boarders(pods[1], pods[2])
-	check(pods[1].troops == 1 and pods[1].pods == 0, "with one squad in each")
+	check(pods[1].troops == 1, "with one squad in each")
 	check(not grapple("cruiser", "bloom_seed")[0].can_board(g[1], g[2]), "nobody boards a Bloom seed")
 
 
@@ -252,18 +252,63 @@ func test_bloom_ships_are_burned_not_taken() -> void:
 func test_boardings_can_be_played_out() -> void:
 	for type in ["raider_hulk", "vashari_glaive", "bloom_sporeship", "navy_cruiser", "gate_anchor", "capital"]:
 		var g := grapple("capital", type)
-		var o := Boarding.create(g[0], g[1], g[2], g[0].launch_boarders(g[1], g[2]))
+		var o := Boarding.create(g[0], g[1], g[2])
 		check(o.battle.team_units(Battle.TEAM_PLAYER).size() == 7, "every squad sent is there")
 		check(o.battle.team_units(Battle.TEAM_ENEMY).size() == o.garrison().size(), "%s is defended" % type)
 		var reach := o.battle.path_distances([o.battle.team_units(Battle.TEAM_PLAYER)[0].cell] as Array[Vector2i])
 		check(o.battle.units.all(func(u): return reach.has(u.cell)), "%s has a way to everyone aboard" % type)
 	var g := grapple("cruiser", "raider_cutter")
-	var o := Boarding.create(g[0], g[1], g[2], g[0].launch_boarders(g[1], g[2]))
-	o.battle.start()
+	var o := Boarding.create(g[0], g[1], g[2])
+	check(g[1].troops == 4 and not g[1].has_boarded, "nothing is spent while the player decides")
+	o.begin()
+	check(g[1].troops == 0 and g[1].has_boarded, "but once they go, they are gone")
 	while o.battle.winner() == "" and o.battle.round_number < 30:
 		BattleAI.take_turn(o.battle)
 	o.settle()
 	check(g[2].team == Battle.TEAM_PLAYER, "clearing the decks takes the ship")
+
+
+func test_the_player_picks_who_boards() -> void:
+	var g := grapple("cruiser", "raider_hulk", [Ship.DROP_PODS] as Array[String])
+	var o := Boarding.create(g[0], g[1], g[2])
+	check(o.deployed().size() == 4 and o.pods_used() == 0, "all go in by the breach at first")
+	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "led by a Captain")
+	var heavy := o.rearm(o.squads[1], "heavy")
+	check(o.squads.has(heavy) and heavy.type_id == "heavy" and o.is_deployed(heavy), "a squad can be armed another way")
+	o.rearm(o.squads[2], "captain")
+	check(o.squads.filter(func(u): return u.type_id == "captain").size() == 1, "but there is only one Captain")
+	o.hold_back(o.squads[3])
+	var far := Vector2i(o.battle.width - 2, 4)
+	o.battle.set_terrain(far, "open")
+	for u in o.battle.units.duplicate():
+		if u.cell == far:
+			o.battle.units.erase(u)
+	check(o.deploy(o.squads[0], far) and o.in_pod(o.squads[0]) and o.pods_used() == 1, "a pod lands anywhere aboard")
+	o.begin()
+	check(g[1].troops == 1, "a squad held back stays with its ship")
+
+
+func test_pods_and_stormcraft_go_through_shields() -> void:
+	var fittings: Array[String] = [Ship.DROP_PODS, Ship.STORMCRAFT_BAY]
+	var g := grapple("capital", "navy_cruiser", fittings, 5)
+	g[2].shield = 40
+	var o := Boarding.create(g[0], g[1], g[2])
+	check(not o.has_breach and o.deployed().size() == 4, "three squads go by pod and one by Stormcraft")
+	check(o.craft[0].passenger != null and o.pods_used() == 3, "each in its place")
+	o.hold_back(o.craft[0])
+	check(o.deployed().size() == 3 and not o.embark(o.squads[0], o.craft[0]), "without the Stormcraft its squad stays too")
+	o.deploy_all()
+	o.begin()
+	check(g[1].troops == 3 and g[0].stormcraft_ready(g[1]) == 0, "the Stormcraft can't fly again at once")
+	for u in o.deployed():
+		u.hp = 0
+		o.battle.units.erase(u)
+	o.craft[0].passenger = null
+	o.battle.changed.emit()
+	check(o.battle.winner() == Battle.TEAM_ENEMY, "Stormcraft don't take a ship alone")
+	o.craft[0].hp = 0
+	o.settle()
+	check(g[1].craft_mount() == -1 and g[2].team == Battle.TEAM_ENEMY, "one that is shot down is lost with its bay")
 
 
 func test_navy_ships_fight_in_line_and_screen_each_other() -> void:

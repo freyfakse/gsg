@@ -1,14 +1,20 @@
 class_name BoardingScreen
 extends BattleScreen
-## A boarding played out on the decks of the enemy ship. FleetSandbox opens it
-## over the battle between the fleets, and carries on there when it closes.
+## A boarding played out on the decks of the enemy ship: first the player picks
+## and places the boarders, then they fight. FleetSandbox opens it over the
+## battle between the fleets, and carries on there when it closes.
 
 signal closed
 
 var boarding: Boarding
 
-var _recall_button: Button
+var _deploy_box: VBoxContainer
+var _deploy_count: Label
+var _squad_list: VBoxContainer
+var _begin_button: Button
 var _return_button: Button
+## Squad or Stormcraft being placed, deployed or not.
+var _picked: BattleUnit
 
 
 ## Call before adding the screen to the tree.
@@ -21,9 +27,10 @@ func _ready() -> void:
 	super()
 	_view.set_ground_colours(Color(0.2, 0.22, 0.26), Color(0.25, 0.27, 0.31))
 	_set_battle(boarding.battle)
-	_log.append_text("[i]The boarders of %s break into %s.[/i]\n" % [boarding.ship.name, boarding.target.name])
-	battle.start()
+	_log.append_text("[i]The squads of %s make ready to board %s.[/i]\n" % [boarding.ship.name, boarding.target.name])
 
+
+# --- Layout ------------------------------------------------------------------
 
 func _build_left() -> Control:
 	var panel := _panel(330)
@@ -32,24 +39,100 @@ func _build_left() -> Control:
 	panel.add_child(box)
 	box.add_child(UiKit.label("Boarding", "Title"))
 	box.add_child(UiKit.label("%s, %s" % [boarding.target.name, boarding.target.type_name()], "Dim", true))
-	box.add_child(UiKit.label("Clear the ship and it is yours. If your squads fall, they are lost, but so are the defenders they took with them." \
+	box.add_child(UiKit.label("Clear the ship and it is yours, with your squads as its crew. If they fall, they are lost, but so are the defenders they took with them." \
 		if boarding.target.race() != "Bloom" else "Clear the ship and it burns. Nobody can crew a ship of the Bloom.", "Dim", true))
+
+	_deploy_box = VBoxContainer.new()
+	_deploy_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_deploy_box.add_theme_constant_override("separation", 6)
+	box.add_child(_deploy_box)
+	_deploy_count = _heading("")
+	_deploy_box.add_child(_deploy_count)
+	for line in _ways_in():
+		_deploy_box.add_child(UiKit.label(line, "Dim", true))
+	var row := HBoxContainer.new()
+	_deploy_box.add_child(row)
+	for b in [_button("Send all", boarding.deploy_all), _button("Hold all back", boarding.hold_back_all)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_deploy_box.add_child(scroll)
+	_squad_list = VBoxContainer.new()
+	_squad_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_squad_list)
+	_begin_button = _button("Begin boarding", _begin)
+	_begin_button.theme_type_variation = "PrimaryButton"
+	_deploy_box.add_child(_begin_button)
+	var decline := _button("Not now", func(): closed.emit())
+	decline.tooltip_text = "Back to the fleet. Nothing is spent."
+	_deploy_box.add_child(decline)
+
 	box.add_child(_build_play_box())
 	_enemy_ai.visible = false
 	_player_ai.text = "AI plays your boarders"
-	_recall_button = _button("Give up the boarding", _give_up)
-	_recall_button.tooltip_text = "The squads still aboard are lost."
-	_play_box.add_child(_recall_button)
+	var give_up := _button("Give up the boarding", _give_up)
+	give_up.tooltip_text = "The squads still aboard are lost."
+	_play_box.add_child(give_up)
 	_return_button = _button("Back to the fleet", _finish)
 	_return_button.theme_type_variation = "PrimaryButton"
 	box.add_child(_return_button)
 	return panel
 
 
+## What the player should know about getting aboard.
+func _ways_in() -> Array[String]:
+	var out: Array[String] = []
+	if not boarding.has_breach:
+		out.append("Boarding craft can't cross: they need the shields down, from %d cells. Only drop pods and Stormcraft can." % boarding.fleet.data.rule("board_range"))
+	var shot_down := boarding.fleet.screen_over(boarding.target)
+	if shot_down > 0.0:
+		out.append("Escorts will shoot down %d%% of every squad on the way." % roundi(shot_down * 100.0))
+	return out
+
+
+# --- Deployment --------------------------------------------------------------
+
+func _pick(u: BattleUnit) -> void:
+	_picked = u
+	_refresh()
+
+
+## Left-click picks a squad; right-click places the picked one, puts it in the
+## Stormcraft clicked on, or holds back whoever is there.
+func _setup_click(c: Vector2i, button: int) -> void:
+	var u := battle.unit_at(c)
+	if button == MOUSE_BUTTON_LEFT:
+		_pick(u if u and boarding.can_command(u) else null)
+	elif u and _picked and _picked != u and boarding.embark(_picked, u):
+		pass
+	elif u and boarding.can_command(u):
+		boarding.hold_back(u)
+	elif u == null and _picked:
+		boarding.deploy(_picked, c)
+
+
+func _rearm(u: BattleUnit, type: String) -> void:
+	var armed := boarding.rearm(u, type)
+	_pick(armed)
+
+
+func _begin() -> void:
+	_picked = null
+	_view.clear_selection()
+	if boarding.begin():
+		_maybe_run_ai()
+
+
 func _refresh() -> void:
 	var over := _shown_winner() != ""
-	_play_box.visible = not over
+	_deploy_box.visible = not battle.started
+	_play_box.visible = battle.started and not over
 	_return_button.visible = over
+	if not battle.started:
+		_refresh_deployment()
+		return
 	_refresh_play()
 	if over:
 		var won := battle.winner() == Battle.TEAM_PLAYER
@@ -57,6 +140,78 @@ func _refresh() -> void:
 			("%s is burned out." if boarding.target.race() == "Bloom" else "%s is yours.") % boarding.target.name
 	elif battle.turn_team == Battle.TEAM_PLAYER:
 		_turn_label.text = "Round %d · Your boarders" % battle.round_number
+
+
+func _refresh_deployment() -> void:
+	_view.selected = _picked
+	_view.move_cells = boarding.deploy_cells(_picked) if _picked else {}
+	_view.drop_cells = boarding.pod_cells(_picked) if _picked else {}
+	_view.heal_targets = boarding.craft.filter(func(c): return battle.units.has(c) and c.passenger == null) \
+		if boarding.squads.has(_picked) else []
+	_view.queue_redraw()
+	var out := boarding.deployed().size()
+	_deploy_count.text = "Your squads: %d of %d go" % [out, boarding.squads.size()]
+	if boarding.ship.pods() > 0:
+		_deploy_count.text += "\nDrop pods: %d of %d used" % [boarding.pods_used(), boarding.ship.pods()]
+	_begin_button.disabled = out == 0
+	_hint.text = "Click a squad, then right-click a blue cell to send it in there."
+	if boarding.ship.pods() > 0:
+		_hint.text += " Drop pods land on any amber cell."
+	if not boarding.craft.is_empty():
+		_hint.text += " Right-click a Stormcraft to put the squad aboard."
+	_hint.text += " Right-click a squad to hold it back."
+	for child in _squad_list.get_children():
+		_squad_list.remove_child(child)
+		child.queue_free()
+	for u in boarding.craft:
+		_squad_list.add_child(_unit_button(u))
+	for u in boarding.squads:
+		var row := HBoxContainer.new()
+		_squad_list.add_child(row)
+		row.add_child(_unit_button(u))
+		row.add_child(_type_choice(u))
+	_show_info(_view.hover)
+
+
+func _unit_button(u: BattleUnit) -> Button:
+	var b := _button(u.name.get_slice("(", 1).trim_suffix(")") + _way_of(u), _pick.bind(u))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.icon = Sprites.unit(u.type_id, 24, battle.data.colour_of_side(u.side))
+	b.toggle_mode = true
+	b.button_pressed = u == _picked
+	if not boarding.is_deployed(u):
+		b.modulate = Color(1, 1, 1, 0.6)
+	return b
+
+
+func _type_choice(u: BattleUnit) -> OptionButton:
+	var b := OptionButton.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for type in Boarding.TYPES:
+		b.add_item(String(battle.data.units[type]["name"]).trim_suffix(" squad"))
+	b.select(Boarding.TYPES.find(u.type_id))
+	b.item_selected.connect(func(i): _rearm(u, Boarding.TYPES[i]))
+	return b
+
+
+## How a unit goes in, for the list.
+func _way_of(u: BattleUnit) -> String:
+	if not boarding.is_deployed(u):
+		return " · stays"
+	if boarding.craft.has(u):
+		return ""
+	if boarding.in_pod(u):
+		return " · pod"
+	return "" if battle.units.has(u) else " · Stormcraft"
+
+
+# --- Aftermath ---------------------------------------------------------------
+
+func _end_turn() -> void:
+	if battle.started and battle.winner() == "":
+		super()
 
 
 func _give_up() -> void:

@@ -39,8 +39,6 @@ var hit_by: Array[int] = []
 var crew: int = 0
 ## Squads aboard that can board other ships.
 var troops: int = 0
-## Drop pods left, a squad in each.
-var pods: int = 0
 var has_boarded := false
 ## Rounds until it launches another ship, if it does.
 var spawn_rest: int = 0
@@ -62,7 +60,6 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	s.shield = s.max_shield()
 	s.crew = int(s._type["crew"])
 	s.troops = s.max_troops()
-	s.pods = Ship.PODS_PER_BAY * fitted.count(Ship.DROP_PODS)
 	s.spawn_rest = s.spawn_cooldown()
 	s.fittings = fitted.duplicate()
 	for w in s._type["weapons"]:
@@ -77,11 +74,7 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	for f in data.fittings:
 		var n := fitted.count(f)
 		if n > 0:
-			var w: Dictionary = data.fittings[f].duplicate()
-			w["power"] *= n
-			if n > 1:
-				w["name"] += " ×%d" % n
-			s.weapons.append(w)
+			s.weapons.append(_fitted(data, f, n))
 	s.reloading.resize(s.weapons.size())
 	s.reloading.fill(0)
 	return s
@@ -184,6 +177,42 @@ func spawn_cooldown() -> int:
 
 func max_troops() -> int:
 	return int(_type.get("troops", 0))
+
+
+## Squads it can land by drop pod in each boarding.
+func pods() -> int:
+	return Ship.PODS_PER_BAY * fittings.count(Ship.DROP_PODS)
+
+
+## The mount its Stormcraft fly from, or -1.
+func craft_mount() -> int:
+	for i in weapons.size():
+		if weapons[i]["effect"] == "craft":
+			return i
+	return -1
+
+
+## Loses a Stormcraft, and its bay with it.
+func lose_stormcraft(data: SpaceData) -> void:
+	var mount := craft_mount()
+	if mount < 0:
+		return
+	fittings.erase(Ship.STORMCRAFT_BAY)
+	var n := fittings.count(Ship.STORMCRAFT_BAY)
+	if n == 0:
+		weapons.remove_at(mount)
+		reloading.remove_at(mount)
+	else:
+		weapons[mount] = _fitted(data, Ship.STORMCRAFT_BAY, n)
+
+
+## The weapon that so many of a fitting make.
+static func _fitted(data: SpaceData, fitting: String, n: int) -> Dictionary:
+	var w: Dictionary = data.fittings[fitting].duplicate()
+	w["power"] *= n
+	if n > 1:
+		w["name"] += " ×%d" % n
+	return w
 
 
 ## Whether boarders have anyone to fight.

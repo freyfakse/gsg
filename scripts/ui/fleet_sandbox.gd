@@ -163,7 +163,7 @@ func _build_left() -> Control:
 	_play_box.add_child(_player_ai)
 	_play_box.add_child(_button("AI plays this turn", _start_ai_turn))
 	_fight_boardings = _check("Fight your boardings yourself", true)
-	_fight_boardings.tooltip_text = "Play each boarding out on the decks of the enemy ship. Otherwise chance decides it at once."
+	_fight_boardings.tooltip_text = "Pick the squads, place them, and play each boarding out on the decks of the enemy ship. Otherwise all go, and chance decides it at once."
 	_play_box.add_child(_fight_boardings)
 	_board_box = VBoxContainer.new()
 	_play_box.add_child(_board_box)
@@ -365,7 +365,7 @@ func _show_boarding() -> void:
 		var squads := battle.boarders_sent(s, s.cell, t)
 		var b := _button("Board %s · %d%%" % [t.name, roundi(_view.boardable[t] * 100.0)], _board.bind(s, t))
 		b.clip_text = true
-		b.tooltip_text = "Sends %d %s. The chance is what they have if they fight on their own." % [squads, "squad" if squads == 1 else "squads"]
+		b.tooltip_text = "Up to %d %s can go. The chance is what they have if all go and fight on their own." % [squads, "squad" if squads == 1 else "squads"]
 		_board_box.add_child(b)
 
 
@@ -376,7 +376,7 @@ func _board(s: SpaceShip, t: SpaceShip) -> void:
 	_view.animator.finish()
 	if s.team == Battle.TEAM_PLAYER and _fight_boardings.button_pressed:
 		_boarding = BoardingScreen.new()
-		_boarding.setup(Boarding.create(battle, s, t, battle.launch_boarders(s, t)))
+		_boarding.setup(Boarding.create(battle, s, t))
 		_boarding.closed.connect(_end_boarding.bind(s))
 		_boarding.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(_boarding)
@@ -485,8 +485,10 @@ func _show_info() -> void:
 		if s.can_be_boarded():
 			t += "Crew: as strong as %d %s" % [s.crew + s.troops, "squad" if s.crew + s.troops == 1 else "squads"]
 			t += ", %d of them ready to board\n" % s.troops if s.troops > 0 else "\n"
-		if s.pods > 0:
-			t += "Drop pods: %d, through shields from %d cells\n" % [s.pods, battle.data.rule("pod_range")]
+		if s.troops > 0 and s.pods() > 0:
+			t += "Drop pods: %d squads a boarding, through shields from %d cells\n" % [s.pods(), battle.data.rule("pod_range")]
+		if s.troops > 0 and s.craft_mount() >= 0:
+			t += "Stormcraft: carry a squad each, through shields from %d cells\n" % battle.data.rule("pod_range")
 		if s.line_bonus() > 0:
 			t += "Line of battle: +%d%% damage for each of up to %d Navy ships within %d cells\n" % [s.line_bonus(), battle.data.rule("line_ships"), battle.data.rule("near")]
 		if s.screen() > 0:
