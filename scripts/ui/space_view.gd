@@ -16,6 +16,8 @@ const GRID_LINE := Color(0.55, 0.65, 0.85, 0.09)
 const MOVE_TINT := Color(0.45, 0.75, 1.0, 0.6)
 const JUMP_TINT := Color(0.8, 0.55, 1.0, 0.45)
 const TARGET := Color(1.0, 0.3, 0.25)
+## Dashed around ships that can be boarded.
+const BOARD := Color(1.0, 0.82, 0.35)
 ## Fields of fire by the way they point.
 const ARC_TINTS := {
 	"bow": Color(1.0, 0.72, 0.25, 0.17), "port": Color(1.0, 0.42, 0.3, 0.15),
@@ -34,6 +36,8 @@ var moves: Dictionary = {}
 var move_cells: Dictionary = {}
 ## Ship -> forecast, for the enemies the selected ship can fire at.
 var targets: Dictionary = {}
+## Ship -> chance of taking it, for those the selected ship can board.
+var boardable: Dictionary = {}
 ## Facing it would take on the cell pointed at.
 var planned_facing: int = 0
 var hover := NO_CELL
@@ -75,6 +79,7 @@ func clear_selection() -> void:
 	moves = {}
 	move_cells = {}
 	targets = {}
+	boardable = {}
 
 
 ## Shows where a ship can go. Facings are listed cheapest first, so the first is
@@ -208,8 +213,14 @@ func _draw() -> void:
 		_draw_ship(s, font, cs)
 	if playing and animator.steps[0]["kind"] == SpaceAnimator.Kind.FIRE:
 		_draw_fire(font, cs)
+	elif playing and animator.steps[0]["kind"] == SpaceAnimator.Kind.BOARD:
+		_draw_boarding(font, cs)
 	if playing:
 		return
+	for s in boardable:
+		for i in 12:
+			var turn := i * TAU / 12.0 + _time * 0.3
+			draw_arc(_centre(s.cell), cs * 0.72, turn, turn + 0.3, 6, BOARD, 2.5, true)
 	for s in targets:
 		var at := _centre(s.cell)
 		draw_arc(at, cs * 0.62, 0, TAU, 32, TARGET, 2.0, true)
@@ -250,8 +261,9 @@ func _draw_ship(s: SpaceShip, font: Font, cs: float) -> void:
 		draw_arc(at, cs * 0.56, 0, TAU, 32, Color.WHITE, 2.0, true)
 	else:
 		# Red under every enemy, whatever colours it flies.
-		var hostile := s.team == Battle.TEAM_ENEMY
-		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else s.flag()), (0.2 if hostile else 0.13) * alpha))
+		var shown := animator.allegiance_of(s)
+		var hostile: bool = shown[1] == Battle.TEAM_ENEMY
+		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else shown[0]), (0.2 if hostile else 0.13) * alpha))
 	_draw_hull(s, at, place["angle"], alpha, cs, Color(0.5, 0.5, 0.55) if done else Color.WHITE)
 	if hull <= s.max_hull() * battle.data.rule("crippled_at"):
 		for i in 5:
@@ -277,7 +289,7 @@ func _draw_hull(s: SpaceShip, at: Vector2, angle: float, alpha: float, cs: float
 	if s.race() != "Bloom":
 		draw_circle(at - f * length * 0.48, cs * (0.09 + 0.02 * sin(_time * 15.0 + s.id * 2.0)), Color(ENGINE, 0.8 * alpha))
 	# Drawn at twice the size, since turning it blurs it.
-	var tex := Sprites.ship(s.type_id, roundi(length), SpaceData.colour_of_side(s.flag()))
+	var tex := Sprites.ship(s.type_id, roundi(length), SpaceData.colour_of_side(animator.allegiance_of(s)[0]))
 	draw_set_transform(at, angle, Vector2(0.5, 0.5))
 	draw_texture(tex, -tex.get_size() / 2.0, Color(shade, alpha))
 	draw_set_transform(Vector2.ZERO)
@@ -291,10 +303,25 @@ func _draw_fire(font: Font, cs: float) -> void:
 	var a := _centre(from["cell"])
 	var b := _centre(animator.place_of(target)["cell"])
 	var tint := Color.TRANSPARENT
-	if s.side == "order":
+	if s.flag() in ["order", "oathbreakers"]:
 		tint = SpaceEffects.LANCE if step["weapon"]["effect"] == "beam" else SpaceData.colour_of_side(s.flag())
 	SpaceEffects.draw_fire(self, step["weapon"], a, b, from["angle"], s.length() * cs, tint, animator.progress(), cs)
 	SpaceEffects.draw_hit(self, step["hit"], a, b, target.length() * cs * 0.55, font, animator.progress(), cs)
+
+
+func _draw_boarding(font: Font, cs: float) -> void:
+	var step: Dictionary = animator.steps[0]
+	var a := _centre(animator.place_of(step["ship"])["cell"])
+	var b := _centre(animator.place_of(step["target"])["cell"])
+	SpaceEffects.draw_boarders(self, a, b, SpaceData.colour_of_side(step["ship"].flag()), animator.progress(), cs)
+	if animator.progress() > SpaceEffects.IMPACT:
+		var fs := maxi(14, int(cs * 0.42))
+		var at := b + Vector2(-cs * 2.0, -cs * 0.7)
+		var text: String = "Taken!" if step["won"] else "Fought off"
+		if step["won"] and step["target"].race() == "Bloom":
+			text = "Burned out!"
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, cs * 4.0, fs, 6, Color.BLACK)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, cs * 4.0, fs, BOARD if step["won"] else Color(0.8, 0.82, 0.86))
 
 
 func _draw_terrain(c: Vector2i, cs: float) -> void:

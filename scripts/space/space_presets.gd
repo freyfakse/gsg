@@ -24,7 +24,8 @@ static func build(preset: String) -> SpaceBattle:
 			b.add_ship("cruiser", Vector2i(3, 10), 0, "Ember Tide", tubes)
 			b.add_ship("corvette", Vector2i(5, 8), 0, "Grey Wake")
 			b.add_ship("corvette", Vector2i(4, 3), 0, "Quiet Blade")
-			b.add_ship("vashari_glaive", Vector2i(17, 8))
+			for y in [7, 9]:
+				b.add_ship("vashari_glaive", Vector2i(17, y))
 			for y in [2, 4, 6, 11, 13]:
 				b.add_ship("vashari_dart", Vector2i(16, y))
 		"Bloom swarm":
@@ -32,7 +33,7 @@ static func build(preset: String) -> SpaceBattle:
 			b.add_ship("cruiser", Vector2i(3, 8), 0, "Last Light", tubes)
 			for y in [5, 11]:
 				b.add_ship("navy_destroyer", Vector2i(3, y))
-			for y in [3, 5, 11, 13]:
+			for y in [3, 13]:
 				b.add_ship("bloom_seed", Vector2i(15, y))
 			for y in [6, 10]:
 				b.add_ship("bloom_sporeship", Vector2i(18, y))
@@ -45,7 +46,7 @@ static func build(preset: String) -> SpaceBattle:
 				b.add_ship("corvette", Vector2i(4, y), 0, "Lantern" if y == 3 else "Grey Wake")
 			for y in [4, 6, 10, 12]:
 				b.add_ship("raider_hulk", Vector2i(17, y))
-			for y in [2, 8, 14]:
+			for y in [2, 8, 11, 14]:
 				b.add_ship("raider_cutter", Vector2i(17, y))
 		"Gate defence":
 			scatter(b, 31)
@@ -56,14 +57,14 @@ static func build(preset: String) -> SpaceBattle:
 			b.add_ship("corvette", Vector2i(3, 13), 0, "Patience")
 			for y in [6, 10]:
 				b.add_ship("vashari_glaive", Vector2i(17, y))
-			for y in [3, 8, 13]:
+			for y in [2, 4, 12, 14]:
 				b.add_ship("vashari_dart", Vector2i(16, y))
 		"Oathbreakers":
 			# An order that broke its Charter, hunted by yours and the Navy.
 			scatter(b, 13)
 			b.add_ship("cruiser", Vector2i(3, 8), 0, "Long Watch", tubes)
 			b.add_ship("corvette", Vector2i(4, 10), 0, "Steadfast")
-			b.add_ship("navy_cruiser", Vector2i(3, 5))
+			b.add_ship("navy_battleship", Vector2i(2, 6))
 			for y in [3, 12]:
 				b.add_ship("navy_destroyer", Vector2i(4, y))
 			_add_foe(b, "capital", Vector2i(18, 8), "Broken Seal", tubes)

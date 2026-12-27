@@ -10,6 +10,10 @@ var ships: Dictionary = {}
 var terrain: Dictionary = {}
 var fittings: Dictionary = {}
 var rules: Dictionary = {}
+## Who defends a ship against boarders, by side or, for the enemy, race: the
+## unit types, and how many units there are to each point of crew.
+var garrisons: Dictionary = {}
+var garrison_size: Dictionary = {}
 ## Sides besides the Order and the enemy: id -> "name" and "colour".
 var sides: Dictionary = {}
 
@@ -24,6 +28,8 @@ static func load_default() -> SpaceData:
 		_cache.terrain = d["terrain"]
 		_cache.fittings = d["fittings"]
 		_cache.rules = d["rules"]
+		_cache.garrisons = d["garrisons"]
+		_cache.garrison_size = d["garrison_size"]
 		_cache.sides = d["sides"]
 	return _cache
 

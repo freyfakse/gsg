@@ -140,18 +140,34 @@ They are not part of the campaign yet.
   hitting less hard.
 - **In the way:** asteroids are slow going but give cover, shields fail in nebulae,
   and planetoids block ships and fire.
-- **Allies:** the Concord Navy is the greatest naval power in the Reach, with
-  destroyers, cruisers and battleships that outclass the Order's ships, and
-  dreadnoughts with a cannon as long as the ship. The
-  Gatewrights have toll cutters, whose tethers slow a ship in its next turn, and
-  anchor ships, in whose field no enemy can jump. Tick
-  **Place human ships as enemies** to fight any of them. Order ships placed that
-  way are Oathbreakers, in colours of their own.
-- **Enemies:** raiders have fast cutters and hulks with heavy, short-ranged
-  broadsides. Vashari ships are hard to hit and can jump every third round. The
-  Bloom sends seeds that burst against ships, and spore-ships that regrow.
+- **Boarding:** the Order's specialty. A ship with squads aboard can board an enemy
+  within 2 cells whose shields are down: use the button under **Boarding**. With
+  the Drop pods fitting it reaches 5 cells and goes through shields, 3 squads per
+  bay in each battle. Damage thins a crew, so soften a ship up first. By default
+  you fight the boarding yourself on the enemy's decks, by the rules of ground
+  battles; untick **Fight your boardings yourself** to leave it to chance. A ship
+  you take joins your side, with the boarders as its crew. If they fail they are
+  lost, and the enemy's crew is weaker for the next attempt. The AI's boardings
+  are always left to chance.
+- **The Order:** few guns for its size, but it boards. A ship whose squads are
+  away is easier to take. Order ships placed as enemies are Oathbreakers.
+- **Concord Navy:** the greatest naval power in the Reach, with destroyers,
+  cruisers, battleships, and dreadnoughts built around a cannon as long as the
+  ship. Its ships fight in line: each does 15% more damage for every other Navy
+  ship within 2 cells, up to 30%. Destroyers and cruisers screen friends within 2
+  cells from torpedoes, Stormcraft and boarders.
+- **Gatewrights:** toll cutters, whose tethers slow a ship in its next turn, and
+  anchor ships, in whose field no enemy can jump.
+- **Raiders:** fast cutters, and hulks with heavy, short-ranged broadsides. They
+  hunt in packs, doing 25% more to a ship another has hit in the same turn, and
+  hide well in asteroids, which don't slow them.
+- **Vashari:** hard to hit, and can jump every third round.
+- **Bloom:** its acid eats armour for good. Spore-ships regrow, and launch a seed
+  every third round that bursts against ships. They can be burned out by boarders,
+  but not taken.
+- **Place human ships as enemies** lets you fight the Navy, Gatewrights or Order.
 - **Tuning:** ships, weapons and terrain are in `data/space.json`, the rules in
-  `scripts/space/space_battle.gd`. Tests: `tests/space_tests.gd` and
+  `scripts/space/space_battle.gd`, and the decks in `scripts/space/boarding.gd`. Tests: `tests/space_tests.gd` and
   `tests/fleet_smoke.gd`.
 
 ### Combat sandbox

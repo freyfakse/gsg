@@ -49,7 +49,7 @@ const FITTINGS := {
 	},
 	DROP_PODS: {
 		"name": "Drop pods", "credits": 250, "materiel": 60, "months": 2,
-		"about": "In each battle, 3 squads from cohorts aboard can land anywhere on the map.",
+		"about": "In each battle, 3 squads from cohorts aboard can land anywhere on the map, or board a ship from further away.",
 	},
 	STORMCRAFT_BAY: {
 		"name": "Stormcraft bay", "credits": 400, "materiel": 120, "months": 3,

@@ -2,13 +2,19 @@ class_name SpaceAI
 extends RefCounted
 ## Plays one ship at a time: it weighs every place and facing it could reach by
 ## the damage it would do from there against the damage it would invite, then
-## fires each weapon where it does the most good.
+## fires each weapon where it does the most good. It boards when the odds are fair.
 
 ## How much an expected point of damage taken weighs against one dealt.
 const CAUTION := 0.45
 ## Caution fades over this many rounds, so that nobody circles for ever.
 const PATIENCE := 16.0
 const KILL_BONUS := 25.0
+## Odds at which it sends its troops across, and those at which it does so
+## before firing, to take the ship in one piece.
+const BOARD_AT := 0.5
+const BOARD_FIRST_AT := 0.7
+## What a ship taken is worth, per point of its hull left.
+const PRIZE := 0.7
 
 
 static func act(b: SpaceBattle, s: SpaceShip) -> void:
@@ -29,7 +35,22 @@ static func act(b: SpaceBattle, s: SpaceShip) -> void:
 				best = end
 		if best != here:
 			b.move_ship(s, best)
+	_board(b, s, BOARD_FIRST_AT)
 	_fire_all(b, s)
+	_board(b, s, BOARD_AT)
+
+
+static func _board(b: SpaceBattle, s: SpaceShip, least_odds: float) -> void:
+	var best: SpaceShip = null
+	var best_score := 0.0
+	for t in b.enemies_of(s):
+		if b.can_board(s, t):
+			var odds := b.boarding_odds(s, s.cell, t)
+			if odds >= least_odds and odds * t.hull > best_score:
+				best_score = odds * t.hull
+				best = t
+	if best:
+		b.board(s, best)
 
 
 static func _score(b: SpaceBattle, s: SpaceShip, end: Vector3i, enemies: Array[SpaceShip]) -> float:
@@ -53,6 +74,15 @@ static func _score(b: SpaceBattle, s: SpaceShip, end: Vector3i, enemies: Array[S
 	for t in best_shots:
 		if best_shots[t] >= t.hull + t.shield:
 			dealt += KILL_BONUS
+
+	var prize := 0.0
+	if s.troops > 0:
+		for t in enemies:
+			if b.boarders_reach(s, at, t):
+				var odds := b.boarding_odds(s, at, t)
+				if odds >= BOARD_AT:
+					prize = maxf(prize, odds * t.hull * PRIZE)
+	dealt += prize
 
 	# What the enemy could fire back without moving, at the side shown to it.
 	var taken := 0.0

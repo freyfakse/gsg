@@ -32,7 +32,7 @@ const GROUND_KINDS := {"rough": 1, "ruins": 2, "wall": 2, "water": 3, "spores": 
 ## How high flyers hover, in cells.
 const FLYER_LIFT := 0.28
 ## Drawings to pick from for terrain with something standing on it.
-const PROPS := {"ruins": ["ruins_0", "ruins_1", "ruins_2"], "rough": ["rough_0", "rough_1"]}
+const PROPS := {"ruins": ["ruins_0", "ruins_1", "ruins_2"], "rough": ["rough_0", "rough_1"], "machinery": ["machinery_0", "machinery_1"]}
 const WALL_TOP := Color(0.44, 0.45, 0.48)
 const WALL_FACE := Color(0.23, 0.24, 0.27)
 
