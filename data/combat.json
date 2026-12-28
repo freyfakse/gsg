@@ -6,12 +6,16 @@
 		"ruins":  {"name": "Ruins", "move_cost": 2, "cover": 35, "blocks_sight": true, "passable": true, "colour": "6e6a66"},
 		"wall":   {"name": "Wall", "move_cost": 1, "cover": 0, "blocks_sight": true, "passable": false, "colour": "25272b"},
 		"water":  {"name": "Deep water", "move_cost": 1, "cover": 0, "blocks_sight": false, "passable": false, "colour": "27456b"},
-		"spores": {"name": "Bloom spores", "move_cost": 2, "cover": 10, "blocks_sight": false, "passable": true, "colour": "5d7a2b", "damage": 4}
+		"spores": {"name": "Bloom spores", "move_cost": 2, "cover": 10, "blocks_sight": false, "passable": true, "colour": "5d7a2b", "damage": 4},
+		"machinery": {"name": "Machinery", "move_cost": 2, "cover": 35, "blocks_sight": true, "passable": true, "colour": "4f5a66"}
 	},
 	"sides": {
 		"order": {"name": "The Order", "team": "player", "colour": "c8a03c"},
 		"levy":  {"name": "Concord Levy", "team": "player", "colour": "6f8fb0"},
-		"enemy": {"name": "Enemy", "team": "enemy", "colour": "b0473a"}
+		"enemy": {"name": "Enemy", "team": "enemy", "colour": "b0473a"},
+		"oathbreakers": {"name": "Oathbreakers", "team": "enemy", "colour": "8a2f3c"},
+		"navy": {"name": "Concord Navy", "team": "enemy", "colour": "3d5fc4"},
+		"gatewrights": {"name": "Gatewrights", "team": "enemy", "colour": "2f9c8f"}
 	},
 	"races": {
 		"human":   {"name": "Human", "shape": "square"},
@@ -40,7 +44,12 @@
 		"bloom_drifter":  {"name": "Bloom drifter", "side": "enemy", "race": "bloom", "letter": "D", "models": 1, "hp_per_model": 26, "armour": 0, "move": 4, "size": 1, "ranged": {"power": 0, "range": 0}, "melee": {"power": 14}, "traits": ["bloom", "flyer", "trailing", "sheds_spores", "bursts"]},
 		"vashari_blade":  {"name": "Vashari blades", "side": "enemy", "race": "vashari", "letter": "v", "models": 3, "hp_per_model": 9, "armour": 2, "move": 7, "size": 1, "breaks_at": 0.34, "ranged": {"power": 0, "range": 0}, "melee": {"power": 30, "anti_vehicle": true}, "traits": ["evasive"]},
 		"vashari_lancer": {"name": "Vashari lancers", "side": "enemy", "race": "vashari", "letter": "V", "models": 3, "hp_per_model": 8, "armour": 1, "move": 7, "size": 1, "breaks_at": 0.34, "ranged": {"power": 24, "range": 9, "anti_vehicle": true, "effect": "beam"}, "melee": {"power": 6}, "traits": ["evasive"]},
-		"vashari_skimmer": {"name": "Vashari skimmers", "side": "enemy", "race": "vashari", "letter": "k", "models": 2, "hp_per_model": 8, "armour": 1, "move": 10, "size": 1, "breaks_at": 0.5, "ranged": {"power": 20, "range": 6, "anti_vehicle": true, "effect": "beam"}, "melee": {"power": 0}, "traits": ["vehicle", "flyer", "evasive", "hit_and_run"]}
+		"vashari_skimmer": {"name": "Vashari skimmers", "side": "enemy", "race": "vashari", "letter": "k", "models": 2, "hp_per_model": 8, "armour": 1, "move": 10, "size": 1, "breaks_at": 0.5, "ranged": {"power": 20, "range": 6, "anti_vehicle": true, "effect": "beam"}, "melee": {"power": 0}, "traits": ["vehicle", "flyer", "evasive", "hit_and_run"]},
+		"oath_line":      {"name": "Oathbreaker squad", "side": "oathbreakers", "race": "human", "letter": "L", "models": 8, "hp_per_model": 5, "armour": 3, "move": 5, "size": 1, "ranged": {"power": 22, "range": 5}, "melee": {"power": 18}, "traits": ["vael"]},
+		"oath_assault":   {"name": "Oathbreaker assault squad", "side": "oathbreakers", "race": "human", "letter": "A", "models": 8, "hp_per_model": 5, "armour": 3, "move": 6, "size": 1, "ranged": {"power": 10, "range": 3}, "melee": {"power": 32, "anti_vehicle": true}, "traits": ["vael"]},
+		"marine":         {"name": "Navy marines", "side": "navy", "race": "human", "letter": "m", "models": 12, "hp_per_model": 3, "armour": 2, "move": 4, "size": 1, "ranged": {"power": 20, "range": 4}, "melee": {"power": 14}, "traits": []},
+		"marine_gunner":  {"name": "Navy gun crew", "side": "navy", "race": "human", "letter": "g", "models": 6, "hp_per_model": 5, "armour": 2, "move": 3, "size": 1, "ranged": {"power": 26, "range": 7, "anti_vehicle": true, "effect": "shell"}, "melee": {"power": 4}, "traits": []},
+		"toll_guard":     {"name": "Toll guards", "side": "gatewrights", "race": "human", "letter": "t", "models": 8, "hp_per_model": 4, "armour": 1, "move": 4, "size": 1, "ranged": {"power": 20, "range": 5, "effect": "arc"}, "melee": {"power": 8}, "traits": []}
 	},
 	"rules": {
 		"range_falloff_per_cell": 4,

@@ -6,11 +6,12 @@ extends RefCounted
 
 signal finished
 
-enum Kind { MOVE, JUMP, FIRE }
+enum Kind { MOVE, JUMP, FIRE, BOARD }
 
 const SECONDS_PER_STEP := 0.13
 const FIRE_SECONDS := {"shells": 0.75, "beam": 0.6, "torpedo": 1.0, "craft": 1.1, "acid": 0.8, "burst": 0.7}
 const JUMP_SECONDS := 0.6
+const BOARD_SECONDS := 1.4
 
 ## Steps still to play, the current one first.
 var steps: Array[Dictionary] = []
@@ -22,6 +23,8 @@ var ghosts: Array[SpaceShip] = []
 var _at: Dictionary = {}  # ship -> Vector3i, where it is shown
 var _hull: Dictionary = {}
 var _shield: Dictionary = {}
+## Ship -> [flag, team] it is shown with until its capture has been.
+var _allegiance: Dictionary = {}
 var _battle: SpaceBattle
 
 
@@ -29,10 +32,12 @@ func watch(battle: SpaceBattle) -> void:
 	if _battle:
 		_battle.moved.disconnect(_on_moved)
 		_battle.fired.disconnect(_on_fired)
+		_battle.boarded.disconnect(_on_boarded)
 	finish()
 	_battle = battle
 	_battle.moved.connect(_on_moved)
 	_battle.fired.connect(_on_fired)
+	_battle.boarded.connect(_on_boarded)
 
 
 func is_playing() -> bool:
@@ -46,6 +51,11 @@ func advance(delta: float) -> void:
 	while is_playing() and time >= steps[0]["seconds"]:
 		var step: Dictionary = steps.pop_front()
 		time -= step["seconds"]
+		if step["kind"] == Kind.BOARD:
+			_allegiance.erase(step["target"])
+			ghosts.erase(step["target"])
+			_hull.erase(step["target"])
+			continue
 		if step["kind"] != Kind.FIRE:
 			_at[step["ship"]] = step["path"][-1]
 			continue
@@ -61,12 +71,13 @@ func advance(delta: float) -> void:
 
 ## Skips to how things really stand.
 func finish() -> void:
-	var was_playing := not _at.is_empty() or not _hull.is_empty()
+	var was_playing := not _at.is_empty() or not _hull.is_empty() or not _allegiance.is_empty() or time > 0.0
 	steps.clear()
 	ghosts.clear()
 	_at.clear()
 	_hull.clear()
 	_shield.clear()
+	_allegiance.clear()
 	time = 0.0
 	if was_playing:
 		finished.emit()
@@ -84,9 +95,14 @@ func shield_of(s: SpaceShip) -> int:
 	return _shield.get(s, s.shield)
 
 
+## The side whose colours a ship is shown in, and its team.
+func allegiance_of(s: SpaceShip) -> Array:
+	return _allegiance.get(s, [s.flag(), s.team])
+
+
 ## Where the ship is shown: {"cell": Vector2, "angle", "alpha"}.
 func place_of(s: SpaceShip) -> Dictionary:
-	if is_playing() and steps[0]["kind"] != Kind.FIRE and steps[0]["ship"] == s:
+	if is_playing() and steps[0]["kind"] in [Kind.MOVE, Kind.JUMP] and steps[0]["ship"] == s:
 		var path: Array[Vector3i] = steps[0]["path"]
 		if steps[0]["kind"] == Kind.JUMP:
 			# It fades out in one place and in at the other.
@@ -125,3 +141,16 @@ func _on_fired(s: SpaceShip, weapon: Dictionary, target: SpaceShip, hit: Diction
 		_hull[s] = _hull.get(s, s.hull)
 	steps.append({"kind": Kind.FIRE, "ship": s, "weapon": weapon, "target": target, "hit": hit,
 		"seconds": FIRE_SECONDS.get(weapon["effect"], 0.75)})
+
+
+func _on_boarded(s: SpaceShip, target: SpaceShip, won: bool, was_flag: String) -> void:
+	if not BattleAnimator.enabled:
+		return
+	if not target.is_alive():
+		ghosts.append(target)
+		# It is shown damaged until the boarders are done with it.
+		_hull[target] = _hull.get(target, 1)
+	elif won and not _allegiance.has(target):
+		var enemy := Battle.TEAM_ENEMY if target.team == Battle.TEAM_PLAYER else Battle.TEAM_PLAYER
+		_allegiance[target] = [was_flag, enemy]
+	steps.append({"kind": Kind.BOARD, "ship": s, "target": target, "won": won, "seconds": BOARD_SECONDS})

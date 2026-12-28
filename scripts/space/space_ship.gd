@@ -31,6 +31,19 @@ var has_fired := false
 var jump_rest: int = 0
 ## Movement it loses in its next turn, held by a tether.
 var slowed: int = 0
+## Armour eaten away by acid.
+var corroded: int = 0
+## Ships that have hit it in the turn under way, by id.
+var hit_by: Array[int] = []
+## How strongly it is defended, not counting its own boarding troops.
+var crew: int = 0
+## Squads aboard that can board other ships.
+var troops: int = 0
+var has_boarded := false
+## Rounds until it launches another ship, if it does.
+var spawn_rest: int = 0
+## The colours it flies since it was taken, "" if it never was.
+var captor: String = ""
 var kills: int = 0
 
 var _type: Dictionary = {}
@@ -45,7 +58,10 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	s.team = SpaceData.team_of_side(s.side)
 	s.hull = s.max_hull()
 	s.shield = s.max_shield()
+	s.crew = int(s._type["crew"])
+	s.spawn_rest = s.spawn_cooldown()
 	s.fittings = fitted.duplicate()
+	s.troops = s.max_troops()
 	for w in s._type["weapons"]:
 		if w["arc"] == "sides":
 			for arc in ["port", "starboard"]:
@@ -58,14 +74,18 @@ static func create(data: SpaceData, type: String, ship_name := "", fitted: Array
 	for f in data.fittings:
 		var n := fitted.count(f)
 		if n > 0:
-			var w: Dictionary = data.fittings[f].duplicate()
-			w["power"] *= n
-			if n > 1:
-				w["name"] += " ×%d" % n
-			s.weapons.append(w)
+			s.weapons.append(_fitted(data, f, n))
 	s.reloading.resize(s.weapons.size())
 	s.reloading.fill(0)
 	return s
+
+
+## The side whose colours it flies. An Order's ship on the enemy's team has
+## broken its oath.
+func flag() -> String:
+	if captor != "":
+		return captor
+	return "oathbreakers" if side == "order" and team == Battle.TEAM_ENEMY else side
 
 
 func type_name() -> String:
@@ -74,6 +94,11 @@ func type_name() -> String:
 
 func race() -> String:
 	return _type.get("race", "Human")
+
+
+## Whether humans could fly it. Boarders destroy a ship they can't.
+func can_be_taken() -> bool:
+	return race() == "Human"
 
 
 func length() -> float:
@@ -96,8 +121,13 @@ func regrow() -> int:
 	return int(_type.get("regrow", 0))
 
 
+## The kind of decks boarders find (see ShipDecks).
+func interior() -> String:
+	return _type["interior"]
+
+
 func armour() -> int:
-	return int(_type["armour"])
+	return maxi(0, int(_type["armour"]) - corroded)
 
 
 func evasion() -> int:
@@ -124,6 +154,82 @@ func jump_cooldown() -> int:
 ## How far the field reaches in which its enemies can't jump, 0 for none.
 func anchor_range() -> int:
 	return int(_type.get("anchor", 0))
+
+
+## Percent more damage for each ship of the same kind of line near it.
+func line_bonus() -> int:
+	return int(_type.get("line", 0))
+
+
+## Percent it takes off torpedoes, craft and boarders sent at ships near it.
+func screen() -> int:
+	return int(_type.get("screen", 0))
+
+
+## Percent more damage to a target that others have hit this turn.
+func pack_bonus() -> int:
+	return int(_type.get("pack", 0))
+
+
+## Whether it is at home among asteroids.
+func lurks() -> bool:
+	return _type.get("lurks", false)
+
+
+## The type of ship it launches, "" for none.
+func spawns() -> String:
+	return _type.get("spawns", "")
+
+
+func spawn_cooldown() -> int:
+	return int(_type.get("spawn_rest", 0))
+
+
+## Drop pod bays bring the squads to fill them.
+func max_troops() -> int:
+	var usual := int(_type.get("troops", 0))
+	return maxi(usual, pods()) if usual > 0 else 0
+
+
+## Squads it can land by drop pod in each boarding.
+func pods() -> int:
+	return Ship.PODS_PER_BAY * fittings.count(Ship.DROP_PODS)
+
+
+## The mount its Stormcraft fly from, or -1.
+func craft_mount() -> int:
+	for i in weapons.size():
+		if weapons[i]["effect"] == "craft":
+			return i
+	return -1
+
+
+## Loses a Stormcraft, and its bay with it.
+func lose_stormcraft(data: SpaceData) -> void:
+	var mount := craft_mount()
+	if mount < 0:
+		return
+	fittings.erase(Ship.STORMCRAFT_BAY)
+	var n := fittings.count(Ship.STORMCRAFT_BAY)
+	if n == 0:
+		weapons.remove_at(mount)
+		reloading.remove_at(mount)
+	else:
+		weapons[mount] = _fitted(data, Ship.STORMCRAFT_BAY, n)
+
+
+## The weapon that so many of a fitting make.
+static func _fitted(data: SpaceData, fitting: String, n: int) -> Dictionary:
+	var w: Dictionary = data.fittings[fitting].duplicate()
+	w["power"] *= n
+	if n > 1:
+		w["name"] += " ×%d" % n
+	return w
+
+
+## Whether boarders have anyone to fight.
+func can_be_boarded() -> bool:
+	return int(_type["crew"]) > 0
 
 
 func is_alive() -> bool:

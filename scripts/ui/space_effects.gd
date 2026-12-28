@@ -88,6 +88,24 @@ static func draw_hit(ci: CanvasItem, hit: Dictionary, from: Vector2, at: Vector2
 		ci.draw_string(font, Vector2(x, y), "−%d" % hit["shield"], HORIZONTAL_ALIGNMENT_CENTER, cs * 2.0, fs, SHIELD.lightened(0.3))
 
 
+## Boarding craft crossing to a ship, and the flashes of the fight aboard.
+static func draw_boarders(ci: CanvasItem, a: Vector2, b: Vector2, tint: Color, t: float, cs: float) -> void:
+	var f := (b - a).normalized()
+	var side := f.orthogonal()
+	for i in 4:
+		var age := t / IMPACT - i * 0.07
+		if age <= 0.0 or age >= 1.0:
+			continue
+		var here := a.lerp(b, age) + side * (i - 1.5) * cs * 0.22 * (1.0 - age * 0.5)
+		ci.draw_line(here - f * cs * 0.35, here, Color(0.6, 0.8, 1.0, 0.5), cs * 0.05, true)
+		ci.draw_colored_polygon(PackedVector2Array([here + f * cs * 0.17, here + side * cs * 0.08, here - f * cs * 0.12 + side * cs * 0.08,
+			here - f * cs * 0.12 - side * cs * 0.08, here - side * cs * 0.08]), tint.lightened(0.25))
+	if t > IMPACT:
+		for i in 6:
+			var flash := fposmod(t * 7.0 + i * 0.37, 1.0)
+			ci.draw_circle(b + _spread(i) * cs * 0.45, cs * 0.09 * (1.0 - flash), Color(1.0, 0.9, 0.6, 1.0 - flash))
+
+
 ## A torpedo that swings out before it runs in, on a trail of exhaust.
 static func _torpedo(ci: CanvasItem, a: Vector2, b: Vector2, swing: float, age: float, cs: float) -> void:
 	if age < 0.0 or age > 1.0:

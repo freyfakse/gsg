@@ -1,0 +1,106 @@
+{
+	"names": {
+		"corvette": [
+			"Lantern", "Grey Wake", "Quiet Blade", "Far Herald", "First Frost", "Night Errand", "Swift Reproach",
+			"Small Mercy", "Candle", "Dawn Runner", "Kindling", "Open Hand", "Sparrowhawk", "Thin Smoke", "Low Sun",
+			"Outrider", "Lone Bell", "White Ember", "Half Moon", "Winter Star", "Soft Tread", "Bright Needle",
+			"Watchfire", "Tinder", "Clear Eye", "Second Sight", "Evening Star", "Falling Leaf", "Silver Thread",
+			"Fleet Shadow", "Wayfinder", "Morning Bell", "Little Sister", "Stray Arrow", "Hushed Voice", "Cold Trail",
+			"Beacon", "Early Snow", "Bare Steel", "Wick and Flame"
+		],
+		"cruiser": [
+			"Steadfast", "Unbowed", "Patience", "Long Watch", "Ashen Vow", "Old Promise", "Seventh Dawn", "Last Light",
+			"Ember Tide", "Temperance", "Fidelity", "Unasked", "Kept Word", "Plain Duty", "Constancy", "Sworn Silence",
+			"Without Complaint", "Vigilant", "Forbearance", "Hard Won", "Undivided", "Given Freely", "Stern Kindness",
+			"Unbroken Line", "Honest Labour", "True Account", "No Farther", "Endurance", "Resolve", "Clear Conscience",
+			"Solemn Oath", "Never Idle", "Humility", "Iron Patience", "Due Measure", "Willing Hands", "Fast Friend",
+			"Held Breath", "Unforgotten", "Second Oath", "Faithful Unto Dusk", "Tireless", "Vow of {world}",
+			"Watch over {world}"
+		],
+		"capital": [
+			"Iron Answer", "House of the Writ", "Long Muster", "Hall of Names", "Citadel of Ash", "Hearth and Hammer",
+			"High Bastion", "Throne of No King", "Keep of Embers", "Standing Stone", "Roll of Honour",
+			"House of Lanterns", "Unfallen Gate", "Mother of Cohorts", "Last Redoubt", "Pillar of the Reach",
+			"Founder's Rest", "Ninefold Wall", "Seat of Judgement", "House of Quiet", "Kept Flame", "Shield of {world}",
+			"Hammer of {world}", "Bastion of {world}", "Oath of {world}", "Honour of {world}", "Sword of {world}"
+		],
+		"oathbreakers": [
+			"Broken Seal", "No Master", "Last Word", "Cold Mercy", "Unsworn", "Torn Writ", "Our Own Law", "Empty Chapel",
+			"Forsworn", "Bitter Harvest", "Nothing Owed", "Salted Earth", "Blood Price", "Struck from the Roll",
+			"Ash and Spite", "No Absolution", "Bent Knee No More", "Hollow Oath", "Severance", "The Sixth Clause",
+			"Long Grudge", "Black Muster", "Unrepentant", "Burnt Charter", "Debt Collected", "Turned Coat",
+			"Without Leave", "Rust and Ruin", "Shattered Vow", "Old Wrongs", "Kinslayer", "Widowmaker", "Free of {world}",
+			"Curse of {world}", "Regret of {world}"
+		],
+		"navy_frigate": [
+			"CNS Harrier", "CNS Lynx", "CNS Falcon", "CNS Viper", "CNS Marten", "CNS Kestrel", "CNS Jackal", "CNS Badger",
+			"CNS Hornet", "CNS Osprey", "CNS Wolverine", "CNS Otter", "CNS Adder", "CNS Goshawk", "CNS Ferret",
+			"CNS Panther", "CNS Merlin", "CNS Terrier", "CNS Mastiff", "CNS Barracuda", "CNS Cormorant", "CNS Shrike",
+			"CNS Bobcat", "CNS Scorpion", "CNS Hound", "CNS Peregrine", "CNS Mongoose", "CNS Pike", "CNS Stoat",
+			"CNS Caracal", "CNS Heron", "CNS Wasp", "CNS Lancer", "CNS Sabre", "CNS Halberd", "CNS Javelin"
+		],
+		"navy_cruiser": [
+			"CNS {world}", "CNS City of {world}", "CNS Pride of {world}"
+		],
+		"navy_battleship": [
+			"CNS Indomitable", "CNS Sovereign", "CNS Implacable", "CNS Conqueror", "CNS Magnificent", "CNS Illustrious",
+			"CNS Formidable", "CNS Audacious", "CNS Resolute", "CNS Invincible", "CNS Superb", "CNS Defiance",
+			"CNS Majestic", "CNS Vanguard", "CNS Thunderer", "CNS Warspite", "CNS Colossus", "CNS Hercules",
+			"CNS Inflexible", "CNS Triumph", "CNS Victorious", "CNS Redoubtable", "CNS Irresistible", "CNS Imperious",
+			"CNS Ascendant", "CNS Unassailable", "CNS Admiral Corrow", "CNS Admiral Vance", "CNS Admiral Teasdale",
+			"CNS Admiral Ostrand"
+		],
+		"navy_dreadnought": [
+			"CNS Concord", "CNS Will of the Assembly", "CNS Peace of the Reach", "CNS Final Argument", "CNS Supremacy",
+			"CNS Rule of Law", "CNS Common Cause", "CNS Sum of Nations", "CNS Pax Concordia", "CNS Undisputed",
+			"CNS Voice of the Reach", "CNS Mandate", "CNS Last Resort", "CNS Common Weal", "CNS Verdict", "CNS Unity"
+		],
+		"gate_cutter": [
+			"Exact Change", "Proof of Passage", "Toll Paid", "Right of Way", "Fair Weight", "Papers in Order",
+			"Pay on Entry", "No Exceptions", "Declared Goods", "Second Notice", "Sealed Manifest", "Small Print",
+			"Terms Apply", "Prompt Payment", "Receipt Enclosed", "Next in Line", "Not Transferable", "Closing Time",
+			"Fixed Rate", "Stamped and Signed", "Mind the Threshold", "Late Fee", "Have It Ready", "Queue Here",
+			"Without Refund", "Customary Charge", "By Appointment", "One at a Time", "Balance Due", "Surcharge",
+			"{world} Tariff"
+		],
+		"gate_anchor": [
+			"Fixed Point", "Meridian", "Plumb Line", "Keystone", "True North", "Fulcrum", "Datum", "Golden Mean",
+			"Unmoved Mover", "Centre of Mass", "Perfect Circle", "Constant", "Zenith", "Bearing Stone", "Great Circle",
+			"Axiom", "Load-Bearing", "Still Centre", "Equinox", "Lodestone", "First Principle", "Solstice", "Null Drift",
+			"Asymptote", "Closed Orbit", "Armillary", "Perihelion", "Threshold", "Lintel", "{world} Mooring"
+		],
+		"raider_cutter": [
+			"Finders Keepers", "Sticky Fingers", "Your Loss", "Rat's Tooth", "Quick Cut", "Nobody's Fault", "Red Jenny",
+			"Gutter Prince", "Cheap Shot", "Lucky Bastard", "Spite", "Bad Penny", "Dirty Trick", "Knife in the Dark",
+			"Smash and Grab", "Dog's Breakfast", "No Witnesses", "Broken Bottle", "Shiv", "Loose Change", "Fast Goodbye",
+			"Black Tooth", "Hungry Again", "Ask Nicely", "Snaggle", "Crooked Smile", "Thirteenth Share",
+			"Hangman's Cousin", "Two Left Hands", "Magpie", "Scab", "Not It", "Cutpurse", "Finder's Fee", "Weasel",
+			"Last Orders", "Rotgut", "Jackdaw", "Pinch of Salt", "Scourge of {world}", "Wanted on {world}"
+		],
+		"raider_hulk": [
+			"Mother Ruin", "Big Annet", "Fat Chance", "The Widow Garrick", "Slaughterhouse", "Rust Queen", "Old Hunger",
+			"Second Helping", "Heavy Hand", "Uncle Mercy", "Iron Belly", "The Landlord", "Grandmother Teeth",
+			"Everything Must Go", "The Butcher's Bill", "Bad Neighbour", "Pig Iron", "King of Scrap", "Open Grave",
+			"Drunken Giant", "Rent Is Due", "Meat Wagon", "Black Maw", "Lead Lullaby", "Old Mother Rot", "The Long Knife",
+			"Doorbreaker", "Gallows Humour", "Bloody Margit", "Sack of {world}", "Ruin of {world}", "Terror of {world}"
+		],
+		"vashari_dart": [
+			"{vashari}"
+		],
+		"vashari_glaive": [
+			"{vashari}'s Sorrow", "{vashari}'s Mirror", "{vashari}'s Silence", "{vashari}'s Laughter",
+			"{vashari}'s Last Dance", "{vashari}'s Shadow", "{vashari}'s Patience", "{vashari}'s Thorn",
+			"Dream of {vashari}", "Song of {vashari}", "Tears of {vashari}", "Veil of {vashari}", "Path of {vashari}",
+			"Heir of {vashari}"
+		],
+		"bloom_sporeship": [
+			"Black Mallow", "Widow's Lace", "Deadnettle", "Corpse Lily", "Bitter Vetch", "Hemlock", "Creeping Jenny",
+			"Wolfsbane", "Bloodroot", "Dodder", "Henbane", "Foxfire", "Stinkhorn", "Witch's Butter", "Destroying Angel",
+			"Dead Man's Fingers", "Bindweed", "Nightshade", "Mandrake", "Hogweed", "Death Cap", "Pale Bryony", "Ergot",
+			"Spurge", "Rotwort", "Wormwood", "Sallow Thistle", "Weeping Ivy", "Cankerwort", "Jimsonweed"
+		]
+	},
+	"vashari_starts": ["Ael", "Cael", "Ith", "Lir", "Nym", "Oth", "Saer", "Shael", "Syl", "Thal", "Vel", "Yss", "Isk", "Mir", "Ril",
+		"Eph"],
+	"vashari_ends": ["andre", "ara", "eth", "ilya", "issa", "une", "orin", "ova", "uin", "avel", "ennis", "imar", "oril", "usha"]
+}

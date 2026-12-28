@@ -698,6 +698,16 @@ func test_moves_report_their_path() -> void:
 		check(Battle.is_adjacent(paths[0][i - 1], paths[0][i]) and b.is_passable(paths[0][i]), "each step is to a free neighbour")
 
 
+func test_ways_round_do_not_cut_corners() -> void:
+	var b := field()
+	for y in b.height:
+		b.set_terrain(Vector2i(3, y), "wall")
+	b.set_terrain(Vector2i(3, 2), "open")
+	b.set_terrain(Vector2i(2, 2), "wall")
+	b.set_terrain(Vector2i(4, 2), "wall")
+	check(not b.path_distances([Vector2i(0, 0)] as Array[Vector2i]).has(Vector2i(5, 2)), "a gap that nobody can walk through is no way round")
+
+
 func test_units_have_drawings() -> void:
 	for t in CombatData.load_default().unit_ids():
 		check(Sprites.unit(t, 20, Color.RED) != null, "%s has a drawing" % t)

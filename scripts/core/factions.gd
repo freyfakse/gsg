@@ -22,7 +22,7 @@ const INFO := {
 	NAVY: {
 		"name": "Concord Navy",
 		"about": "The Assembly's battle fleet, and the greatest naval power in the Reach. Its battleships outweigh anything an order may build.",
-		"wants": "Raiders cleared from its lanes, and orders that leave great fleets to it. More than one capital ship makes it uneasy.",
+		"wants": "Raiders cleared from its lanes, and orders that leave great fleets to it. More than one Commandery makes it uneasy.",
 		"start": 50.0,
 	},
 	GATEWRIGHTS: {

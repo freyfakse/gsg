@@ -95,13 +95,13 @@ On the Fleet page. **Ships** lists the fleet, where a selected ship can be refit
 or decommissioned; **Order a new ship** designs one from scratch. A new ship joins the
 fleet at home when it is done.
 
-- **Types:** a corvette, a cruiser or a capital ship. The type can't be changed later.
+- **Types:** a frigate, a cruiser or a Commandery. The type can't be changed later.
 
   | Type | Carries | Fittings | Bare hull | Drive lanes |
   | --- | --- | --- | --- | --- |
-  | Corvette | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
+  | Frigate | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
   | Cruiser | 120 | 3 | 600 credits, 100 materiel, 6 months | 2 months |
-  | Capital ship | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
+  | Commandery | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
 
   Gates take every ship through in a month. With a ship selected, the map shows
   how long each lane takes it. Orders start with cruisers.
@@ -117,6 +117,11 @@ fleet at home when it is done.
 - **Decommissioning** a ship at home with nobody aboard gives back half its
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
+- **Names** are picked at random, and no two ships of the fleet share one:
+  frigates are named after small lights and quiet things, cruisers after vows and
+  virtues, Commanderies after strongholds and the worlds they guard. Other factions
+  have styles of their own in the fleet sandbox. All the lists are in
+  `data/ship_names.json`, where `{world}` stands for any world of the sector.
 - **Tuning:** ship types and fittings are at the top of `scripts/core/ship.gd`.
 
 ### Fleet sandbox
@@ -140,16 +145,58 @@ They are not part of the campaign yet.
   hitting less hard.
 - **In the way:** asteroids are slow going but give cover, shields fail in nebulae,
   and planetoids block ships and fire.
-- **Allies:** the Concord Navy is the greatest naval power in the Reach, with
-  destroyers, cruisers and battleships that outclass the Order's ships. The
-  Gatewrights have toll cutters, whose tethers slow a ship in its next turn, and
-  anchor ships, in whose field no enemy can jump. The Levy has a frigate and a
-  monitor. Tick **Place human ships as enemies** to fight any of them.
-- **Enemies:** raiders have fast cutters and hulks with heavy, short-ranged
-  broadsides. Vashari ships are hard to hit and can jump every third round. The
-  Bloom sends seeds that burst against ships, and spore-ships that regrow.
+- **Boarding:** the Order's specialty. A ship with squads aboard can board an enemy
+  within 2 cells whose shields are down: use the button under **Boarding**. Drop
+  pods and Stormcraft reach 5 cells and go through shields.
+  - **Picking squads:** choose each squad's type and special weapons (free here), who goes and who stays,
+    then place them as in a siege. Squads break in at the stern; each Drop pods
+    fitting lands 3 anywhere on the ship, and brings squads to fill its pods if
+    the ship has too few; a Stormcraft carries one, picked from its list, and fights
+    alongside, where the decks are wide enough for it. Nothing is spent until you begin.
+  - **Interiors** differ by faction and size, and in detail from ship to ship:
+    a pillared hall with cells in Order ships, gun decks along the flanks in the
+    Navy's, a cannon barrel splitting the dreadnought in two, a ring in Gatewright
+    ships, loot-filled holds in raiders', one open curving space in Vashari ships,
+    and caves of spores in the Bloom's. Small warships have a single passage. They
+    are laid out in `scripts/space/ship_decks.gd`.
+  - **The fight** is on the enemy's decks, by the rules of ground battles, but nothing
+    flies or fires over walls. Indirect weapons don't work aboard, which leaves
+    heavy squads only their melee unless you give them autocannons. Damage
+    to a ship thins its crew, so soften it up first. Untick **Fight your boardings
+    yourself** to send everyone and leave it to chance, as the AI always does.
+  - **After it:** a ship you take joins your side, with the boarders as its crew.
+    Humans can't fly Vashari or Bloom ships, so those are destroyed and the
+    boarders return.
+    If they fail they are lost, and the enemy's crew is weaker for the next
+    attempt. Stormcraft can't take a ship alone, and one shot down costs its bay.
+- **Size classes:** human ships of the same size share a class, whoever built them.
+  Some types keep a name of their own, and show their class beside it.
+
+  | Class | Order | Navy | Gatewrights | Raiders |
+  | --- | --- | --- | --- | --- |
+  | Frigate | Frigate | Navy frigate | Toll cutter | Raider cutter |
+  | Cruiser | Cruiser | Navy cruiser | Anchor ship | Raider hulk |
+  | Battleship | Commandery | Navy battleship | | |
+  | Dreadnought | | Dreadnought | | |
+
+- **The Order:** few guns for its size, but it boards. A ship whose squads are
+  away is easier to take. Order ships placed as enemies are Oathbreakers.
+- **Concord Navy:** the greatest naval power in the Reach, with frigates,
+  cruisers, battleships, and dreadnoughts built around a cannon as long as the
+  ship. Its ships fight in line: each does 15% more damage for every other Navy
+  ship within 2 cells, up to 30%. Frigates and cruisers screen friends within 2
+  cells from torpedoes, Stormcraft and boarders.
+- **Gatewrights:** toll cutters, whose tethers slow a ship in its next turn, and
+  anchor ships, in whose field no enemy can jump.
+- **Raiders:** fast cutters, and hulks with heavy, short-ranged broadsides. They
+  hunt in packs, doing 25% more to a ship another has hit in the same turn, and
+  hide well in asteroids, which don't slow them.
+- **Vashari:** hard to hit, and can jump every third round.
+- **Bloom:** its acid eats armour for good. Spore-ships regrow, and launch a seed
+  every third round that bursts against ships.
+- **Place human ships as enemies** lets you fight the Navy, Gatewrights or Order.
 - **Tuning:** ships, weapons and terrain are in `data/space.json`, the rules in
-  `scripts/space/space_battle.gd`. Tests: `tests/space_tests.gd` and
+  `scripts/space/space_battle.gd`, and the decks in `scripts/space/boarding.gd`. Tests: `tests/space_tests.gd` and
   `tests/fleet_smoke.gd`.
 
 ### Combat sandbox

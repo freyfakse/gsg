@@ -141,7 +141,7 @@ static func _try_flee(battle: Battle, u: BattleUnit) -> bool:
 	for y in battle.height:
 		for x in battle.width:
 			var c := Vector2i(x, y)
-			if (u.is_flyer() or battle.is_passable(c)) and battle.exit_from(u, c) != c:
+			if ((u.is_flyer() and not battle.roofed) or battle.is_passable(c)) and battle.exit_from(u, c) != c:
 				exits.append(c)
 	var goal := _closest_cell(battle, u, battle.path_distances(exits, u.is_flyer()))
 	if goal == u.cell:

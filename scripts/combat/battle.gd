@@ -41,6 +41,9 @@ var width: int = 20
 var height: int = 14
 ## Terrain id per cell, row by row.
 var terrain: Array[String] = []
+## Whether the battle is indoors: then nothing flies or fires over walls, and
+## indirect weapons have no room to fire at all.
+var roofed := false
 var units: Array[BattleUnit] = []
 ## Squads wiped out this battle, kept for the report.
 var fallen: Array[BattleUnit] = []
@@ -117,7 +120,7 @@ func unit_cover(u: BattleUnit, anchor: Vector2i) -> int:
 ## True when a unit of this size could stand here, terrain-wise.
 func fits(u: BattleUnit, anchor: Vector2i) -> bool:
 	for c in u.cells_at(anchor):
-		if not (in_bounds(c) if u.is_flyer() else is_passable(c)):
+		if not (in_bounds(c) if u.is_flyer() and not roofed else is_passable(c)):
 			return false
 	return true
 
@@ -256,6 +259,7 @@ func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 ## Cost of getting from the nearest of `sources` to every cell that can be
 ## entered, on foot or flying, ignoring units and size. Used by the AI to find its way around walls.
 func path_distances(sources: Array[Vector2i], flying := false) -> Dictionary:
+	var over_walls := flying and not roofed
 	var dist := {}
 	var frontier: Array[Vector2i] = []
 	for s in sources:
@@ -270,7 +274,10 @@ func path_distances(sources: Array[Vector2i], flying := false) -> Dictionary:
 		frontier.remove_at(best)
 		for d in DIRS:
 			var nxt := cur + d
-			if not (in_bounds(nxt) if flying else is_passable(nxt)):
+			if not (in_bounds(nxt) if over_walls else is_passable(nxt)):
+				continue
+			# No cutting corners, as in reachable().
+			if not over_walls and d.x != 0 and d.y != 0 and not (is_passable(cur + Vector2i(d.x, 0)) and is_passable(cur + Vector2i(0, d.y))):
 				continue
 			var cost: int = dist[cur] + (1 if flying else int(terrain_info(nxt)["move_cost"]))
 			if not dist.has(nxt) or cost < dist[nxt]:
@@ -393,11 +400,12 @@ func friends_in_the_way(u: BattleUnit) -> Dictionary:
 
 
 ## Whether `a` has a clear line of fire to `b`: past walls and its own side,
-## or through the air.
+## or through the air. Indoors walls stop those shots too.
 func has_clear_shot(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
-	if a.is_flyer() or b.is_flyer():
+	var in_the_air := a.is_flyer() or b.is_flyer()
+	if in_the_air and not roofed:
 		return true
-	var friends := friends_in_the_way(a)
+	var friends := {} if in_the_air else friends_in_the_way(a)
 	for ca in a.cells_at(a_anchor):
 		for cb in b.cells():
 			if line_of_sight(ca, cb, friends):
@@ -419,7 +427,7 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> S
 	var melee := attacker.has_melee() and attacker.on_level_with(target) and units_adjacent(attacker, from, target)
 	if melee and target.has_melee():
 		return "melee"
-	if attacker.has_ranged() and not is_pinned(attacker, from):
+	if can_shoot_here(attacker) and not is_pinned(attacker, from):
 		if attacker.reaches(unit_distance(attacker, from, target)):
 			if attacker.is_indirect() or has_clear_shot(attacker, from, target):
 				# Next to somebody who can't fight back hand to hand: the better weapon.
@@ -437,17 +445,22 @@ func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
 	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.on_level_with(u) and units_adjacent(u, anchor, t))
 
 
+## Whether the unit has a ranged weapon that works on this field.
+func can_shoot_here(u: BattleUnit) -> bool:
+	return u.has_ranged() and not (roofed and u.is_indirect())
+
+
 ## Cells the unit's ranged weapon reaches from `from`, mapped to whether it
 ## also has a clear shot at them, which a pinned unit never has. Indirect
 ## weapons fire over everything.
 func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 	var out := {}
-	if not u.has_ranged():
+	if not can_shoot_here(u):
 		return out
 	var own := u.cells_at(from)
-	var friends := friends_in_the_way(u)
+	var friends := {} if u.is_flyer() else friends_in_the_way(u)
 	var pinned := is_pinned(u, from)
-	var over_everything := u.is_indirect() or u.is_flyer()
+	var over_everything := u.is_indirect() or (u.is_flyer() and not roofed)
 	var airborne := {}
 	for t in units:
 		if t.is_flyer() and are_enemies(u, t):
@@ -460,7 +473,8 @@ func cells_in_range(u: BattleUnit, from: Vector2i) -> Dictionary:
 			for mine in own:
 				best = minf(best, distance(mine, c))
 			if best > 0.0 and u.reaches(best):
-				out[c] = not pinned and (over_everything or airborne.has(c) or own.any(func(mine): return line_of_sight(mine, c, friends)))
+				out[c] = not pinned and (over_everything or (airborne.has(c) and not roofed)
+					or own.any(func(mine): return line_of_sight(mine, c, {} if airborne.has(c) else friends)))
 	return out
 
 

@@ -12,6 +12,8 @@ signal moved(ship: SpaceShip, path: Array[Vector3i], jumped: bool)
 ## `hit` has "shield" and "hull", the damage done to each, and the target's
 ## "shield_left" and "hull_left".
 signal fired(ship: SpaceShip, weapon: Dictionary, target: SpaceShip, hit: Dictionary)
+## `was_flag` is the target's flag() before.
+signal boarded(ship: SpaceShip, target: SpaceShip, won: bool, was_flag: String)
 
 var data: SpaceData
 var width: int = 20
@@ -24,6 +26,8 @@ var started := false
 var turn_team: String = Battle.TEAM_PLAYER
 var round_number: int = 1
 var rng := RandomNumberGenerator.new()
+## Picks names, apart from the dice of battle.
+var _name_dice := RandomNumberGenerator.new()
 
 var _next_id: int = 1
 
@@ -70,11 +74,13 @@ func add_ship(type: String, c: Vector2i, facing := -1, ship_name := "", fittings
 		s.team = team
 	s.facing = facing if facing >= 0 else (0 if s.team == Battle.TEAM_PLAYER else 4)
 	if ship_name == "":
-		# Several of a kind are told apart by number.
+		var taken := (ships + lost).map(func(o): return o.name)
+		s.name = ShipNames.pick("oathbreakers" if s.flag() == "oathbreakers" else type, taken, _name_dice)
+		# Those that nobody names are told apart by number.
 		var n := 1
-		while ships.any(func(o): return o.name == "%s %d" % [s.type_name(), n]):
+		while s.name == "" or taken.has(s.name):
+			s.name = "%s %d" % [s.type_name(), n]
 			n += 1
-		s.name = "%s %d" % [s.type_name(), n]
 	ships.append(s)
 	changed.emit()
 	return s
@@ -134,6 +140,8 @@ func end_turn() -> void:
 		return
 	for s in team_ships(turn_team):
 		s.slowed = 0
+	for s in ships:
+		s.hit_by.clear()
 	if turn_team == Battle.TEAM_PLAYER:
 		turn_team = Battle.TEAM_ENEMY
 	else:
@@ -143,13 +151,30 @@ func end_turn() -> void:
 	for s in team_ships(turn_team):
 		s.has_moved = false
 		s.has_fired = false
+		s.has_boarded = false
 		s.jump_rest = maxi(0, s.jump_rest - 1)
 		for i in s.reloading.size():
 			s.reloading[i] = maxi(0, s.reloading[i] - 1)
 		s.hull = mini(s.max_hull(), s.hull + s.regrow())
 		if shields_work(s, s.cell):
 			s.shield = mini(s.max_shield(), s.shield + s.recharge())
+		if s.spawns() != "":
+			_spawn(s)
 	changed.emit()
+
+
+## Counts down to a ship's next offspring, and launches it if there is room.
+func _spawn(s: SpaceShip) -> void:
+	s.spawn_rest = maxi(0, s.spawn_rest - 1)
+	if s.spawn_rest > 0:
+		return
+	for i in [0, 1, -1, 2, -2, 3, -3, 4]:
+		var facing := posmod(s.facing + i, 8)
+		var young := add_ship(s.spawns(), s.cell + SpaceShip.DIRECTIONS[facing], facing, "", [] as Array[String], s.team)
+		if young:
+			s.spawn_rest = s.spawn_cooldown()
+			event.emit("%s launches %s." % [_named(s), _named(young)])
+			return
 
 
 ## Whether it is this ship's turn to act.
@@ -158,14 +183,14 @@ func is_active(s: SpaceShip) -> bool:
 
 
 func can_move(s: SpaceShip) -> bool:
-	return is_active(s) and not s.has_moved and not s.has_fired
+	return is_active(s) and not s.has_moved and not s.has_fired and not s.has_boarded
 
 
 ## Whether the ship has nothing left to do this turn.
 func is_done(s: SpaceShip) -> bool:
 	if can_move(s):
 		return false
-	return not enemies_of(s).any(func(t): return can_fire(s, t))
+	return not enemies_of(s).any(func(t): return can_fire(s, t) or can_board(s, t))
 
 
 # --- Moving ------------------------------------------------------------------
@@ -204,7 +229,7 @@ func reachable(s: SpaceShip) -> Dictionary:
 				[Vector3i(at.x, at.y, posmod(at.z - 1, 8)), s.turn_cost()],
 			]
 			if is_passable(ahead) and not occupied.has(ahead):
-				next.append([Vector3i(ahead.x, ahead.y, at.z), int(terrain_info(ahead).get("move_cost", 1))])
+				next.append([Vector3i(ahead.x, ahead.y, at.z), 1 if s.lurks() else int(terrain_info(ahead).get("move_cost", 1))])
 			for n in next:
 				var total: int = cost + n[1]
 				if total <= budget and (not out.has(n[0]) or total < out[n[0]]["cost"]):
@@ -294,10 +319,39 @@ func expected_damage(s: SpaceShip, w: Dictionary, target: SpaceShip, from: Vecto
 			power *= data.rule("bow_factor")
 		"stern":
 			power *= data.rule("stern_factor")
-	power *= 1.0 - float(terrain_info(target.cell).get("cover", 0)) / 100.0
+	power *= 1.0 - cover_of(target) / 100.0
+	power *= 1.0 + s.line_bonus() * mini(_line_mates(s, from), int(data.rule("line_ships"))) / 100.0
+	if target.hit_by.any(func(id): return id != s.id):
+		power *= 1.0 + s.pack_bonus() / 100.0
+	if w["effect"] in ["torpedo", "craft"]:
+		power *= 1.0 - screen_over(target)
 	if not w.get("tracking", false):
 		power *= 1.0 - target.evasion() / 100.0
 	return maxf(1.0, power - target.armour())
+
+
+## Percent off the damage a ship takes, from what floats around it.
+func cover_of(s: SpaceShip) -> float:
+	var ground := terrain_info(s.cell)
+	if s.lurks() and terrain.get(s.cell, "") == "asteroids":
+		return data.rule("lurk_cover")
+	return float(ground.get("cover", 0))
+
+
+## Ships that would fight in line with this one if it were at a cell.
+func _line_mates(s: SpaceShip, at: Vector2i) -> int:
+	if s.line_bonus() == 0:
+		return 0
+	return team_ships(s.team).filter(func(o): return o != s and o.line_bonus() > 0 and _within(at, o.cell, data.rule("near"))).size()
+
+
+## Share of torpedoes, craft and boarders shot down on their way to a ship.
+func screen_over(target: SpaceShip) -> float:
+	var total := 0
+	for s in team_ships(target.team):
+		if s.screen() > 0 and _within(s.cell, target.cell, data.rule("near")):
+			total += s.screen()
+	return minf(total, data.rule("screen_most")) / 100.0
 
 
 ## "bow", "side" or "stern": what an attacker at a cell would hit.
@@ -360,6 +414,9 @@ func fire_mount(s: SpaceShip, mount: int, target: SpaceShip) -> bool:
 	s.has_fired = true
 	s.reloading[mount] = 1 + int(w.get("reload", 0))
 	target.slowed = maxi(target.slowed, int(w.get("slows", 0)))
+	target.corroded += int(w.get("corrodes", 0))
+	if not target.hit_by.has(s.id):
+		target.hit_by.append(s.id)
 	var arms: String = w["name"] if w["effect"] == "craft" else String(w["name"]).to_lower()
 	var text := "%s hits %s with its %s: " % [_named(s), _named(target), arms]
 	if soaked > 0:
@@ -382,13 +439,141 @@ func fire_mount(s: SpaceShip, mount: int, target: SpaceShip) -> bool:
 	return true
 
 
+# --- Boarding ----------------------------------------------------------------
+
+## Whether a ship could send boarders from a cell. Drop pods and Stormcraft go
+## further than boarding craft, and through shields.
+func boarders_reach(s: SpaceShip, from: Vector2i, target: SpaceShip) -> bool:
+	return target.can_be_boarded() and boarders_sent(s, from, target) > 0
+
+
+## Whether boarding craft can cross from a cell: they need the shields down.
+func breach_open(from: Vector2i, target: SpaceShip) -> bool:
+	return target.shield == 0 and _within(from, target.cell, data.rule("board_range")) and has_clear_shot(from, target.cell)
+
+
+## Stormcraft a ship has that haven't flown lately.
+func stormcraft_ready(s: SpaceShip) -> int:
+	var mount := s.craft_mount()
+	return s.fittings.count(Ship.STORMCRAFT_BAY) if mount >= 0 and s.ready_to_fire(mount) else 0
+
+
+func can_board(s: SpaceShip, target: SpaceShip) -> bool:
+	return is_active(s) and not s.has_boarded and target.team != s.team and target.is_alive() and boarders_reach(s, s.cell, target)
+
+
+## The most squads a ship can send across: all it has or, where boarding craft
+## can't go, as many as its pods and Stormcraft carry.
+func boarders_sent(s: SpaceShip, from: Vector2i, target: SpaceShip) -> int:
+	if s.troops == 0:
+		return 0
+	if breach_open(from, target):
+		return s.troops
+	if _within(from, target.cell, data.rule("pod_range")) and has_clear_shot(from, target.cell):
+		return mini(s.troops, s.pods() + stormcraft_ready(s))
+	return 0
+
+
+## How strongly a ship is held, in squads. Damage thins its crew.
+func defence_of(target: SpaceShip) -> float:
+	return (target.crew + target.troops) * (0.5 + 0.5 * target.hull / target.max_hull())
+
+
+## Chance that all the boarders a ship can send from a cell take a target.
+func boarding_odds(s: SpaceShip, from: Vector2i, target: SpaceShip) -> float:
+	return _odds(_weight(boarders_sent(s, from, target), stormcraft_ready(s)) * (1.0 - screen_over(target)), defence_of(target))
+
+
+## What squads and the Stormcraft with them are worth together, in squads.
+func _weight(squads: int, craft: int) -> float:
+	return squads + craft * data.rule("craft_worth")
+
+
+static func _odds(boarders: float, defence: float) -> float:
+	return clampf(boarders * boarders / (boarders * boarders + defence * defence), 0.05, 0.95)
+
+
+## Sends boarders off, all that can go unless told otherwise. Gives {"squads",
+## "craft": the Stormcraft with them, "arriving": the share of them that gets
+## past the target's screen}, or nothing if they can't go. settle_boarding()
+## must follow.
+func launch_boarders(s: SpaceShip, target: SpaceShip, squads := -1, craft := -1) -> Dictionary:
+	if not can_board(s, target) or squads == 0:
+		return {}
+	var most := boarders_sent(s, s.cell, target)
+	squads = most if squads < 0 else mini(squads, most)
+	craft = stormcraft_ready(s) if craft < 0 else mini(craft, stormcraft_ready(s))
+	var force := {"squads": squads, "craft": craft, "arriving": 1.0 - screen_over(target)}
+	s.has_boarded = true
+	s.troops -= squads
+	if craft > 0:
+		var mount := s.craft_mount()
+		s.reloading[mount] = 1 + int(s.weapons[mount].get("reload", 0))
+	event.emit("%s sends %d %s%s to board %s." % [_named(s), squads, "squad" if squads == 1 else "squads",
+		" and %d Stormcraft" % craft if craft > 0 else "", _named(target)])
+	if force["arriving"] < 1.0:
+		event.emit("Its escorts shoot down %d%% of them." % roundi((1.0 - force["arriving"]) * 100.0))
+	return force
+
+
+## Boards a ship and lets chance decide the fight.
+func board(s: SpaceShip, target: SpaceShip) -> bool:
+	var force := launch_boarders(s, target)
+	if force.is_empty():
+		return false
+	var boarders: float = _weight(force["squads"], force["craft"]) * force["arriving"]
+	var defence := defence_of(target)
+	var won := rng.randf() < _odds(boarders, defence)
+	var toll := 0.6 * rng.randf_range(0.6, 1.2) * (defence / boarders if won else boarders / defence)
+	settle_boarding(s, target, won, (force["squads"] * force["arriving"] if won else float(target.crew + target.troops)) * clampf(1.0 - toll, 0.15, 1.0))
+	return true
+
+
+## Ends a boarding. `left` is what remains of the winners, in squads. A ship
+## that is taken changes sides, and can act from its new owner's next turn. An
+## alien ship is destroyed instead, and the boarders return.
+func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float) -> void:
+	var remain := maxi(1, roundi(left))
+	var was_flag := target.flag()
+	if won and not target.can_be_taken():
+		s.troops += remain
+		s.kills += 1
+		target.hull = 0
+		event.emit("[b]%s is destroyed from within.[/b] The boarders return." % _named(target))
+		boarded.emit(s, target, true, was_flag)
+		_lose(target)
+	elif won:
+		event.emit("[b]%s is taken![/b] The boarders stay on as its crew." % _named(target))
+		s.kills += 1
+		target.captor = s.flag()
+		target.team = s.team
+		target.crew = remain
+		target.troops = 0
+		target.shield = 0
+		target.slowed = 0
+		target.has_moved = true
+		target.has_fired = true
+		target.has_boarded = true
+		for i in target.reloading.size():
+			target.reloading[i] = maxi(1, target.reloading[i])
+		boarded.emit(s, target, true, was_flag)
+	else:
+		event.emit("%s fights the boarders off." % _named(target))
+		target.troops = mini(target.troops, remain)
+		target.crew = remain - target.troops
+		boarded.emit(s, target, false, was_flag)
+	if winner() != "":
+		event.emit("[b]The battle is over.[/b]")
+	changed.emit()
+
+
 func _lose(s: SpaceShip) -> void:
 	ships.erase(s)
 	lost.append(s)
 
 
 func _named(s: SpaceShip) -> String:
-	return "[color=#%s]%s[/color]" % [SpaceData.colour_of_side(s.side).lightened(0.25).to_html(false), s.name]
+	return "[color=#%s]%s[/color]" % [SpaceData.colour_of_side(s.flag()).lightened(0.25).to_html(false), s.name]
 
 
 # --- Layouts -----------------------------------------------------------------

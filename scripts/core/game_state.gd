@@ -38,7 +38,7 @@ const NOVITIATE_EXTRA_MONTHS := 24
 const CANDIDATE_POOL_CAP := 60
 const TRIAL_YIELD := [1.5, 1.0, 0.5]
 
-## Capital ships the Navy lets an order have, and what each one over that
+## Commanderies the Navy lets an order have, and what each one over that
 ## costs in its opinion every month.
 const NAVY_TOLERATES_CAPITALS := 1
 const NAVY_UNEASE_PER_CAPITAL := 0.5
@@ -138,19 +138,21 @@ func _create_starting_fleet(strength: CampaignSettings.Strength) -> void:
 
 ## A ship ready for service.
 func _new_ship(world_id: String) -> Ship:
-	var ship := _design_ship(world_id)
+	var ship := _design_ship(world_id, Ship.CRUISER)
 	order.ships.append(ship)
 	return ship
 
 
 ## A ship that is not part of the fleet yet.
-func _design_ship(world_id: String) -> Ship:
+func _design_ship(world_id: String, hull: String) -> Ship:
 	var ship := Ship.new()
 	ship.id = _next_ship_id
 	_next_ship_id += 1
-	ship.name = Ship.NAMES[(ship.id - 1) % Ship.NAMES.size()]
-	if ship.id > Ship.NAMES.size():
-		ship.name += " %s" % ["II", "III", "IV", "V"][mini(floori((ship.id - 1) / float(Ship.NAMES.size())) - 1, 3)]
+	ship.hull = hull
+	# Its own dice, so that a name never changes what else happens.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([rng.seed, ship.id])
+	ship.name = ShipNames.pick(hull, (order.ships + order.shipyard).map(func(s): return s.name), dice)
 	ship.location = world_id
 	return ship
 
@@ -518,8 +520,7 @@ func build_ship(fittings: Array[String] = [], hull := Ship.CRUISER) -> Ship:
 
 
 func _lay_down(fittings: Array[String], hull := Ship.CRUISER) -> Ship:
-	var ship := _design_ship(order.home_world)
-	ship.hull = hull
+	var ship := _design_ship(order.home_world, hull)
 	ship.fittings = fittings.duplicate()
 	ship.yard_months = ship_cost(fittings, hull)["months"]
 	order.shipyard.append(ship)

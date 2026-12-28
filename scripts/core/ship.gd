@@ -3,7 +3,8 @@ extends RefCounted
 ## A ship of the order's fleet. Ships move between worlds; cohorts only travel
 ## aboard them, loading and unloading where a ship is in orbit.
 
-const CORVETTE := "corvette"
+## Saves know the frigate and the Commandery by their old names.
+const FRIGATE := "corvette"
 const CRUISER := "cruiser"
 const CAPITAL := "capital"
 ## The types of ship. "capacity" is in warriors: a regular cohort is 60, the
@@ -12,8 +13,8 @@ const CAPITAL := "capital"
 ## counts on lanes without gates. "length" is how long it is drawn, next to a
 ## cruiser.
 const HULLS := {
-	CORVETTE: {
-		"name": "Corvette", "credits": 300, "materiel": 50, "months": 3,
+	FRIGATE: {
+		"name": "Frigate", "credits": 300, "materiel": 50, "months": 3,
 		"capacity": 60, "slots": 1, "speed": 2.0, "length": 0.75,
 		"about": "Small and quick. Crosses drive lanes in half the time, but has no room for the First Cohort.",
 	},
@@ -23,9 +24,9 @@ const HULLS := {
 		"about": "The order's workhorse, for two regular cohorts or the First Cohort.",
 	},
 	CAPITAL: {
-		"name": "Capital ship", "credits": 1400, "materiel": 260, "months": 12,
+		"name": "Commandery", "credits": 1400, "materiel": 260, "months": 12,
 		"capacity": 240, "slots": 5, "speed": 0.7, "length": 1.35,
-		"about": "Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
+		"about": "The order's battleship. Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
 	},
 }
 ## Extra warriors each stowage bay carries: one regular cohort.
@@ -49,19 +50,13 @@ const FITTINGS := {
 	},
 	DROP_PODS: {
 		"name": "Drop pods", "credits": 250, "materiel": 60, "months": 2,
-		"about": "In each battle, 3 squads from cohorts aboard can land anywhere on the map.",
+		"about": "In each battle, 3 squads from cohorts aboard can land anywhere on the map, or board a ship from further away.",
 	},
 	STORMCRAFT_BAY: {
 		"name": "Stormcraft bay", "credits": 400, "materiel": 120, "months": 3,
 		"about": "A Stormcraft joins each battle fought by cohorts aboard. If it is shot down, the bay is lost with it.",
 	},
 }
-
-const NAMES := [
-	"Long Watch", "Ashen Vow", "Steadfast", "Unbowed", "Ember Tide",
-	"Grey Wake", "Last Light", "Patience", "Far Herald", "Seventh Dawn",
-	"Quiet Blade", "Cold Mercy", "Iron Answer", "Lantern", "Old Promise",
-]
 
 var id: int = 0
 var name: String = ""
