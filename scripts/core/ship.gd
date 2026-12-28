@@ -3,9 +3,9 @@ extends RefCounted
 ## A ship of the order's fleet. Ships move between worlds; cohorts only travel
 ## aboard them, loading and unloading where a ship is in orbit.
 
-const CORVETTE := "corvette"
+## Saves know the frigate and the Commandery by their old names.
+const FRIGATE := "corvette"
 const CRUISER := "cruiser"
-## The Commandery. Saves know it by its old name.
 const CAPITAL := "capital"
 ## The types of ship. "capacity" is in warriors: a regular cohort is 60, the
 ## First Cohort 120. "slots" is how many fittings it has room for; the same
@@ -13,8 +13,8 @@ const CAPITAL := "capital"
 ## counts on lanes without gates. "length" is how long it is drawn, next to a
 ## cruiser.
 const HULLS := {
-	CORVETTE: {
-		"name": "Corvette", "credits": 300, "materiel": 50, "months": 3,
+	FRIGATE: {
+		"name": "Frigate", "credits": 300, "materiel": 50, "months": 3,
 		"capacity": 60, "slots": 1, "speed": 2.0, "length": 0.75,
 		"about": "Small and quick. Crosses drive lanes in half the time, but has no room for the First Cohort.",
 	},

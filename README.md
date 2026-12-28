@@ -95,11 +95,11 @@ On the Fleet page. **Ships** lists the fleet, where a selected ship can be refit
 or decommissioned; **Order a new ship** designs one from scratch. A new ship joins the
 fleet at home when it is done.
 
-- **Types:** a corvette, a cruiser or a Commandery. The type can't be changed later.
+- **Types:** a frigate, a cruiser or a Commandery. The type can't be changed later.
 
   | Type | Carries | Fittings | Bare hull | Drive lanes |
   | --- | --- | --- | --- | --- |
-  | Corvette | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
+  | Frigate | 60 (one cohort) | 1 | 300 credits, 50 materiel, 3 months | 1 month |
   | Cruiser | 120 | 3 | 600 credits, 100 materiel, 6 months | 2 months |
   | Commandery | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
 
@@ -118,7 +118,7 @@ fleet at home when it is done.
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
 - **Names** are picked at random, and no two ships of the fleet share one:
-  corvettes are named after small lights and quiet things, cruisers after vows and
+  frigates are named after small lights and quiet things, cruisers after vows and
   virtues, Commanderies after strongholds and the worlds they guard. Other factions
   have styles of their own in the fleet sandbox. All the lists are in
   `data/ship_names.json`, where `{world}` stands for any world of the sector.
@@ -174,17 +174,17 @@ They are not part of the campaign yet.
 
   | Class | Order | Navy | Gatewrights | Raiders |
   | --- | --- | --- | --- | --- |
-  | Corvette | Corvette | Navy corvette | Toll cutter | Raider cutter |
+  | Frigate | Frigate | Navy frigate | Toll cutter | Raider cutter |
   | Cruiser | Cruiser | Navy cruiser | Anchor ship | Raider hulk |
   | Battleship | Commandery | Navy battleship | | |
   | Dreadnought | | Dreadnought | | |
 
 - **The Order:** few guns for its size, but it boards. A ship whose squads are
   away is easier to take. Order ships placed as enemies are Oathbreakers.
-- **Concord Navy:** the greatest naval power in the Reach, with corvettes,
+- **Concord Navy:** the greatest naval power in the Reach, with frigates,
   cruisers, battleships, and dreadnoughts built around a cannon as long as the
   ship. Its ships fight in line: each does 15% more damage for every other Navy
-  ship within 2 cells, up to 30%. Corvettes and cruisers screen friends within 2
+  ship within 2 cells, up to 30%. Frigates and cruisers screen friends within 2
   cells from torpedoes, Stormcraft and boarders.
 - **Gatewrights:** toll cutters, whose tethers slow a ship in its next turn, and
   anchor ships, in whose field no enemy can jump.

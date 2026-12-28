@@ -347,21 +347,21 @@ func test_ship_designs_have_limits() -> void:
 
 func test_ship_types_differ() -> void:
 	var gs := rich_state()
-	check(gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS], Ship.CORVETTE) == null, "a corvette has one slot")
-	var corvette := gs.build_ship([], Ship.CORVETTE)
+	check(gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS], Ship.FRIGATE) == null, "a frigate has one slot")
+	var frigate := gs.build_ship([], Ship.FRIGATE)
 	var capital := gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS], Ship.CAPITAL)
-	check(corvette != null and capital != null, "a Commandery has five")
+	check(frigate != null and capital != null, "a Commandery has five")
 	check(gs.order.credits == 10000 - 300 - 1400 - 5 * 250, "each type has its price")
-	check(corvette.yard_months == 3 and capital.yard_months == 12 + 5 * 2, "and its building time")
+	check(frigate.yard_months == 3 and capital.yard_months == 12 + 5 * 2, "and its building time")
 	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
-	check(copy.order.shipyard[0].hull == Ship.CORVETTE and copy.order.shipyard[1].hull == Ship.CAPITAL, "a save keeps the types")
+	check(copy.order.shipyard[0].hull == Ship.FRIGATE and copy.order.shipyard[1].hull == Ship.CAPITAL, "a save keeps the types")
 	var old := gs.order.ships[0].to_dict()
 	old.erase("hull")
 	check(Ship.from_dict(old).hull == Ship.CRUISER, "ships from older saves are cruisers")
 
 	var ship := gs.order.ships[0]
-	ship.hull = Ship.CORVETTE
-	check(not gs.load_cohort(gs.order.cohort(1), ship) and gs.load_cohort(gs.order.cohort(2), ship), "a corvette carries one regular cohort")
+	ship.hull = Ship.FRIGATE
+	check(not gs.load_cohort(gs.order.cohort(1), ship) and gs.load_cohort(gs.order.cohort(2), ship), "a frigate carries one regular cohort")
 	check(not gs.load_cohort(gs.order.cohort(3), ship), "and no more")
 
 
@@ -373,7 +373,7 @@ func test_ship_types_travel_at_their_own_speed() -> void:
 		ship.hull = hull
 		months[hull] = gs.plan_journey(ship, "orrin")["months"]
 		check(gs.plan_journey(ship, "kessaly")["months"] == 1, "a gate takes any ship through in a month")
-	check(months == {Ship.CORVETTE: 1, Ship.CRUISER: 2, Ship.CAPITAL: 3}, "drive lanes take a small ship less time")
+	check(months == {Ship.FRIGATE: 1, Ship.CRUISER: 2, Ship.CAPITAL: 3}, "drive lanes take a small ship less time")
 	var slow := gs.order.ships[0]
 	gs.move_ship(slow, "orrin")
 	gs.end_turn()

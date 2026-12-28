@@ -32,7 +32,7 @@ static func build(preset: String) -> SpaceBattle:
 			scatter(b, 23)
 			b.add_ship("cruiser", Vector2i(3, 8), 0, "", tubes)
 			for y in [5, 11]:
-				b.add_ship("navy_corvette", Vector2i(3, y))
+				b.add_ship("navy_frigate", Vector2i(3, y))
 			for y in [3, 13]:
 				b.add_ship("bloom_seed", Vector2i(15, y))
 			for y in [6, 10]:
@@ -66,7 +66,7 @@ static func build(preset: String) -> SpaceBattle:
 			b.add_ship("corvette", Vector2i(4, 10))
 			b.add_ship("navy_battleship", Vector2i(2, 6))
 			for y in [3, 12]:
-				b.add_ship("navy_corvette", Vector2i(4, y))
+				b.add_ship("navy_frigate", Vector2i(4, y))
 			_add_foe(b, "capital", Vector2i(18, 8), tubes)
 			_add_foe(b, "cruiser", Vector2i(17, 5), craft)
 			_add_foe(b, "cruiser", Vector2i(17, 11))
@@ -82,7 +82,7 @@ static func build(preset: String) -> SpaceBattle:
 				b.add_ship("corvette", Vector2i(4, y))
 			_add_foe(b, "navy_dreadnought", Vector2i(18, 8))
 			for y in [5, 11]:
-				_add_foe(b, "navy_corvette", Vector2i(16, y))
+				_add_foe(b, "navy_frigate", Vector2i(16, y))
 	return b
 
 
