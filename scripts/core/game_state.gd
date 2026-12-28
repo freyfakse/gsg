@@ -18,10 +18,6 @@ const TITHE_AT_FULL_STANDING := 900
 const UPKEEP_PER_WARRIOR := 1.0
 const UPKEEP_PER_NOVICE := 0.5
 const RAISE_COHORT_COST := 400
-const SHIP_COST := 600
-const SHIP_MATERIEL := 100
-## Months to build a standard hull. Fittings (see Ship.FITTINGS) add to it.
-const SHIP_MONTHS := 6
 ## Share of a ship's or a weapon's materiel won back when it is broken up.
 const SALVAGE_SHARE := 0.5
 const MATERIEL_FROM_FORGES := 10
@@ -260,10 +256,10 @@ func _restore_route(ship: Ship) -> void:
 	var whole := ship.route.size() > 1
 	for i in ship.route.size() - 1:
 		whole = whole and not sector.lane_between(ship.route[i], ship.route[i + 1]).is_empty()
-	if whole and sector.route_months(ship.route) == ship.travel_total:
+	if whole and sector.route_months(ship.route, ship.speed()) == ship.travel_total:
 		return
-	ship.route = sector.route(ship.location, ship.destination)
-	ship.travel_total = sector.route_months(ship.route)
+	ship.route = sector.route(ship.location, ship.destination, ship.speed())
+	ship.travel_total = sector.route_months(ship.route, ship.speed())
 	ship.months_to_arrive = clampi(ship.months_to_arrive, 1, ship.travel_total)
 
 
@@ -294,17 +290,18 @@ func log_event(text: String) -> void:
 ## is on, whichever is quicker.
 func plan_journey(ship: Ship, destination: String) -> Dictionary:
 	var options: Array[Dictionary] = []
+	var speed := ship.speed()
 	if not ship.is_travelling():
-		options.append(_journey(sector.route(ship.location, destination), 0))
+		options.append(_journey(sector.route(ship.location, destination, speed), 0, speed))
 	else:
-		var at := sector.place_on_route(ship.route, ship.months_travelled())
+		var at := sector.place_on_route(ship.route, ship.months_travelled(), speed)
 		var done := int(at["done"])
 		var left: int = at["months"] - done
 		if done == 0:
-			options.append(_journey(sector.route(at["from"], destination), 0))
+			options.append(_journey(sector.route(at["from"], destination, speed), 0, speed))
 		else:
-			options.append(_journey(_through(at["from"], sector.route(at["to"], destination)), done))
-			options.append(_journey(_through(at["to"], sector.route(at["from"], destination)), left))
+			options.append(_journey(_through(at["from"], sector.route(at["to"], destination, speed)), done, speed))
+			options.append(_journey(_through(at["to"], sector.route(at["from"], destination, speed)), left, speed))
 	var best := {}
 	for option in options:
 		if not option.is_empty() and (best.is_empty() or option["months"] < best["months"]):
@@ -320,10 +317,10 @@ func _through(first: String, rest: Array[String]) -> Array[String]:
 	return out
 
 
-func _journey(route: Array[String], travelled: int) -> Dictionary:
+func _journey(route: Array[String], travelled: int, speed: float) -> Dictionary:
 	if route.is_empty():
 		return {}
-	return {"route": route, "travelled": travelled, "months": sector.route_months(route) - travelled}
+	return {"route": route, "travelled": travelled, "months": sector.route_months(route, speed) - travelled}
 
 
 ## Send a ship to another world, or change where it is going. Returns the
@@ -461,11 +458,10 @@ func ships_at(world_id: String) -> Array[Ship]:
 
 
 ## Price and building time of a new ship: {"credits", "materiel", "months"}.
-func ship_cost(fittings: Array[String]) -> Dictionary:
+func ship_cost(fittings: Array[String], hull := Ship.CRUISER) -> Dictionary:
 	var cost := _fittings_cost(fittings)
-	cost["credits"] += SHIP_COST
-	cost["materiel"] += SHIP_MATERIEL
-	cost["months"] += SHIP_MONTHS
+	for key in cost:
+		cost[key] += Ship.HULLS[hull][key]
 	return cost
 
 
@@ -488,9 +484,10 @@ func _fittings_cost(fittings: Array[String]) -> Dictionary:
 	return cost
 
 
-func _yard_problem(fittings: Array[String], cost: Dictionary) -> String:
-	if fittings.size() > Ship.SLOTS:
-		return "A ship has room for %d fittings." % Ship.SLOTS
+func _yard_problem(hull: String, fittings: Array[String], cost: Dictionary) -> String:
+	var slots: int = Ship.HULLS[hull]["slots"]
+	if fittings.size() > slots:
+		return "A %s has room for %d fitting%s." % [String(Ship.HULLS[hull]["name"]).to_lower(), slots, "" if slots == 1 else "s"]
 	if order.credits < cost["credits"]:
 		return "Not enough credits."
 	if order.materiel < cost["materiel"]:
@@ -499,27 +496,28 @@ func _yard_problem(fittings: Array[String], cost: Dictionary) -> String:
 
 
 ## Why a ship like this can't be built, or "" if it can.
-func build_problem(fittings: Array[String]) -> String:
-	return _yard_problem(fittings, ship_cost(fittings))
+func build_problem(fittings: Array[String], hull := Ship.CRUISER) -> String:
+	return _yard_problem(hull, fittings, ship_cost(fittings, hull))
 
 
 ## Starts building a ship at home. It joins the fleet when the yard is done.
-func build_ship(fittings: Array[String] = []) -> Ship:
-	if build_problem(fittings) != "":
+func build_ship(fittings: Array[String] = [], hull := Ship.CRUISER) -> Ship:
+	if build_problem(fittings, hull) != "":
 		return null
-	var cost := ship_cost(fittings)
+	var cost := ship_cost(fittings, hull)
 	order.credits -= cost["credits"]
 	order.materiel -= cost["materiel"]
-	var ship := _lay_down(fittings)
-	log_event("Work begins on the %s at %s (%d months)." % [ship.name, sector.get_world(order.home_world).name, ship.yard_months])
+	var ship := _lay_down(fittings, hull)
+	log_event("Work begins on the %s, a %s, at %s (%d months)." % [ship.name, ship.hull_name().to_lower(), sector.get_world(order.home_world).name, ship.yard_months])
 	changed.emit()
 	return ship
 
 
-func _lay_down(fittings: Array[String]) -> Ship:
+func _lay_down(fittings: Array[String], hull := Ship.CRUISER) -> Ship:
 	var ship := _design_ship(order.home_world)
+	ship.hull = hull
 	ship.fittings = fittings.duplicate()
-	ship.yard_months = ship_cost(fittings)["months"]
+	ship.yard_months = ship_cost(fittings, hull)["months"]
 	order.shipyard.append(ship)
 	return ship
 
@@ -540,7 +538,7 @@ func refit_problem(ship: Ship, fittings: Array[String]) -> String:
 		return problem
 	if Ship.describe(fittings) == ship.fittings_text():
 		return "Nothing to change."
-	return _yard_problem(fittings, refit_cost(ship, fittings))
+	return _yard_problem(ship.hull, fittings, refit_cost(ship, fittings))
 
 
 ## Takes a ship out of the fleet and into the yard until its refit is done.
@@ -562,7 +560,7 @@ func refit_ship(ship: Ship, fittings: Array[String]) -> bool:
 
 ## Materiel won back by breaking a ship up.
 func salvage_value(ship: Ship) -> int:
-	return roundi(ship_cost(ship.fittings)["materiel"] * SALVAGE_SHARE)
+	return roundi(ship_cost(ship.fittings, ship.hull)["materiel"] * SALVAGE_SHARE)
 
 
 ## Takes a ship out of the fleet for good. Like refits, it is done at home.
@@ -577,7 +575,7 @@ func decommission_ship(ship: Ship) -> bool:
 
 
 func raise_cohort_cost() -> int:
-	return RAISE_COHORT_COST + (SHIP_COST if order.base == CampaignSettings.Base.FLEET else 0)
+	return RAISE_COHORT_COST + (int(Ship.HULLS[Ship.CRUISER]["credits"]) if order.base == CampaignSettings.Base.FLEET else 0)
 
 
 ## Bond up to `count` candidates with Vael cultures. Returns how many survived.
@@ -629,7 +627,7 @@ func raise_cohort() -> Cohort:
 	order.cohorts.sort_custom(func(a, b): return a.number < b.number)
 	var text := "The %s is raised." % c.display_name()
 	if order.base == CampaignSettings.Base.FLEET:
-		order.credits -= SHIP_COST
+		order.credits -= int(Ship.HULLS[Ship.CRUISER]["credits"])
 		var ship := _lay_down([])
 		text += " Work begins on the %s to carry it (%d months)." % [ship.name, ship.yard_months]
 	if order.cohorts.size() > SIZE_CAP_COHORTS:

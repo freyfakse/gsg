@@ -220,7 +220,9 @@ func _draw_lane(lane: Dictionary, font: Font) -> void:
 			draw_circle(a + along * at, 1.3, LANE_DRIVE)
 			at += 9.0
 	# The travel time, on a dark plate so the lane doesn't run through it.
-	var text := "%d mo" % state.sector.lane_months(lane)
+	# If a ship is selected, that is how long it would take.
+	var ship := active_ship()
+	var text := "%d mo" % state.sector.lane_months(lane, ship.speed() if ship else 1.0)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	var mid := (a + b) / 2.0
 	var plate := StyleBoxFlat.new()
@@ -273,7 +275,7 @@ func _draw_move_preview(font: Font) -> void:
 	var plan := state.plan_journey(ship, _hover_world)
 	if plan.is_empty():
 		return
-	var line := _route_points(plan["route"], plan["travelled"])
+	var line := _route_points(plan["route"], plan["travelled"], ship.speed())
 	for i in line.size() - 1:
 		draw_dashed_line(line[i], line[i + 1], Color(1, 1, 1, 0.7), 2.0, 6.0)
 	var months: int = plan["months"]
@@ -283,12 +285,12 @@ func _draw_move_preview(font: Font) -> void:
 
 
 ## What is left of a route after so many months, as points on the screen.
-func _route_points(route: Array[String], months: float) -> PackedVector2Array:
+func _route_points(route: Array[String], months: float, speed: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	var sector := state.sector
 	if route.size() == 1:
 		return points
-	var at := sector.place_on_route(route, months)
+	var at := sector.place_on_route(route, months, speed)
 	var from := _to_screen(sector.get_world(at["from"]).position)
 	var to := _to_screen(sector.get_world(at["to"]).position)
 	points.append(from.lerp(to, at["done"] / at["months"]))
@@ -368,7 +370,8 @@ func _draw_cohort_marker(c: Cohort, top_left: Vector2, font: Font) -> void:
 ## A ship in the order's colours, with a small banner over it for each cohort
 ## aboard.
 func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, under_way: bool) -> void:
-	var half := SHIP_LENGTH / 2.0
+	var length: float = SHIP_LENGTH * Ship.HULLS[ship.hull]["length"]
+	var half := length / 2.0
 	if ship.id == selected_ship or (selected_ship == 0 and active_ship() == ship):
 		draw_circle(centre, half + 5, Color(1, 1, 1, 0.10))
 		draw_arc(centre, half + 5, 0, TAU, 32, Color.WHITE, 1.5, true)
@@ -379,7 +382,7 @@ func _draw_ship(ship: Ship, centre: Vector2, facing: Vector2, under_way: bool) -
 			draw_circle(centre - f * (half + i * 5.0), 3.4 - i * 0.2, Color(ENGINE, 0.42 * (1.0 - i / 14.0) * flicker))
 	draw_circle(centre - f * half * 0.95, 4.0 if under_way else 2.4, Color(ENGINE, 0.8 * flicker))
 	# Drawn at twice the size, since turning it blurs it.
-	var tex := Sprites.ship("cruiser", int(SHIP_LENGTH), state.order.colour)
+	var tex := Sprites.ship(ship.hull, roundi(length), state.order.colour)
 	draw_set_transform(centre, facing.angle(), Vector2(0.5, 0.5))
 	draw_texture(tex, -tex.get_size() / 2.0)
 	draw_set_transform(Vector2.ZERO)
@@ -395,16 +398,16 @@ func _draw_travelling_ship(ship: Ship, font: Font) -> void:
 	# A ship passing a world is drawn a little way out on its next lane, clear of
 	# the world it can still turn off at.
 	var travelled := float(ship.months_travelled())
-	var lane := state.sector.place_on_route(ship.route, travelled)
+	var lane := state.sector.place_on_route(ship.route, travelled, ship.speed())
 	if lane["done"] == 0.0:
 		travelled += 0.42 * lane["months"]
-	var ahead := _route_points(ship.route, travelled)
+	var ahead := _route_points(ship.route, travelled, ship.speed())
 	var at := ahead[0]
 	draw_line(_to_screen(state.sector.get_world(lane["from"]).position), at, Color(state.order.colour, 0.35), 2.0, true)
 	for i in ahead.size() - 1:
 		draw_dashed_line(ahead[i], ahead[i + 1], Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
 	_draw_ship(ship, at, ahead[1] - at, true)
-	_label(font, at + Vector2(0, -SHIP_LENGTH / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
+	_label(font, at + Vector2(0, -SHIP_LENGTH * Ship.HULLS[ship.hull]["length"] / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
 
 
 func _gui_input(event: InputEvent) -> void:

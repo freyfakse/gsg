@@ -299,7 +299,7 @@ func test_fleet_orders_have_a_ship_per_cohort() -> void:
 	gs.order.credits = 5000
 	gs.raise_cohort()
 	check(gs.order.shipyard.size() == 1, "a new cohort's ship is laid down")
-	for i in GameState.SHIP_MONTHS:
+	for i in Ship.HULLS[Ship.CRUISER]["months"]:
 		gs.end_turn()
 	check(gs.order.ships.size() == gs.order.cohorts.size(), "and joins the fleet when it is built")
 
@@ -343,6 +343,46 @@ func test_ship_designs_have_limits() -> void:
 	gs.order.materiel = 100
 	check(gs.build_ship([tubes]) == null and gs.order.credits == 10000, "a ship nobody can pay for isn't started")
 	check(gs.build_ship() != null, "a bare hull is cheaper")
+
+
+func test_ship_types_differ() -> void:
+	var gs := rich_state()
+	check(gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS], Ship.CORVETTE) == null, "a corvette has one slot")
+	var corvette := gs.build_ship([], Ship.CORVETTE)
+	var capital := gs.build_ship([Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS, Ship.DROP_PODS], Ship.CAPITAL)
+	check(corvette != null and capital != null, "a capital ship has five")
+	check(gs.order.credits == 10000 - 300 - 1400 - 5 * 250, "each type has its price")
+	check(corvette.yard_months == 3 and capital.yard_months == 12 + 5 * 2, "and its building time")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.shipyard[0].hull == Ship.CORVETTE and copy.order.shipyard[1].hull == Ship.CAPITAL, "a save keeps the types")
+	var old := gs.order.ships[0].to_dict()
+	old.erase("hull")
+	check(Ship.from_dict(old).hull == Ship.CRUISER, "ships from older saves are cruisers")
+
+	var ship := gs.order.ships[0]
+	ship.hull = Ship.CORVETTE
+	check(not gs.load_cohort(gs.order.cohort(1), ship) and gs.load_cohort(gs.order.cohort(2), ship), "a corvette carries one regular cohort")
+	check(not gs.load_cohort(gs.order.cohort(3), ship), "and no more")
+
+
+func test_ship_types_travel_at_their_own_speed() -> void:
+	var gs := make_state("Full Charter (easy)")
+	var months := {}
+	for hull in Ship.HULLS:
+		var ship := gs.order.ships[0]
+		ship.hull = hull
+		months[hull] = gs.plan_journey(ship, "orrin")["months"]
+		check(gs.plan_journey(ship, "kessaly")["months"] == 1, "a gate takes any ship through in a month")
+	check(months == {Ship.CORVETTE: 1, Ship.CRUISER: 2, Ship.CAPITAL: 3}, "drive lanes take a small ship less time")
+	var slow := gs.order.ships[0]
+	gs.move_ship(slow, "orrin")
+	gs.end_turn()
+	gs.end_turn()
+	check(gs.plan_journey(slow, "halveth")["months"] == 2, "turning back takes a slow ship as long as it has flown")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.order.ships[0].months_to_arrive == 1 and copy.order.ships[0].travel_total == 3, "a save keeps its progress")
+	gs.end_turn()
+	check(slow.location == "orrin" and not slow.is_travelling(), "and it arrives on time")
 
 
 func test_extra_stowage_carries_another_cohort() -> void:
