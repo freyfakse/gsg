@@ -52,6 +52,13 @@ static func side_ids() -> Array:
 		return not load_default().ship_ids_for_side(side).is_empty())
 
 
+## How big a type of ship is, such as "Cruiser class". Empty for alien ships,
+## and for those whose name says it already.
+func class_text(type: String) -> String:
+	var size: String = ships[type].get("class", "")
+	return "" if size == "" or String(ships[type]["name"]).to_lower().contains(size.to_lower()) else size + " class"
+
+
 ## The team a side fights for unless told otherwise.
 static func team_of_side(side: String) -> String:
 	if load_default().sides.has(side):

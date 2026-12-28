@@ -169,12 +169,22 @@ They are not part of the campaign yet.
     boarders return.
     If they fail they are lost, and the enemy's crew is weaker for the next
     attempt. Stormcraft can't take a ship alone, and one shot down costs its bay.
+- **Size classes:** human ships of the same size share a class, whoever built them.
+  Some types keep a name of their own, and show their class beside it.
+
+  | Class | Order | Navy | Gatewrights | Raiders |
+  | --- | --- | --- | --- | --- |
+  | Corvette | Corvette | Navy corvette | Toll cutter | Raider cutter |
+  | Cruiser | Cruiser | Navy cruiser | Anchor ship | Raider hulk |
+  | Battleship | Commandery | Navy battleship | | |
+  | Dreadnought | | Dreadnought | | |
+
 - **The Order:** few guns for its size, but it boards. A ship whose squads are
   away is easier to take. Order ships placed as enemies are Oathbreakers.
-- **Concord Navy:** the greatest naval power in the Reach, with destroyers,
+- **Concord Navy:** the greatest naval power in the Reach, with corvettes,
   cruisers, battleships, and dreadnoughts built around a cannon as long as the
   ship. Its ships fight in line: each does 15% more damage for every other Navy
-  ship within 2 cells, up to 30%. Destroyers and cruisers screen friends within 2
+  ship within 2 cells, up to 30%. Corvettes and cruisers screen friends within 2
   cells from torpedoes, Stormcraft and boarders.
 - **Gatewrights:** toll cutters, whose tethers slow a ship in its next turn, and
   anchor ships, in whose field no enemy can jump.

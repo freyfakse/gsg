@@ -26,7 +26,7 @@ const HULLS := {
 	CAPITAL: {
 		"name": "Commandery", "credits": 1400, "materiel": 260, "months": 12,
 		"capacity": 240, "slots": 5, "speed": 0.7, "length": 1.35,
-		"about": "Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
+		"about": "The order's battleship. Carries four regular cohorts and the most fittings, but is slow on drive lanes.",
 	},
 }
 ## Extra warriors each stowage bay carries: one regular cohort.

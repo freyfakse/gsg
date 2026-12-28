@@ -132,7 +132,9 @@ func _build_left() -> Control:
 		_edit_box.add_child(UiKit.label(SpaceData.side_name(side), "Heading"))
 		var grid := _brush_grid()
 		for id in data.ship_ids_for_side(side):
-			grid.add_child(_brush_button("ship:" + id, data.ships[id]["name"], Sprites.ship(id, 16, SpaceData.colour_of_side(side))))
+			var b := _brush_button("ship:" + id, data.ships[id]["name"], Sprites.ship(id, 16, SpaceData.colour_of_side(side)))
+			b.tooltip_text = data.class_text(id)
+			grid.add_child(b)
 		if side == "order":
 			_fittings_box = VBoxContainer.new()
 			_edit_box.add_child(_fittings_box)
@@ -514,7 +516,9 @@ func _show_info() -> void:
 		s = _view.selected
 	var t := ""
 	if s:
-		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [SpaceData.colour_of_side(s.flag()).lightened(0.2).to_html(false), s.name, s.type_name(),
+		var size := battle.data.class_text(s.type_id)
+		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [SpaceData.colour_of_side(s.flag()).lightened(0.2).to_html(false), s.name,
+			s.type_name() + (" · " + size if size != "" else ""),
 			s.race() if s.flag() == "enemy" else SpaceData.side_name(s.flag())]
 		t += "Hull %d/%d · Shields %d/%d\n" % [s.hull, s.max_hull(), s.shield, s.max_shield()]
 		t += "Armour %d · Evasion %d%%\nMove %d · Turning 45° costs %d\n" % [s.armour(), s.evasion(), battle.move_of(s), s.turn_cost()]

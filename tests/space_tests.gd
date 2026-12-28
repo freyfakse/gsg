@@ -207,6 +207,17 @@ func grapple(type: String, target: String, fittings: Array[String] = [], gap := 
 	return [b, s, foe]
 
 
+func test_human_ships_of_a_class_are_of_a_size() -> void:
+	var data := SpaceData.load_default()
+	var classes := ["Corvette", "Cruiser", "Battleship", "Dreadnought"]
+	for a in data.ships.values():
+		check(classes.has(a.get("class")) == (a.get("race", "Human") == "Human"), "%s has a class if it is human" % a["name"])
+		for b in data.ships.values():
+			if a.has("class") and b.has("class") and classes.find(a["class"]) < classes.find(b["class"]):
+				check(a["length"] < b["length"] and a["hull"] < b["hull"], "%s is smaller than %s" % [a["name"], b["name"]])
+	check(data.class_text("raider_hulk") == "Cruiser class" and data.class_text("navy_cruiser") == "", "shown where the name doesn't say it")
+
+
 func test_ships_are_named_in_the_style_of_their_side() -> void:
 	var dice := RandomNumberGenerator.new()
 	for type in SpaceData.load_default().ships:
@@ -241,7 +252,7 @@ func test_boarders_need_the_shields_down() -> void:
 
 
 func test_a_ship_taken_changes_sides() -> void:
-	var g := grapple("cruiser", "navy_destroyer")
+	var g := grapple("cruiser", "navy_corvette")
 	var b: SpaceBattle = g[0]
 	b.launch_boarders(g[1], g[2])
 	b.settle_boarding(g[1], g[2], true, 2.0)
@@ -348,7 +359,7 @@ func test_every_stormcraft_has_room_and_a_squad_of_choice() -> void:
 	var bays: Array[String] = []
 	bays.resize(5)
 	bays.fill(Ship.STORMCRAFT_BAY)
-	for type in ["raider_cutter", "corvette", "gate_cutter", "vashari_dart", "navy_destroyer", "raider_hulk", "navy_dreadnought"]:
+	for type in ["raider_cutter", "corvette", "gate_cutter", "vashari_dart", "navy_corvette", "raider_hulk", "navy_dreadnought"]:
 		var ships := grapple("capital", type, bays)
 		var all := Boarding.create(ships[0], ships[1], ships[2])
 		check(all.craft.size() == 5 and all.craft.all(all.is_deployed) and all.deployed().size() == all.squads.size(),
@@ -437,7 +448,7 @@ func test_navy_ships_fight_in_line_and_screen_each_other() -> void:
 	var foe := b.add_ship("raider_hulk", Vector2i(8, 6))
 	b.start()
 	var alone := b.expected_damage(s, s.weapons[0], foe, s.cell)
-	b.add_ship("navy_destroyer", Vector2i(5, 8))
+	b.add_ship("navy_corvette", Vector2i(5, 8))
 	check(b.expected_damage(s, s.weapons[0], foe, s.cell) > alone, "a Navy ship hits harder beside another")
 	check(is_equal_approx(b.screen_over(s), 0.5), "and the two shoot down half of what is sent at them")
 	var bomber := b.add_ship("cruiser", Vector2i(9, 6), 4, "", [Ship.STORMCRAFT_BAY] as Array[String], Battle.TEAM_ENEMY)
