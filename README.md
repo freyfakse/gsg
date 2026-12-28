@@ -110,7 +110,7 @@ fleet at home when it is done.
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
   battle anywhere on the map. A Stormcraft bay (400 credits, 120 materiel, 3
   months) sends a Stormcraft into each battle its cohorts fight; if it is shot
-  down, the bay goes too and has to be refitted. Torpedo tubes do nothing until space combat exists.
+  down, the bay goes too and has to be refitted. Torpedo tubes do nothing in the campaign yet, only in the fleet sandbox.
 - **Refits:** a ship at home with nobody aboard can change its fittings. It is
   out of service meanwhile. Only added fittings cost anything; removed ones are
   not refunded.
@@ -118,6 +118,34 @@ fleet at home when it is done.
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
 - **Tuning:** ship types and fittings are at the top of `scripts/core/ship.gd`.
+
+### Fleet sandbox
+
+**Fleet sandbox** on the start screen is a test bench for battles between ships.
+They are not part of the campaign yet.
+
+- **Editing:** as in the combat sandbox. Order ships get the fittings picked under
+  their brushes, as many as they have slots for. The mouse wheel (or Q and E)
+  turns the ship under the pointer.
+- **Moving:** left-click a ship, point at a blue dot, choose which way to face with
+  the mouse wheel (or Q and E), and right-click. Ships fly ahead and turn 45° at a
+  time, and both use up movement; big ships turn slowly.
+- **Firing:** right-click a ringed enemy to fire every weapon that bears on it.
+  Bow weapons fire ahead, broadsides to their own side, turrets all round.
+  Each weapon fires once a turn, so other weapons can still fire at someone else.
+  Firing ends a ship's movement.
+- **Damage:** shields soak it up first and recharge every round, but torpedoes,
+  Stormcraft and Bloom seeds go through them. Hits on the bow do 25% less, hits on
+  the stern 50% more. At a third of its hull a ship is crippled: slower, and
+  hitting less hard.
+- **In the way:** asteroids are slow going but give cover, shields fail in nebulae,
+  and planetoids block ships and fire.
+- **Enemies:** raiders have fast cutters and hulks with heavy, short-ranged
+  broadsides. Vashari ships are hard to hit and can jump every third round. The
+  Bloom sends seeds that burst against ships, and spore-ships that regrow.
+- **Tuning:** ships, weapons and terrain are in `data/space.json`, the rules in
+  `scripts/space/space_battle.gd`. Tests: `tests/space_tests.gd` and
+  `tests/fleet_smoke.gd`.
 
 ### Combat sandbox
 

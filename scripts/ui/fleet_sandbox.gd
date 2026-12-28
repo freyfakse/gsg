@@ -1,0 +1,440 @@
+class_name FleetSandbox
+extends Control
+## A sandbox for battles in space: place ships and terrain, then fight it out
+## turn by turn against the AI, or play both sides. The space counterpart of
+## CombatSandbox. Numbers come from data/space.json.
+
+signal exit_requested
+
+## Pause between the AI's ships, after their animations.
+const AI_STEP_SECONDS := 0.2
+const ERASE := "_erase"
+## Fittings to choose from for the Order's ships: name -> fittings.
+const LOADOUTS := {
+	"No fittings": [],
+	"Torpedo tubes": [Ship.TORPEDO_TUBES],
+	"Stormcraft bay": [Ship.STORMCRAFT_BAY],
+	"2 torpedo tubes, 1 Stormcraft bay": [Ship.TORPEDO_TUBES, Ship.TORPEDO_TUBES, Ship.STORMCRAFT_BAY],
+}
+const SIDE_HIT := {"bow": "Hits its bow, the best protected part.", "side": "Hits its side.", "stern": "Hits its stern, the weakest part."}
+
+var battle: SpaceBattle
+var _layout: Dictionary = {}
+var _brush: String = "ship:cruiser"
+var _brush_group := ButtonGroup.new()
+var _loadout: Array[String] = []
+
+var _view: SpaceView
+var _start_button: Button
+var _edit_box: VBoxContainer
+var _play_box: VBoxContainer
+var _turn_label: Label
+var _end_turn_button: Button
+var _enemy_ai: CheckBox
+var _player_ai: CheckBox
+var _info: RichTextLabel
+var _log: RichTextLabel
+var _hint: Label
+var _ai_timer: Timer
+## Ships still to act in the AI's current turn.
+var _ai_queue: Array[SpaceShip] = []
+
+
+func _ready() -> void:
+	theme = UiKit.theme()
+	var bg := ColorRect.new()
+	bg.color = UiKit.INK
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 0)
+	add_child(row)
+	row.add_child(_build_left())
+
+	var middle := VBoxContainer.new()
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(middle)
+	_view = SpaceView.new()
+	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_view.cell_pressed.connect(_on_cell_pressed)
+	_view.cell_dragged.connect(_on_cell_dragged)
+	_view.cell_hovered.connect(func(_c): _show_info())
+	_view.wheel_turned.connect(_on_wheel_turned)
+	_view.animator.finished.connect(func(): if battle: _refresh())
+	middle.add_child(_view)
+	_hint = UiKit.label("", "Caption", true)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.custom_minimum_size = Vector2(0, 40)
+	middle.add_child(_hint)
+	row.add_child(_build_right())
+
+	_ai_timer = Timer.new()
+	_ai_timer.wait_time = AI_STEP_SECONDS
+	_ai_timer.timeout.connect(_ai_step)
+	add_child(_ai_timer)
+	_load_preset(SpacePresets.NAMES[0])
+
+
+# --- Layout ------------------------------------------------------------------
+
+func _panel(width: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(width, 0)
+	p.theme_type_variation = "SidePanel"
+	return p
+
+
+func _button(text: String, cb: Callable, kind := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = kind
+	# Space ends the turn, so it must not press a focused button.
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	return b
+
+
+func _check(text: String, on: bool) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.button_pressed = on
+	c.focus_mode = Control.FOCUS_NONE
+	return c
+
+
+func _build_left() -> Control:
+	var panel := _panel(330)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	box.add_child(UiKit.label("Fleet sandbox", "Title"))
+	_start_button = _button("Start battle", _toggle_battle, "PrimaryButton")
+	box.add_child(_start_button)
+
+	_edit_box = VBoxContainer.new()
+	box.add_child(_edit_box)
+	_edit_box.add_child(UiKit.label("Scenario", "Heading"))
+	_edit_box.add_child(_choice(SpacePresets.NAMES, func(i): _load_preset(SpacePresets.NAMES[i])))
+	var row := HBoxContainer.new()
+	_edit_box.add_child(row)
+	for b in [_button("Random terrain", func(): SpacePresets.scatter(battle, randi())), _button("Clear ships", _clear_ships)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	var data := SpaceData.load_default()
+	for side in CombatData.load_default().sides:
+		_edit_box.add_child(UiKit.label(SpaceData.side_name(side), "Heading"))
+		var grid := _brush_grid()
+		for id in data.ship_ids_for_side(side):
+			grid.add_child(_brush_button("ship:" + id, data.ships[id]["name"], Sprites.ship(id, 16, SpaceData.colour_of_side(side))))
+		if side == "order":
+			_edit_box.add_child(_choice(LOADOUTS.keys(), func(i): _loadout.assign(LOADOUTS.values()[i])))
+	_edit_box.add_child(UiKit.label("In the way", "Heading"))
+	var grid := _brush_grid()
+	for id in data.terrain:
+		var b := _brush_button(id, data.terrain[id]["name"], null)
+		b.tooltip_text = "%s: %s" % [data.terrain[id]["name"], data.terrain[id]["about"]]
+		grid.add_child(b)
+	grid.add_child(_brush_button(ERASE, "Eraser", null))
+
+	_play_box = VBoxContainer.new()
+	box.add_child(_play_box)
+	_turn_label = UiKit.label("", "Heading")
+	_play_box.add_child(_turn_label)
+	_end_turn_button = _button("End turn (Space)", _end_turn, "PrimaryButton")
+	_play_box.add_child(_end_turn_button)
+	_enemy_ai = _check("AI plays the enemy", true)
+	_play_box.add_child(_enemy_ai)
+	_player_ai = _check("AI plays the Order and Levy", false)
+	_play_box.add_child(_player_ai)
+	_play_box.add_child(_button("AI plays this turn", _start_ai_turn))
+	var animations := _check("Show animations", BattleAnimator.enabled)
+	animations.toggled.connect(func(on):
+		BattleAnimator.enabled = on
+		if not on:
+			_view.animator.finish())
+	_play_box.add_child(animations)
+	_play_box.add_child(UiKit.label("Fields of fire", "Heading"))
+	for arc in SpaceView.ARC_TINTS:
+		_play_box.add_child(UiKit.tinted("■ " + {"bow": "Bow", "port": "Port, to the left", "starboard": "Starboard, to the right"}[arc],
+			Color(SpaceView.ARC_TINTS[arc], 1.0)))
+	_play_box.add_child(UiKit.label("○ All round", "Dim"))
+
+	box.add_child(HSeparator.new())
+	box.add_child(_button("Back to menu", func(): exit_requested.emit()))
+	return panel
+
+
+func _choice(names: Array, picked: Callable) -> OptionButton:
+	var b := OptionButton.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_text = true
+	for n in names:
+		b.add_item(n)
+	b.item_selected.connect(picked)
+	return b
+
+
+func _brush_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	_edit_box.add_child(grid)
+	return grid
+
+
+func _brush_button(brush: String, text: String, picture: Texture2D) -> Button:
+	var b := _button(text, func(): _brush = brush)
+	b.toggle_mode = true
+	b.button_group = _brush_group
+	b.button_pressed = brush == _brush
+	b.icon = picture
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.tooltip_text = text
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_constant_override("h_separation", 4)
+	return b
+
+
+func _build_right() -> Control:
+	var panel := _panel(320)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	box.add_child(UiKit.label("Ship", "Heading"))
+	_info = RichTextLabel.new()
+	_info.bbcode_enabled = true
+	_info.fit_content = true
+	_info.custom_minimum_size = Vector2(0, 250)
+	box.add_child(_info)
+	box.add_child(UiKit.label("Battle log", "Heading"))
+	_log = RichTextLabel.new()
+	_log.bbcode_enabled = true
+	_log.scroll_following = true
+	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_log)
+	return panel
+
+
+# --- Editing -----------------------------------------------------------------
+
+func _set_battle(b: SpaceBattle) -> void:
+	_stop_ai()
+	battle = b
+	battle.event.connect(func(text): _log.append_text(text + "\n"))
+	battle.changed.connect(_refresh)
+	_view.set_battle(b)
+	_log.clear()
+	_refresh()
+
+
+func _load_preset(preset: String) -> void:
+	_set_battle(SpacePresets.build(preset))
+
+
+func _clear_ships() -> void:
+	battle.ships.clear()
+	battle.changed.emit()
+
+
+func _paint(c: Vector2i, button: int) -> void:
+	var there := battle.ship_at(c)
+	if button == MOUSE_BUTTON_RIGHT or _brush == ERASE:
+		if there:
+			battle.remove_ship(there)
+		else:
+			battle.set_terrain(c, "")
+	elif _brush.begins_with("ship:"):
+		if there:
+			battle.remove_ship(there)
+		var type := _brush.substr(5)
+		var fitted: Array[String] = []
+		if battle.data.ships[type]["side"] == "order":
+			fitted.assign(_loadout.slice(0, Ship.HULLS[type]["slots"]))
+		battle.add_ship(type, c, -1, "", fitted)
+	else:
+		battle.set_terrain(c, _brush)
+
+
+func _toggle_battle() -> void:
+	if battle.started:
+		_set_battle(SpaceBattle.from_dict(_layout))
+		return
+	_layout = battle.to_dict()
+	battle.start()
+	_maybe_run_ai()
+
+
+# --- Playing -----------------------------------------------------------------
+
+func _ai_controls(team: String) -> bool:
+	return _enemy_ai.button_pressed if team == Battle.TEAM_ENEMY else _player_ai.button_pressed
+
+
+func _end_turn() -> void:
+	if not battle.started or battle.winner() != "" or _ai_running():
+		return
+	_view.animator.finish()
+	_view.clear_selection()
+	battle.end_turn()
+	_maybe_run_ai()
+
+
+func _maybe_run_ai() -> void:
+	if battle.started and battle.winner() == "" and _ai_controls(battle.turn_team):
+		_start_ai_turn()
+
+
+func _start_ai_turn() -> void:
+	if not battle.started or battle.winner() != "" or _ai_running():
+		return
+	_view.clear_selection()
+	_ai_queue = battle.team_ships(battle.turn_team)
+	_ai_timer.start()
+	_refresh()
+
+
+func _ai_running() -> bool:
+	return not _ai_timer.is_stopped()
+
+
+func _stop_ai() -> void:
+	_ai_timer.stop()
+	_ai_queue.clear()
+
+
+func _ai_step() -> void:
+	if _view.animator.is_playing():
+		return
+	while not _ai_queue.is_empty() and battle.winner() == "":
+		var s: SpaceShip = _ai_queue.pop_front()
+		if s.is_alive():
+			SpaceAI.act(battle, s)
+			return
+	_stop_ai()
+	battle.end_turn()
+	_maybe_run_ai()
+	_refresh()
+
+
+func _select(s: SpaceShip) -> void:
+	_view.clear_selection()
+	_view.selected = s
+	if s and battle.is_active(s) and not _ai_controls(s.team):
+		if battle.can_move(s):
+			_view.show_moves(battle.reachable(s))
+		for t in battle.enemies_of(s):
+			if battle.can_fire(s, t):
+				_view.targets[t] = battle.forecast(s, t)
+	_show_info()
+
+
+## Left-click selects; right-click gives the selected ship an order.
+func _play_click(c: Vector2i, button: int) -> void:
+	if _ai_running() or battle.winner() != "":
+		return
+	var sel := _view.selected
+	var there := battle.ship_at(c)
+	if button == MOUSE_BUTTON_LEFT:
+		_select(there)
+	elif sel and there and _view.targets.has(there):
+		battle.fire(sel, there)
+		_select(sel if sel.is_alive() else null)
+	elif sel and _view.move_cells.has(c):
+		if battle.move_ship(sel, Vector3i(c.x, c.y, _view.planned_facing)):
+			_select(sel)
+
+
+func _on_cell_pressed(c: Vector2i, button: int) -> void:
+	if battle.started:
+		_play_click(c, button)
+	else:
+		_paint(c, button)
+	_show_info()
+
+
+func _on_cell_dragged(c: Vector2i, button: int) -> void:
+	# Dragging paints terrain or erases; ships are placed one click at a time.
+	if not battle.started and (button == MOUSE_BUTTON_RIGHT or not _brush.begins_with("ship:")):
+		_paint(c, button)
+
+
+func _on_wheel_turned(c: Vector2i, by: int) -> void:
+	if battle.started:
+		_view.turn_plan(by)
+		return
+	var s := battle.ship_at(c)
+	if s:
+		s.facing = posmod(s.facing + by, 8)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed():
+		return
+	match (event as InputEventKey).keycode:
+		KEY_SPACE:
+			if not event.is_echo():
+				_end_turn()
+		KEY_Q:
+			_on_wheel_turned(_view.hover, -1)
+		KEY_E:
+			_on_wheel_turned(_view.hover, 1)
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+# --- Refreshing --------------------------------------------------------------
+
+func _refresh() -> void:
+	_edit_box.visible = not battle.started
+	_play_box.visible = battle.started
+	_start_button.text = "Back to editing" if battle.started else "Start battle"
+	_start_button.disabled = not battle.started and (battle.team_ships(Battle.TEAM_PLAYER).is_empty() or battle.team_ships(Battle.TEAM_ENEMY).is_empty())
+	if not battle.started:
+		_hint.text = "Left-click places what is picked on the left. Right-click removes. The mouse wheel, or Q and E, turns the ship under the pointer."
+	else:
+		var winner := "" if _view.animator.is_playing() else battle.winner()
+		if winner != "":
+			_turn_label.text = "Victory" if winner == Battle.TEAM_PLAYER else "Defeat"
+		else:
+			_turn_label.text = "Round %d · %s" % [battle.round_number, "Order and Levy" if battle.turn_team == Battle.TEAM_PLAYER else "Enemy"]
+		_end_turn_button.disabled = battle.winner() != "" or _ai_running()
+		_hint.text = "Left-click selects a ship. Point at a blue dot and turn the mouse wheel (or Q and E) to choose which way to face, then right-click to go. Right-click a ringed enemy to fire everything that bears. Firing ends a ship's movement. Space ends the turn."
+	_show_info()
+
+
+func _show_info() -> void:
+	var s := battle.ship_at(_view.hover) if _view.hover != SpaceView.NO_CELL else null
+	if s == null and _view.selected and _view.selected.is_alive():
+		s = _view.selected
+	var t := ""
+	if s:
+		t += "[b][color=#%s]%s[/color][/b]\n%s · %s\n" % [SpaceData.colour_of_side(s.side).lightened(0.2).to_html(false), s.name, s.type_name(),
+			s.race() if s.side == "enemy" else SpaceData.side_name(s.side)]
+		t += "Hull %d/%d · Shields %d/%d\n" % [s.hull, s.max_hull(), s.shield, s.max_shield()]
+		t += "Armour %d · Evasion %d%%\nMove %d · Turning 45° costs %d\n" % [s.armour(), s.evasion(), battle.move_of(s), s.turn_cost()]
+		if s.recharge() > 0:
+			t += "Shields recharge %d a round\n" % s.recharge()
+		if s.regrow() > 0:
+			t += "Regrows %d hull a round\n" % s.regrow()
+		if s.jump_range() > 0:
+			t += "Jump: up to %d cells, %s\n" % [s.jump_range(), "ready" if s.jump_rest == 0 else "ready in %d rounds" % s.jump_rest]
+		if battle.is_crippled(s):
+			t += "[color=#e0b05a]Crippled: slower and hits less hard[/color]\n"
+		for i in s.weapons.size():
+			var w := s.weapons[i]
+			t += "[color=#%s]%s: power %d, range %s%d%s%s[/color]\n" % ["d0d4dc" if s.ready_to_fire(i) else "777c88", w["name"], w["power"],
+				"%d–" % w["min_range"] if w.has("min_range") else "", w["range"], ", ignores shields" if w.get("pierces", false) else "",
+				"" if s.ready_to_fire(i) else (" (fired)" if s.reloading[i] == 1 else " (reloading, %d)" % (s.reloading[i] - 1))]
+		if _view.targets.has(s):
+			var f: Dictionary = _view.targets[s]
+			t += "\n[color=#ff6655]%s would do about %d to shields and %d to the hull%s.[/color]\n%s\n" % [
+				", ".join(f["weapons"]), f["shield"], f["hull"], ", destroying it" if f["destroys"] else "", SIDE_HIT[f["side"]]]
+	var ground := battle.terrain_info(_view.hover)
+	if not ground.is_empty():
+		t += "\n[color=#999999]%s: %s[/color]" % [ground["name"], ground["about"]]
+	_info.text = t
