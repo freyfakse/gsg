@@ -207,6 +207,24 @@ func grapple(type: String, target: String, fittings: Array[String] = [], gap := 
 	return [b, s, foe]
 
 
+func test_ships_are_named_in_the_style_of_their_side() -> void:
+	var dice := RandomNumberGenerator.new()
+	for type in SpaceData.load_default().ships:
+		var taken := []
+		for i in 60:
+			var n := ShipNames.pick(type, taken, dice)
+			if n != "":
+				check(not taken.has(n) and n.length() <= 26 and not n.contains("{"), "%s is a new name for a %s" % [n, type])
+				taken.append(n)
+		check(taken.size() == (0 if type == "bloom_seed" else 60), "a %s never runs out of names" % type)
+	var b := space()
+	check(b.add_ship("navy_cruiser", Vector2i(1, 1)).name.begins_with("CNS "), "the Navy's ships carry its prefix")
+	b.add_ship("bloom_seed", Vector2i(3, 1))
+	check(b.add_ship("bloom_seed", Vector2i(5, 1)).name == "Bloom seed 2", "seeds are only numbered")
+	var all := b.ships[0].name
+	check(SpaceBattle.from_dict(b.to_dict()).ships[0].name == all, "a ship keeps its name when the layout is loaded again")
+
+
 func test_boarders_need_the_shields_down() -> void:
 	var g := grapple("cruiser", "vashari_glaive")
 	var b: SpaceBattle = g[0]

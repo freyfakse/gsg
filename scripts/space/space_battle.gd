@@ -26,6 +26,8 @@ var started := false
 var turn_team: String = Battle.TEAM_PLAYER
 var round_number: int = 1
 var rng := RandomNumberGenerator.new()
+## Picks names, apart from the dice of battle.
+var _name_dice := RandomNumberGenerator.new()
 
 var _next_id: int = 1
 
@@ -72,11 +74,13 @@ func add_ship(type: String, c: Vector2i, facing := -1, ship_name := "", fittings
 		s.team = team
 	s.facing = facing if facing >= 0 else (0 if s.team == Battle.TEAM_PLAYER else 4)
 	if ship_name == "":
-		# Several of a kind are told apart by number.
+		var taken := (ships + lost).map(func(o): return o.name)
+		s.name = ShipNames.pick("oathbreakers" if s.flag() == "oathbreakers" else type, taken, _name_dice)
+		# Those that nobody names are told apart by number.
 		var n := 1
-		while ships.any(func(o): return o.name == "%s %d" % [s.type_name(), n]):
+		while s.name == "" or taken.has(s.name):
+			s.name = "%s %d" % [s.type_name(), n]
 			n += 1
-		s.name = "%s %d" % [s.type_name(), n]
 	ships.append(s)
 	changed.emit()
 	return s

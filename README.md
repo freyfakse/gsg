@@ -117,6 +117,11 @@ fleet at home when it is done.
 - **Decommissioning** a ship at home with nobody aboard gives back half its
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
+- **Names** are picked at random, and no two ships of the fleet share one:
+  corvettes are named after small lights and quiet things, cruisers after vows and
+  virtues, Commanderies after strongholds and the worlds they guard. Other factions
+  have styles of their own in the fleet sandbox. All the lists are in
+  `data/ship_names.json`, where `{world}` stands for any world of the sector.
 - **Tuning:** ship types and fittings are at the top of `scripts/core/ship.gd`.
 
 ### Fleet sandbox

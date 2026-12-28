@@ -58,12 +58,6 @@ const FITTINGS := {
 	},
 }
 
-const NAMES := [
-	"Long Watch", "Ashen Vow", "Steadfast", "Unbowed", "Ember Tide",
-	"Grey Wake", "Last Light", "Patience", "Far Herald", "Seventh Dawn",
-	"Quiet Blade", "Cold Mercy", "Iron Answer", "Lantern", "Old Promise",
-]
-
 var id: int = 0
 var name: String = ""
 ## Key of HULLS.
