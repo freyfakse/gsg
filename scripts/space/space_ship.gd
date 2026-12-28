@@ -29,6 +29,8 @@ var has_moved := false
 var has_fired := false
 ## Rounds until it can jump again.
 var jump_rest: int = 0
+## Movement it loses in its next turn, held by a tether.
+var slowed: int = 0
 var kills: int = 0
 
 var _type: Dictionary = {}
@@ -119,6 +121,11 @@ func jump_cooldown() -> int:
 	return int(_type.get("jump_rest", 0))
 
 
+## How far the field reaches in which its enemies can't jump, 0 for none.
+func anchor_range() -> int:
+	return int(_type.get("anchor", 0))
+
+
 func is_alive() -> bool:
 	return hull > 0
 
@@ -149,5 +156,5 @@ static func bearing(from: Vector2i, toward: int, target: Vector2i) -> float:
 
 func to_dict() -> Dictionary:
 	return {
-		"type": type_id, "name": name, "x": cell.x, "y": cell.y, "facing": facing, "fittings": fittings,
+		"type": type_id, "name": name, "x": cell.x, "y": cell.y, "facing": facing, "fittings": fittings, "team": team,
 	}

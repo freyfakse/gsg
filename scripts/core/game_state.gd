@@ -38,6 +38,10 @@ const NOVITIATE_EXTRA_MONTHS := 24
 const CANDIDATE_POOL_CAP := 60
 const TRIAL_YIELD := [1.5, 1.0, 0.5]
 
+## Capital ships the Navy lets an order have, and what each one over that
+## costs in its opinion every month.
+const NAVY_TOLERATES_CAPITALS := 1
+const NAVY_UNEASE_PER_CAPITAL := 0.5
 const THREAT_GROWTH := {"bloom": 2.5, "vashari": 1.2, "raiders": 1.5}
 const SUPPRESSION_PER_WARRIOR := 0.12
 const BLOOM_SPREAD_CHANCE := 0.08
@@ -1214,6 +1218,7 @@ func _update_threats() -> void:
 				order.charter_standing -= 5.0
 				order.change_opinion(Factions.LEVY, -5.0)
 				order.change_opinion(Factions.SISTERS, -3.0)
+				order.change_opinion(Factions.NAVY, -2.0)
 				log_event("%s is in bloom. The world is lost to the fungus." % world.name)
 			else:
 				world.threat = 100.0
@@ -1237,8 +1242,10 @@ func _opinions_after_victory(kind: String) -> void:
 	match kind:
 		World.THREAT_RAIDERS:
 			order.change_opinion(Factions.LEVY, 3.0)
+			order.change_opinion(Factions.NAVY, 3.0)
 		World.THREAT_VASHARI:
 			order.change_opinion(Factions.LEVY, 2.0)
+			order.change_opinion(Factions.NAVY, 1.0)
 			order.change_opinion(Factions.VASHARI, -4.0)
 		World.THREAT_BLOOM:
 			order.change_opinion(Factions.LEVY, 4.0)
@@ -1301,6 +1308,9 @@ func _apply_charter() -> void:
 	if extra > 0:
 		order.charter_standing -= 1.0 * extra
 		order.change_opinion(Factions.SISTERS, -1.0 * extra)
+	var capitals := order.ships.filter(func(s): return s.hull == Ship.CAPITAL).size()
+	if capitals > NAVY_TOLERATES_CAPITALS:
+		order.change_opinion(Factions.NAVY, -NAVY_UNEASE_PER_CAPITAL * (capitals - NAVY_TOLERATES_CAPITALS))
 	if order.total_warriors() < HARMLESS_BELOW:
 		if order.charter_standing < 80.0:
 			order.charter_standing += 0.2

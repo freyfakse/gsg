@@ -58,14 +58,16 @@ func ship_at(c: Vector2i) -> SpaceShip:
 	return null
 
 
-## Puts a new ship on the map. Null if there is no room for it there.
-func add_ship(type: String, c: Vector2i, facing := -1, ship_name := "", fittings: Array[String] = []) -> SpaceShip:
+## Puts a new ship on the map, on its side's usual team unless told otherwise. Null if there is no room for it there.
+func add_ship(type: String, c: Vector2i, facing := -1, ship_name := "", fittings: Array[String] = [], team := "") -> SpaceShip:
 	if not is_passable(c) or ship_at(c):
 		return null
 	var s := SpaceShip.create(data, type, ship_name, fittings)
 	s.id = _next_id
 	_next_id += 1
 	s.cell = c
+	if team != "":
+		s.team = team
 	s.facing = facing if facing >= 0 else (0 if s.team == Battle.TEAM_PLAYER else 4)
 	if ship_name == "":
 		# Several of a kind are told apart by number.
@@ -130,6 +132,8 @@ func winner() -> String:
 func end_turn() -> void:
 	if not started or winner() != "":
 		return
+	for s in team_ships(turn_team):
+		s.slowed = 0
 	if turn_team == Battle.TEAM_PLAYER:
 		turn_team = Battle.TEAM_ENEMY
 	else:
@@ -172,7 +176,7 @@ func is_crippled(s: SpaceShip) -> bool:
 
 
 func move_of(s: SpaceShip) -> int:
-	return maxi(1, s.base_move() - (int(data.rule("crippled_move")) if is_crippled(s) else 0))
+	return maxi(1, s.base_move() - (int(data.rule("crippled_move")) if is_crippled(s) else 0) - s.slowed)
 
 
 ## Every way the ship can end its move: Vector3i(x, y, facing) -> {"cost",
@@ -206,17 +210,22 @@ func reachable(s: SpaceShip) -> Dictionary:
 				if total <= budget and (not out.has(n[0]) or total < out[n[0]]["cost"]):
 					out[n[0]] = {"cost": total, "from": at, "jump": false}
 					waiting[total].append(n[0])
-	if s.jump_range() > 0 and s.jump_rest == 0:
+	if s.jump_range() > 0 and s.jump_rest == 0 and not is_anchored(s, s.cell):
 		for y in range(s.cell.y - s.jump_range(), s.cell.y + s.jump_range() + 1):
 			for x in range(s.cell.x - s.jump_range(), s.cell.x + s.jump_range() + 1):
 				var c := Vector2i(x, y)
-				if not is_passable(c) or occupied.has(c) or not _within(s.cell, c, s.jump_range()):
+				if not is_passable(c) or occupied.has(c) or not _within(s.cell, c, s.jump_range()) or is_anchored(s, c):
 					continue
 				for f in 8:
 					var end := Vector3i(x, y, f)
 					if not out.has(end):
 						out[end] = {"cost": budget, "from": start_at, "jump": true}
 	return out
+
+
+## Whether an enemy's anchor keeps the ship from jumping out of or into a cell.
+func is_anchored(s: SpaceShip, c: Vector2i) -> bool:
+	return enemies_of(s).any(func(e): return e.anchor_range() > 0 and _within(e.cell, c, e.anchor_range()))
 
 
 ## Moves a ship to one of the ends that reachable() gives.
@@ -350,6 +359,7 @@ func fire_mount(s: SpaceShip, mount: int, target: SpaceShip) -> bool:
 	target.hull -= through
 	s.has_fired = true
 	s.reloading[mount] = 1 + int(w.get("reload", 0))
+	target.slowed = maxi(target.slowed, int(w.get("slows", 0)))
 	var arms: String = w["name"] if w["effect"] == "craft" else String(w["name"]).to_lower()
 	var text := "%s hits %s with its %s: " % [_named(s), _named(target), arms]
 	if soaked > 0:
@@ -400,5 +410,5 @@ static func from_dict(d: Dictionary) -> SpaceBattle:
 		if b.data.ships.has(sd["type"]):
 			var fittings: Array[String] = []
 			fittings.assign(sd["fittings"])
-			b.add_ship(sd["type"], Vector2i(int(sd["x"]), int(sd["y"])), int(sd["facing"]), sd["name"], fittings)
+			b.add_ship(sd["type"], Vector2i(int(sd["x"]), int(sd["y"])), int(sd["facing"]), sd["name"], fittings, sd.get("team", ""))
 	return b

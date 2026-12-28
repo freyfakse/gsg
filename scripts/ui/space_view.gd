@@ -21,6 +21,8 @@ const ARC_TINTS := {
 	"bow": Color(1.0, 0.72, 0.25, 0.17), "port": Color(1.0, 0.42, 0.3, 0.15),
 	"starboard": Color(0.4, 0.9, 0.55, 0.13),
 }
+## The field in which an anchor ship's enemies can't jump.
+const ANCHOR := Color(0.45, 0.9, 0.85)
 const ENGINE := Color(0.55, 0.8, 1.0)
 const TEXT := Color(0.95, 0.95, 0.95)
 
@@ -197,6 +199,11 @@ func _draw() -> void:
 	if planning and Vector3i(hover.x, hover.y, planned_facing) != Vector3i(selected.cell.x, selected.cell.y, selected.facing):
 		_draw_hull(selected, _centre(hover), planned_facing * PI / 4.0, 0.55, cs)
 
+	for s in battle.ships:
+		if s.anchor_range() > 0:
+			var at := _centre(animator.place_of(s)["cell"])
+			draw_circle(at, (s.anchor_range() + 0.5) * cs, Color(ANCHOR, 0.035))
+			draw_arc(at, (s.anchor_range() + 0.5) * cs, _time * 0.1, _time * 0.1 + TAU, 96, Color(ANCHOR, 0.3), 1.0, true)
 	for s in battle.ships + animator.ghosts:
 		_draw_ship(s, font, cs)
 	if playing and animator.steps[0]["kind"] == SpaceAnimator.Kind.FIRE:
@@ -242,7 +249,9 @@ func _draw_ship(s: SpaceShip, font: Font, cs: float) -> void:
 	if s == selected and s.is_alive():
 		draw_arc(at, cs * 0.56, 0, TAU, 32, Color.WHITE, 2.0, true)
 	else:
-		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side(s.side), 0.13 * alpha))
+		# Red under every enemy, whatever colours it flies.
+		var hostile := s.team == Battle.TEAM_ENEMY
+		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else s.side), (0.2 if hostile else 0.13) * alpha))
 	_draw_hull(s, at, place["angle"], alpha, cs, Color(0.5, 0.5, 0.55) if done else Color.WHITE)
 	if hull <= s.max_hull() * battle.data.rule("crippled_at"):
 		for i in 5:
