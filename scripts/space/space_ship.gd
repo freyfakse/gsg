@@ -49,6 +49,8 @@ var has_boarded := false
 var spawn_rest: int = 0
 ## The colours it flies since it was taken, "" if it never was.
 var captor: String = ""
+## Flown by an ally: on the player's side, but not theirs to command.
+var ally := false
 var kills: int = 0
 
 var _type: Dictionary = {}

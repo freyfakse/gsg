@@ -595,6 +595,121 @@ func test_arriving_at_a_siege_asks_for_deployment() -> void:
 	check(gs.siege_problem("kessaly") == "", "and fight later")
 
 
+# --- The Navy ----------------------------------------------------------------
+
+## A campaign where only one world is threatened, and by this.
+func navy_state(world_id: String, kind: String, threat: float) -> GameState:
+	var gs := make_state("Full Charter (easy)")
+	for w in gs.sector.all_worlds():
+		w.clear_threat()
+	var w := gs.sector.get_world(world_id)
+	w.threat_kind = kind
+	w.threat = threat
+	gs._gather_fleet(w)
+	return gs
+
+
+func test_the_navy_clears_orbits_on_its_own() -> void:
+	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 20.0)
+	var w := gs.sector.get_world("kessaly")
+	gs.end_turn()
+	var s: Squadron = gs.navy.squadrons[0]
+	check(s.is_travelling() and s.next_stop == "kessaly", "the squadron at Halveth sets out")
+	check(gs.navy.squadrons.filter(func(o): return o.goal == "kessaly").size() == 1, "and only that one")
+	gs.end_turn()
+	check(s.is_at("kessaly") and w.is_contested() and gs.news.size() == 1, "it arrives a month before it attacks, and says so")
+	gs.end_turn()
+	check(not w.is_contested() and w.is_besieged(), "it clears the orbit, but not the ground")
+	check(gs.is_blockaded(w), "and holds what it cleared")
+	var was := w.threat
+	w.levy_strength = 0.0
+	gs.end_turn()
+	check(w.threat <= was, "so that the threat doesn't grow")
+
+
+func test_the_navy_leaves_what_is_too_strong_for_it() -> void:
+	var gs := navy_state("grist", World.THREAT_VASHARI, 85.0)
+	var w := gs.sector.get_world("grist")
+	check(not gs.navy.dares([gs.navy.squadrons[0]] as Array[Squadron], w), "one squadron is no match for a great fleet")
+	check(gs.navy.dares(gs.navy.squadrons, w), "all of them are")
+	gs.end_turn()
+	check(gs.navy.squadrons.filter(func(s): return s.goal == "grist").size() >= 2, "so more than one goes")
+	gs = navy_state("grist", World.THREAT_VASHARI, 30.0)
+	gs.end_turn()
+	var reserve: Squadron = gs.navy.squadrons[3]
+	check(reserve.goal != "grist", "the reserve stays for greater threats")
+
+
+func test_the_navy_comes_when_called() -> void:
+	var gs := navy_state("wendel", World.THREAT_BLOOM, 20.0)
+	gs.order.opinions[Factions.NAVY] = 45.0
+	check(gs.navy.call_problem(gs, "wendel") != "", "not for an order it thinks little of")
+	gs.order.opinions[Factions.NAVY] = 60.0
+	check(gs.navy.call_problem(gs, "calder") != "", "nor to a world at peace")
+	var coming := gs.call_navy("wendel")
+	check(coming.size() == 1 and coming[0].called and coming[0].goal == "wendel", "but the nearest squadron comes")
+	check(is_equal_approx(gs.order.opinions[Factions.NAVY], 60.0 - Navy.CALL_COST), "for some goodwill")
+	check(gs.call_navy("wendel").is_empty(), "once")
+	# Something nearer and bigger doesn't draw it away.
+	gs.end_turn()
+	var w := gs.sector.get_world("brasshollow")
+	w.threat_kind = World.THREAT_RAIDERS
+	w.threat = 30.0
+	gs._gather_fleet(w)
+	for i in 14:
+		gs.end_turn()
+		if not gs.sector.get_world("wendel").is_contested():
+			break
+	check(not gs.sector.get_world("wendel").is_contested(), "and it does what it came for")
+
+
+func test_the_order_fights_beside_the_navy() -> void:
+	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 45.0)
+	var s: Squadron = gs.navy.squadrons[0]
+	s.location = "kessaly"
+	gs.order.ships[0].location = "kessaly"
+	var orbit := gs.prepare_orbit("kessaly")
+	check(orbit.navy.size() == 3 and orbit.battle.team_ships(Battle.TEAM_PLAYER).size() == 4, "the squadron joins the battle")
+	check(orbit.navy.keys().all(func(x): return x.ally), "under its own command")
+	gs.order.opinions[Factions.NAVY] = 30.0
+	check(gs.prepare_orbit("kessaly").navy.is_empty(), "unless it thinks too little of the order")
+	gs.order.opinions[Factions.NAVY] = 50.0
+	AutoBattle.for_orbit(orbit).run()
+	var hurt: SpaceShip = orbit.navy.keys()[0]
+	hurt.hull = 50
+	var r := gs.resolve_orbit(orbit)
+	check(r["victory"] and gs.order.opinions[Factions.NAVY] > 50.0, "winning together pleases it")
+	check(orbit.navy[hurt]["entry"]["hull"] == 50, "its ships keep their damage")
+
+
+func test_a_beaten_squadron_goes_home_and_is_rebuilt() -> void:
+	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 45.0)
+	var s: Squadron = gs.navy.squadrons[0]
+	s.location = "kessaly"
+	var orbit := gs.orbit_battle_of("kessaly", [] as Array[Ship], [s] as Array[Squadron])
+	orbit.battle.start()
+	var ships := orbit.navy.keys()
+	orbit.battle._lose(ships[0])
+	orbit.battle._lose(ships[1])
+	orbit.battle.leave(ships[2]) if orbit.battle.can_leave(ships[2]) else orbit.battle.remove_ship(ships[2])
+	if not orbit.battle.escaped.has(ships[2]):
+		orbit.battle.escaped.append(ships[2])
+	gs.settle_navy_battle(orbit)
+	check(s.ships.size() == 1 and s.refitting and gs.sector.get_world("kessaly").is_contested(), "what is left gives up")
+	var copy := GameState.from_dict(JSON.parse_string(JSON.stringify(gs.to_dict())))
+	check(copy.navy.squadrons[0].to_dict() == s.to_dict(), "a save keeps it as it is")
+	gs.sector.get_world("kessaly").clear_threat()
+	for i in 3:
+		gs.end_turn()
+	check(s.is_at("halveth") and s.refitting, "it goes home")
+	for i in 14:
+		gs.end_turn()
+	check(s.ships.size() == 3 and not s.refitting and s.condition() > 0.99, "and is made whole in time")
+	var old := gs.to_dict()
+	old.erase("navy")
+	check(GameState.from_dict(JSON.parse_string(JSON.stringify(old))).navy.squadrons.size() == 4, "old saves get a Navy")
+
+
 func test_a_siege_can_be_fought_under_an_enemy_fleet() -> void:
 	var gs := siege_state()
 	gs.end_turn()
@@ -985,7 +1100,7 @@ func test_custom_squads_land_by_drop_pod_and_both_survive_saving() -> void:
 # --- Battles in orbit --------------------------------------------------------
 
 ## The same, with raiders holding the orbit of Kessaly.
-func orbit_state(threat := 30.0) -> GameState:
+func orbit_state(threat := 45.0) -> GameState:
 	var gs := siege_state(threat)
 	var w := gs.sector.get_world("kessaly")
 	w.fleet_level = 0
@@ -993,7 +1108,7 @@ func orbit_state(threat := 30.0) -> GameState:
 	return gs
 
 
-func arrived_state(threat := 30.0) -> GameState:
+func arrived_state(threat := 45.0) -> GameState:
 	var gs := orbit_state(threat)
 	gs.end_turn()
 	return gs
@@ -1010,7 +1125,7 @@ func test_threats_bring_fleets_that_grow() -> void:
 	var w := gs.sector.get_world("vey")
 	w.threat_kind = World.THREAT_RAIDERS
 	for level in 4:
-		w.threat = [10.0, 30.0, 60.0, 90.0][level]
+		w.threat = [10.0, 45.0, 65.0, 90.0][level]
 		gs._gather_fleet(w)
 		var wanted: Array = SpaceData.load_default().threat_fleets["raiders"][level].duplicate()
 		var got := types_of(w)
@@ -1025,7 +1140,7 @@ func test_threats_bring_fleets_that_grow() -> void:
 	w.threat = 20.0
 	gs._gather_fleet(w)
 	w.fleet.clear()
-	w.threat = 25.0
+	w.threat = 40.0
 	gs._gather_fleet(w)
 	check(types_of(w) == ["raider_hulk"], "but growth brings what is new")
 

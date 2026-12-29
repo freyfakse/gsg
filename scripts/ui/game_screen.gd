@@ -53,7 +53,7 @@ var _bond_count: int = 5
 var _army_page: ArmyPage
 ## Ships named in a question about a battle; the rest are only counted.
 const SHIPS_LISTED := 6
-const FLEET_TABS := ["Ships", "Order a new ship"]
+const FLEET_TABS := ["Ships", "Order a new ship", "Concord Navy"]
 var _fleet_tab: int = 0
 ## Where each list was scrolled to and what was selected in it, by name: the
 ## pages are rebuilt on every change.
@@ -165,6 +165,7 @@ func _build() -> void:
 	_toast.offset_right = 140
 	_toast.offset_top = -70
 	_toast.offset_bottom = -40
+	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	var hint := UiKit.label("Esc: menu · Space: end month · Click a ship or cohort, then right-click a world to send the ship", "Caption")
 	add_child(hint)
@@ -613,10 +614,10 @@ func _page_fleet() -> void:
 		_fleet_tab = i
 		_stop_refit()
 		_refresh_page()))
-	if _fleet_tab == 0:
-		_fleet_ships()
-	else:
-		_fleet_order()
+	match _fleet_tab:
+		0: _fleet_ships()
+		1: _fleet_order()
+		2: _fleet_navy()
 
 
 ## A row of buttons to switch between the parts of a page.
@@ -693,6 +694,32 @@ func _fleet_ships() -> void:
 			col.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
 				[_button("Board", func(): state.load_cohort(c, ship), problem != "", problem)]))
 	_yard_list(col)
+
+
+## The third tab: what the Navy has in the Reach, and what it is up to.
+func _fleet_navy() -> void:
+	var col := _scroller(_page_body)
+	_keep_column(col, "navy")
+	col.add_child(UiKit.label("The Navy clears enemy fleets from orbit, but has no troops to land. Breaking the sieges below is up to you and the Levy.", "Dim", true))
+	var opinion: float = state.order.opinions[Factions.NAVY]
+	col.add_child(UiKit.entry("Its opinion of the order", "%d, %s" % [roundi(opinion), Factions.attitude(opinion).to_lower()], "diplomacy"))
+	col.add_child(UiKit.label("From %d it comes when you call it to a threatened world, for %d opinion a call. Under %d it won't fight beside you." % [Navy.CALL_AT, Navy.CALL_COST, Navy.BESIDE_AT], "Dim", true))
+	for s in state.navy.squadrons:
+		col.add_child(UiKit.section(s.name, "called by the order" if s.called else ""))
+		var at := s.next_stop if s.is_travelling() else s.location
+		col.add_child(UiKit.label(state.navy.describe(state, s), "", true))
+		if s.from_threat > 0.0:
+			col.add_child(UiKit.label("Only leaves for a threat of %d or more." % s.from_threat, "Dim", true))
+		for entry in s.ships:
+			col.add_child(_fleet_entry(entry, "fleet"))
+		if not s.ships.is_empty() and not s.missing().is_empty():
+			col.add_child(_dim_label("%d being built to replace losses" % s.missing().size()))
+		col.add_child(_button("Show %s" % state.sector.get_world(at).name, _show_world.bind(at)))
+
+
+func _show_world(world_id: String) -> void:
+	_map.selected_world = world_id
+	_refresh()
 
 
 ## Ships being built or refitted, if there are any.
@@ -860,6 +887,7 @@ func _refresh_world_card() -> void:
 		_world_card.add_child(siege_button)
 
 	var active := _map.active_ship()
+	_navy_here(w)
 	_world_actions.add_child(UiKit.section("Lanes", "for the %s" % active.name if active else ""))
 	for n in state.sector.neighbours(w.id):
 		var lane := state.sector.lane_between(w.id, n)
@@ -900,6 +928,27 @@ func _refresh_world_card() -> void:
 		send.add_theme_font_size_override("font_size", 17)
 		send.clip_text = true  # a long name mustn't widen the card
 		_world_card.add_child(send)
+
+
+## The Navy's squadrons at a world or on their way there, and a way to call one.
+func _navy_here(w: World) -> void:
+	var here := state.navy.squadrons_at(w.id)
+	var coming := state.navy.bound_for(w.id)
+	if here.is_empty() and coming.is_empty() and not w.is_besieged():
+		return
+	_world_actions.add_child(UiKit.section("Concord Navy"))
+	for s in here + coming:
+		_world_actions.add_child(UiKit.label(s.name))
+		_world_actions.add_child(UiKit.label(state.navy.describe(state, s), "Dim", true))
+	if w.is_besieged() and here.is_empty() and coming.is_empty():
+		var problem := state.navy.call_problem(state, w.id)
+		_world_actions.add_child(_button("Call the Navy (%d opinion)" % Navy.CALL_COST, _call_navy.bind(w.id), problem != "", problem))
+
+
+func _call_navy(world_id: String) -> void:
+	var coming := state.call_navy(world_id)
+	if not coming.is_empty():
+		show_toast("The %s %s coming to %s." % [" and the ".join(coming.map(func(s): return s.name)), "is" if coming.size() == 1 else "are", state.sector.get_world(world_id).name])
 
 
 ## The world itself, turning, with its name beside it.
@@ -969,6 +1018,8 @@ func _end_month() -> void:
 	if is_in_battle() or is_asking():
 		return
 	state.end_turn()
+	if not state.news.is_empty():
+		show_toast("\n".join(state.news), 5.0)
 	_prompt_battles()
 
 
@@ -1040,11 +1091,17 @@ func _ask_about_orbit(world_id: String) -> void:
 			"%s, %s" % ["%d warriors" % warriors if warriors > 0 else "nobody aboard", "hull %d%%" % roundi(ship.condition * 100.0)], "fleet"))
 	if ships.size() > SHIPS_LISTED:
 		p.add_line(_dim_label("and %d more" % (ships.size() - SHIPS_LISTED)))
+	for s in state.navy_beside(world_id):
+		p.add_line(UiKit.entry("The %s fights beside you" % s.name, "%d ships" % s.ships.size(), "fleet"))
+	if state.navy_beside(world_id).is_empty() and not state.navy.holding(world_id).is_empty():
+		p.add_line(UiKit.label("The Navy is here too, but thinks too little of the order to fight beside it.", "Dim", true))
 	if w.batteries() > 0:
 		p.add_line(UiKit.entry("Orbital guns of the Levy", str(w.batteries()), "battle"))
 	_add_reinforcements(p, world_id)
 	_add_odds(p, Forecast.create(state.try_orbit.bind(world_id)))
 	p.add_line(UiKit.label("Nobody can land until the orbit is clear. If you are beaten, the ships that get away fall back.", "Dim", true))
+	if state.navy.dares(state.navy.holding(world_id), w):
+		p.add_line(UiKit.label("If you keep your distance, the Navy attacks on its own at the end of the month.", "Dim", true))
 	p.add_choice("Fight for the orbit", open_orbit.bind(world_id), true)
 	p.add_choice("Autoresolve", _autoresolve_orbit.bind(world_id))
 	p.add_choice("Keep your distance", func():
@@ -1053,11 +1110,11 @@ func _ask_about_orbit(world_id: String) -> void:
 	ask(p)
 
 
-func _fleet_entry(entry: Dictionary) -> Control:
+func _fleet_entry(entry: Dictionary, symbol := "threat") -> Control:
 	var type: Dictionary = SpaceData.load_default().ships[entry["type"]]
 	var share := roundi(100.0 * entry["hull"] / type["hull"])
 	return UiKit.entry("%s%s" % [entry["name"] + ", " if entry["name"] != "" else "", type["name"] if entry["name"] == "" else String(type["name"]).to_lower()],
-		"hull %d%%" % share, "threat")
+		"hull %d%%" % share, symbol)
 
 
 func _ask_about_siege(world_id: String) -> void:
@@ -1221,13 +1278,13 @@ func _order_move(world_id: String) -> void:
 		_prompt_battles()
 
 
-func show_toast(text: String) -> void:
+func show_toast(text: String, seconds := 2.5) -> void:
 	_toast.text = text
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast.modulate.a = 1.0
 	_toast_tween = create_tween()
-	_toast_tween.tween_interval(2.5)
+	_toast_tween.tween_interval(seconds)
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
 
 

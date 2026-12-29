@@ -132,6 +132,10 @@ func _draw() -> void:
 		if ship.is_travelling():
 			_draw_travelling_ship(ship, font)
 
+	for s in state.navy.squadrons:
+		if s.is_travelling() and not s.ships.is_empty():
+			_draw_travelling_squadron(s, font)
+
 	_draw_move_preview(font)
 
 
@@ -341,6 +345,14 @@ func _draw_world(world: World, font: Font) -> void:
 			draw_texture(tex, -tex.get_size() / 2.0)
 			draw_set_transform(Vector2.ZERO)
 
+	# Navy squadrons keep further out on the same side.
+	var squadrons := state.navy.squadrons_at(world.id)
+	for i in squadrons.size():
+		var angle: float = [158, 205, 182, 228][i % 4]
+		if world.id == state.sector.dead_gate.get("world", ""):
+			angle = [105, 60, 82, 250][i % 4]  # clear of the dead gate
+		_draw_squadron(squadrons[i], p + Vector2.from_angle(deg_to_rad(angle)) * (rad + 66), Vector2.RIGHT)
+
 	var here: Array[Cohort] = []
 	for c in state.cohorts_on_ground(world.id):
 		if c.strength() > 0:
@@ -418,6 +430,34 @@ func _draw_travelling_ship(ship: Ship, font: Font) -> void:
 		draw_dashed_line(ahead[i], ahead[i + 1], Color(state.order.colour.lightened(0.3), 0.8), 1.5, 6.0)
 	_draw_ship(ship, at, ahead[1] - at, true)
 	_label(font, at + Vector2(0, -SHIP_LENGTH * Ship.HULLS[ship.hull]["length"] / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
+
+
+## A Navy squadron in formation: its biggest ship ahead, the others behind it to
+## either side.
+func _draw_squadron(s: Squadron, centre: Vector2, facing: Vector2) -> void:
+	var f := facing.normalized()
+	for i in s.ships.size():
+		var type: String = s.ships[i]["type"]
+		var length: float = SHIP_LENGTH * 0.5 * SpaceData.load_default().ships[type]["length"]
+		var at := centre
+		if i > 0:
+			at += -f * 9.0 * ((i + 1) / 2) + f.orthogonal() * 10.0 * (1 if i % 2 == 1 else -1)
+		if s.is_travelling():
+			draw_circle(at - f * length / 2.0, 2.5, Color(LANE_GATE, 0.7))
+		var tex := Sprites.ship(type, roundi(length), SpaceData.colour_of_side("navy"))
+		draw_set_transform(at, f.angle(), Vector2(0.5, 0.5))
+		draw_texture(tex, -tex.get_size() / 2.0)
+		draw_set_transform(Vector2.ZERO)
+
+
+func _draw_travelling_squadron(s: Squadron, font: Font) -> void:
+	var from := _to_screen(state.sector.get_world(s.location).position)
+	var to := _to_screen(state.sector.get_world(s.next_stop).position)
+	# Never right on a world, nor on top of the lane's travel time.
+	var done := lerpf(0.3, 0.75, float(s.lane_months - s.months_left) / s.lane_months)
+	var at := from.lerp(to, done) + (to - from).normalized().orthogonal() * 13.0
+	_draw_squadron(s, at, to - from)
+	_label(font, at + Vector2(0, 24), s.name, 10, SpaceData.colour_of_side("navy").lightened(0.45))
 
 
 func _gui_input(event: InputEvent) -> void:

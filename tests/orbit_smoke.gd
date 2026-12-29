@@ -113,6 +113,52 @@ func _initialize() -> void:
 	if game._siege_screen:
 		game._siege_screen._begin()
 		game._close_siege()
+	game.close_prompt()
+
+	# Beside a squadron of the Navy, which acts once the player ends their turn.
+	var squadron: Squadron = gs.navy.squadrons[0]
+	squadron.location = "kessaly"
+	squadron.next_stop = ""
+	ship.location = "kessaly"
+	world.last_orbit_month = -1
+	game._ask_about_orbit("kessaly")
+	check(game.is_asking(), "there is a fleet to fight together")
+	game._prompt._choices.get_child(0).pressed.emit()
+	await process_frame
+	screen = game._orbit_screen
+	var ally: SpaceShip = screen.orbit.navy.keys()[0]
+	screen._select(ally)
+	check(screen._view.moves.is_empty(), "the Navy's ships can't be ordered about")
+	screen._ai_timer.wait_time = 0.005
+	BattleAnimator.enabled = false
+	screen._end_turn()
+	check(screen._ai_running() and screen.battle.turn_team == Battle.TEAM_PLAYER, "they act when the player is done")
+	for i in 2000:
+		if screen.battle.round_number > 1 or screen._resolved:
+			break
+		await create_timer(0.005).timeout
+	check(screen.battle.round_number == 2 or screen._resolved, "and then the enemy does")
+	screen._player_ai.button_pressed = true
+	screen._start_ai_turn()
+	for i in 4000:
+		if screen._resolved:
+			break
+		await create_timer(0.005).timeout
+	check(screen._resolved, "it is fought to a finish")
+	screen._return_button.pressed.emit()
+	await process_frame
+	game.close_prompt()
+	BattleAnimator.enabled = true
+
+	# The map and the pages that show the Navy.
+	game._open("Fleet")
+	game._fleet_tab = 2
+	gs.end_turn()
+	await process_frame
+	game._fleet_tab = 0
+	game._open("Fleet")
+	if not gs.order.ships.has(ship):
+		ship = gs.order.ships[0]
 	ship.condition = 0.5
 	game._open("Fleet")
 	game._select_ship(ship.id)

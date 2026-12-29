@@ -2,7 +2,8 @@ class_name OrbitBattle
 extends RefCounted
 ## The link between the campaign and a battle in space: puts the order's ships
 ## over a threatened world against the fleet that holds its orbit, with the
-## cohorts aboard as boarders and the Levy's guns below. Nothing in the campaign
+## cohorts aboard as boarders, any Navy squadrons there beside them and the
+## Levy's guns below. Nothing in the campaign
 ## changes until GameState.resolve_orbit().
 
 const SIZE := Vector2i(20, 16)
@@ -16,12 +17,16 @@ var battle: SpaceBattle
 var ours: Dictionary = {}
 ## SpaceShip -> its entry in World.fleet.
 var foes: Dictionary = {}
+## Navy squadrons on the order's side, or on their own.
+var squadrons: Array[Squadron] = []
+## SpaceShip -> {"squadron", "entry": its entry in Squadron.ships}.
+var navy: Dictionary = {}
 ## Every squad aboard when the battle began.
 var squads: Array[ShipSquad] = []
 
 
 ## `map_seed` lays out the battlefield, `dice_seed` decides the luck.
-static func create(over: World, ships: Array[Ship], order: Order, map_seed: int, dice_seed: int) -> OrbitBattle:
+static func create(over: World, ships: Array[Ship], order: Order, map_seed: int, dice_seed: int, beside: Array[Squadron] = []) -> OrbitBattle:
 	var o := OrbitBattle.new()
 	o.world = over
 	var b := SpaceBattle.create(SIZE.x, SIZE.y)
@@ -38,6 +43,13 @@ static func create(over: World, ships: Array[Ship], order: Order, map_seed: int,
 		s.hull = maxi(1, roundi(s.max_hull() * ship.condition))
 		s.muster(o._squads_aboard(ship, order))
 		o.ours[s] = ship
+	o.squadrons = beside
+	for squadron in beside:
+		for entry in squadron.ships:
+			var s := b.add_ship(entry["type"], o._post(OUR_COLUMNS), 0, entry["name"], [] as Array[String], Battle.TEAM_PLAYER)
+			s.hull = clampi(int(entry["hull"]), 1, s.max_hull())
+			s.ally = true
+			o.navy[s] = {"squadron": squadron, "entry": entry}
 	var big_first := over.fleet.duplicate()
 	big_first.sort_custom(func(x, y): return b.data.ships[x["type"]]["hull"] > b.data.ships[y["type"]]["hull"])
 	for entry in big_first:
@@ -83,6 +95,6 @@ func is_won() -> bool:
 	return battle.winner() == Battle.TEAM_PLAYER
 
 
-## Enemy ships taken and still in the player's hands.
+## Enemy ships the order took and still has. The Navy keeps its own prizes.
 func prizes() -> Array[SpaceShip]:
-	return (battle.team_ships(Battle.TEAM_PLAYER) + battle.escaped).filter(func(s): return not ours.has(s))
+	return (battle.team_ships(Battle.TEAM_PLAYER) + battle.escaped).filter(func(s): return not ours.has(s) and not s.ally)

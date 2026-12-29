@@ -292,7 +292,7 @@ They are not part of the campaign yet.
 ### Battles in orbit
 
 - **Enemy fleets:** every threat has ships over the world, shown on the map to the
-  left of it. The fleet grows when the threat passes 25, 50 and 75. Destroyed
+  left of it. The fleet grows when the threat passes 40, 60 and 80. Destroyed
   ships don't come back, and damaged ones stay damaged.
 - **While they hold the orbit** no cohort can land, board a ship or join a siege
   from orbit. Cohorts already on the ground can still fight.
@@ -313,12 +313,30 @@ They are not part of the campaign yet.
 - **The Levy's guns:** worlds of 800, 1500 and 2500 million people have one, two and
   three orbital guns. They fire at the end of each of your turns, and at the fleet
   every month. A siege wears the garrison down and silences them.
-- **After it:** ships in a clear orbit keep raiders and Bloom from growing, but not
-  the Vashari. With the orbit clear, a garrison at half strength or more beats back
+- **After it:** ships in a clear orbit, yours or the Navy's, keep raiders and Bloom
+  from growing, but not the Vashari. With the orbit clear, a garrison at half strength or more beats back
   a threat under 25 on its own.
 - **Tuning:** fleets (`threat_fleets`, `threat_levels`) and guns (`batteries`) are in
   `data/space.json`, the rest at the top of `scripts/core/game_state.gd`. Tests:
   `tests/run_tests.gd` and `tests/orbit_smoke.gd`.
+
+### The Navy in the campaign
+
+- **Squadrons:** three squadrons of a cruiser and two frigates are based at Halveth,
+  Brasshollow and Dunmarrow, and a battleship group at Sorrowgate only leaves for
+  threats of 70 or more. They are on the map, and under Concord Navy on the Fleet
+  page.
+- **What they do:** they travel to threatened worlds, clear the orbit and hold it,
+  but can't land. Populous worlds on the gates come first. A squadron attacks the
+  month after it arrives, and only a fleet it can beat; against bigger ones, two go
+  together. Damaged ones go home for repairs, and lost ships take months to replace.
+- **Side by side:** if you meet at a world, the Navy fights beside you. The AI flies
+  its ships once you end your turn. Under 40 opinion it won't.
+- **Calling:** at 50 opinion or more, "Call the Navy" on a world's card brings the
+  nearest free squadron, and a second if one isn't enough, for 4 opinion.
+- **New threats** appear about every seven months.
+- **Tuning:** squadrons are in `data/navy.json`, their behaviour at the top of
+  `scripts/core/navy.gd`.
 
 ### Sieges in the campaign
 

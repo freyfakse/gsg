@@ -1,0 +1,9 @@
+{
+	"_about": "The Concord Navy's squadrons in the Reach. `ships` are types from space.json, biggest first. A squadron with `from_threat` only goes where a threat is at least that big.",
+	"squadrons": [
+		{"id": "halveth", "name": "Halveth Squadron", "base": "halveth", "ships": ["navy_cruiser", "navy_frigate", "navy_frigate"]},
+		{"id": "brasshollow", "name": "Brasshollow Squadron", "base": "brasshollow", "ships": ["navy_cruiser", "navy_frigate", "navy_frigate"]},
+		{"id": "dunmarrow", "name": "Dunmarrow Squadron", "base": "dunmarrow", "ships": ["navy_cruiser", "navy_frigate", "navy_frigate"]},
+		{"id": "reserve", "name": "Gate Reserve", "base": "sorrowgate", "ships": ["navy_battleship", "navy_frigate", "navy_frigate"], "from_threat": 70}
+	]
+}

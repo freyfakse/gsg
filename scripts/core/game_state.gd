@@ -42,10 +42,14 @@ const TRIAL_YIELD := [1.5, 1.0, 0.5]
 ## costs in its opinion every month.
 const NAVY_TOLERATES_CAPITALS := 1
 const NAVY_UNEASE_PER_CAPITAL := 0.5
+## What a battle fought beside the Navy does for its opinion.
+const NAVY_LIKES_COMPANY := 1.0
 const THREAT_GROWTH := {"bloom": 2.5, "vashari": 1.2, "raiders": 1.5}
 const SUPPRESSION_PER_WARRIOR := 0.12
 const BLOOM_SPREAD_CHANCE := 0.08
-const NEW_THREAT_CHANCE := 0.05
+const NEW_THREAT_CHANCE := 0.15
+## Which threats appear out of nowhere, and how often each does.
+const NEW_THREATS := {World.THREAT_RAIDERS: 0.5, World.THREAT_VASHARI: 0.35, World.THREAT_BLOOM: 0.15}
 
 ## Share of a squad's fallen who die; the rest are wounded. Losing the field
 ## means leaving more of them behind.
@@ -76,6 +80,9 @@ const MATERIEL_PER_PRIZE_HULL := 0.2
 var rng := RandomNumberGenerator.new()
 var sector: Sector
 var order: Order
+var navy: Navy
+## What the Navy did this month, for the player to see at once.
+var news: Array[String] = []
 var start_year: int = 312
 ## Months since the campaign began.
 var month_index: int = 0
@@ -136,6 +143,7 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 	gs._create_starting_fleet(settings.strength)
 	for w in gs.sector.all_worlds():
 		gs._gather_fleet(w)
+	gs.navy = Navy.create(gs)
 
 	gs.log_event("%s takes up its Writ in the year %d. %d warriors answer the muster." % [o.name, gs.start_year, o.total_warriors()])
 	if settings.strain == CampaignSettings.Strain.BARREN:
@@ -246,6 +254,7 @@ func to_dict() -> Dictionary:
 		"pending_sieges": pending_sieges,
 		"pending_orbits": pending_orbits,
 		"worlds": worlds,
+		"navy": navy.to_dict(),
 		"order": order.to_dict(),
 	}
 
@@ -277,6 +286,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	for w in gs.sector.all_worlds():
 		if w.fleet_level == 0:
 			gs._gather_fleet(w)
+	gs.navy = Navy.create(gs)
+	if d.has("navy"):
+		gs.navy.load_state(d["navy"])
 	return gs
 
 
@@ -1120,20 +1132,74 @@ func try_orbit(trial: int, world_id: String) -> AutoBattle:
 
 
 func _orbit_battle(world_id: String, luck: int) -> OrbitBattle:
+	return orbit_battle_of(world_id, ships_at(world_id), navy_beside(world_id), luck)
+
+
+func orbit_battle_of(world_id: String, ships: Array[Ship], squadrons: Array[Squadron], luck := 0) -> OrbitBattle:
 	var map_seed := hash([world_id, month_index, rng.seed])
-	return OrbitBattle.create(sector.get_world(world_id), ships_at(world_id), order, map_seed, hash([map_seed, luck]))
+	return OrbitBattle.create(sector.get_world(world_id), ships, order, map_seed, hash([map_seed, luck]), squadrons)
+
+
+## Navy squadrons that would fight beside the order over a world.
+func navy_beside(world_id: String) -> Array[Squadron]:
+	var none: Array[Squadron] = []
+	if order.opinions[Factions.NAVY] < Navy.BESIDE_AT:
+		return none
+	return navy.holding(world_id)
+
+
+## Calls the Navy to a threatened world. Returns the squadrons that come.
+func call_navy(world_id: String) -> Array[Squadron]:
+	var coming := navy.answer_call(self, world_id)
+	if not coming.is_empty():
+		changed.emit()
+	return coming
+
+
+func navy_news(text: String) -> void:
+	log_event(text)
+	news.append(text)
+
+
+## Carries a battle that the Navy fought alone back into the campaign.
+func settle_navy_battle(orbit: OrbitBattle) -> void:
+	var world := orbit.world
+	var had := world.fleet.size()
+	_settle_enemy_fleet(orbit)
+	var victory := not world.is_contested()
+	var gone := navy.take_losses(self, orbit, victory)
+	var who := " and the ".join(orbit.squadrons.map(func(s): return s.name))
+	var toll := " It loses the %s." % " and the ".join(gone) if not gone.is_empty() else ""
+	if victory:
+		navy_news("The %s clears the orbit of %s.%s" % [who, world.name, toll])
+		if not cohorts_for_siege(world.id).is_empty():
+			_ask_about_siege(world.id)
+	else:
+		navy_news("The %s is beaten over %s, and leaves %d of %d enemy ships.%s" % [who, world.name, world.fleet.size(), had, toll])
+
+
+## What is left of the enemy after a battle in orbit.
+func _settle_enemy_fleet(orbit: OrbitBattle) -> void:
+	orbit.world.fleet.clear()
+	if orbit.is_won():
+		return
+	for s in orbit.battle.team_ships(Battle.TEAM_ENEMY):
+		if orbit.foes.has(s):  # those hatched in the battle don't last
+			orbit.foes[s]["hull"] = s.hull
+			orbit.world.fleet.append(orbit.foes[s])
 
 
 ## Carries a battle in orbit back into the campaign. If the enemy still holds
 ## the orbit, the order's ships fall back. Returns {"victory", "dead" and
 ## "wounded" among the boarders, "recovered", "lost": names of lost ships,
 ## "perished" and "landed": those aboard them who died or came down on the
-## world, "prizes", "materiel" they yield, "refuge": where the ships fall back}.
+## world, "prizes", "materiel" they yield, "refuge": where the ships fall back,
+## "navy_lost": names of ships the Navy lost beside them}.
 func resolve_orbit(orbit: OrbitBattle) -> Dictionary:
 	var world := orbit.world
 	var b := orbit.battle
 	var r := {"victory": orbit.is_won(), "dead": 0, "wounded": 0, "recovered": 0, "lost": [], "perished": 0,
-		"landed": 0, "prizes": 0, "materiel": 0, "refuge": ""}
+		"landed": 0, "prizes": 0, "materiel": 0, "refuge": "", "navy_lost": []}
 	world.last_orbit_month = month_index
 	dismiss_orbit(world.id)
 
@@ -1162,15 +1228,16 @@ func resolve_orbit(orbit: OrbitBattle) -> Dictionary:
 		ship.condition = float(s.hull) / s.max_hull()
 		ship.fittings = s.fittings.duplicate()
 
-	world.fleet.clear()
-	if not r["victory"]:
-		for s in b.team_ships(Battle.TEAM_ENEMY):
-			if orbit.foes.has(s):  # those hatched in the battle don't last
-				orbit.foes[s]["hull"] = s.hull
-				world.fleet.append(orbit.foes[s])
+	_settle_enemy_fleet(orbit)
 	r["victory"] = not world.is_contested()
+	r["navy_lost"] = navy.take_losses(self, orbit, r["victory"])
+	var who := "The order"
+	if not orbit.squadrons.is_empty():
+		who += " and the " + " and the ".join(orbit.squadrons.map(func(s): return s.name))
+		order.change_opinion(Factions.NAVY, NAVY_LIKES_COMPANY)
 
-	log_event("The order %s %s.%s" % ["clears the orbit of" if r["victory"] else "is driven from the orbit of", world.name, _orbit_toll(r)])
+	log_event("%s %s %s.%s" % [who, ("clears the orbit of" if r["victory"] else "is driven from the orbit of") if orbit.squadrons.is_empty() \
+		else ("clear the orbit of" if r["victory"] else "are driven from the orbit of"), world.name, _orbit_toll(r)])
 	if r["victory"]:
 		if not cohorts_for_siege(world.id).is_empty():
 			_ask_about_siege(world.id)
@@ -1185,6 +1252,8 @@ func _orbit_toll(r: Dictionary) -> String:
 	var text := ""
 	for ship_name in r["lost"]:
 		text += " The %s is lost." % ship_name
+	for ship_name in r["navy_lost"]:
+		text += " The Navy loses the %s." % ship_name
 	if r["perished"] + r["landed"] > 0:
 		text += " %d warriors die aboard, and %d come down on the world below." % [r["perished"], r["landed"]]
 	if r["dead"] + r["wounded"] > 0:
@@ -1290,9 +1359,10 @@ func levy_mops_up(world: World) -> bool:
 		and world.levy_strength >= LEVY_MOPS_UP_AT and not world.levy_garrison().is_empty()
 
 
-## Whether ships of the order in a clear orbit keep a threat from growing.
+## Whether ships of the order or the Navy in a clear orbit keep a threat from growing.
 func is_blockaded(world: World) -> bool:
-	return world.is_besieged() and not world.is_contested() and CAN_BLOCKADE.has(world.threat_kind) and not ships_at(world.id).is_empty()
+	return world.is_besieged() and not world.is_contested() and CAN_BLOCKADE.has(world.threat_kind) \
+		and not (ships_at(world.id).is_empty() and navy.holding(world.id).is_empty())
 
 
 # --- Charter -----------------------------------------------------------------
@@ -1347,7 +1417,10 @@ func _worlds_under_heavy_threat() -> int:
 # --- The monthly turn --------------------------------------------------------
 
 func end_turn() -> void:
+	news.clear()
+	navy.fight(self)
 	_advance_travel()
+	navy.advance(self)
 	_advance_shipyard()
 	_age_and_heal()
 	_grow_vael()
@@ -1643,7 +1716,13 @@ func _spawn_threat() -> void:
 	if calm.is_empty():
 		return
 	var target: World = calm[rng.randi_range(0, calm.size() - 1)]
-	target.threat_kind = World.THREAT_VASHARI if rng.randf() < 0.4 else World.THREAT_RAIDERS
+	target.threat_kind = World.THREAT_RAIDERS
+	var roll := rng.randf()
+	for kind: String in NEW_THREATS:
+		if roll < NEW_THREATS[kind]:
+			target.threat_kind = kind
+			break
+		roll -= NEW_THREATS[kind]
 	target.threat = 15.0
 	log_event("%s sighted near %s." % [World.THREAT_NAMES[target.threat_kind], target.name])
 	_gather_fleet(target)

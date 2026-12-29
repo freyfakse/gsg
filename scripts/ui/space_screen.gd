@@ -183,8 +183,16 @@ func _set_battle(b: SpaceBattle) -> void:
 	_refresh()
 
 
+## Whether the AI plays a team. It also plays the player's once only allies are
+## left on it.
 func _ai_controls(team: String) -> bool:
-	return _enemy_ai.button_pressed if team == Battle.TEAM_ENEMY else _player_ai.button_pressed
+	if team == Battle.TEAM_ENEMY:
+		return _enemy_ai.button_pressed
+	return _player_ai.button_pressed or battle.team_ships(team).all(func(s): return s.ally)
+
+
+func _is_commanded(s: SpaceShip) -> bool:
+	return not s.ally and not _ai_controls(s.team)
 
 
 func _end_turn() -> void:
@@ -192,6 +200,13 @@ func _end_turn() -> void:
 		return
 	_view.animator.finish()
 	_select(null)
+	if battle.turn_team == Battle.TEAM_PLAYER:
+		# Allies act once the player is done. The turn ends after them.
+		_ai_queue = battle.team_ships(Battle.TEAM_PLAYER).filter(func(s): return s.ally)
+		if not _ai_queue.is_empty():
+			_ai_timer.start()
+			_refresh()
+			return
 	battle.end_turn()
 	_maybe_run_ai()
 
@@ -236,7 +251,7 @@ func _ai_step() -> void:
 func _select(s: SpaceShip) -> void:
 	_view.clear_selection()
 	_view.selected = s
-	if s and battle.is_active(s) and not _ai_controls(s.team):
+	if s and battle.is_active(s) and _is_commanded(s):
 		if battle.can_move(s):
 			_view.show_moves(battle.reachable(s))
 		for t in battle.enemies_of(s):

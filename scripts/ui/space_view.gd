@@ -244,7 +244,7 @@ func _draw() -> void:
 			var at := _centre(animator.place_of(s)["cell"])
 			draw_circle(at, (s.anchor_range() + 0.5) * cs, Color(ANCHOR, 0.035))
 			draw_arc(at, (s.anchor_range() + 0.5) * cs, _time * 0.1, _time * 0.1 + TAU, 96, Color(ANCHOR, 0.3), 1.0, true)
-	for s in battle.ships + animator.ghosts:
+	for s in back_to_front():
 		_draw_ship(s, font, cs)
 	if playing and animator.steps[0]["kind"] == SpaceAnimator.Kind.FIRE:
 		_draw_fire(font, cs)
@@ -266,6 +266,14 @@ func _draw() -> void:
 		draw_rect(label, Color(0, 0, 0, 0.8))
 		draw_string(font, Vector2(label.position.x, label.end.y - 5), parts, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs,
 			Color(1, 0.55, 0.5) if f["hull"] > 0 else SpaceEffects.SHIELD)
+
+
+## Ships in the order they are drawn: the biggest first, so that they never hide
+## a small one next to them.
+func back_to_front() -> Array[SpaceShip]:
+	var out := battle.ships + animator.ghosts
+	out.sort_custom(func(a, b): return a.length() > b.length() if a.length() != b.length() else a.id < b.id)
+	return out
 
 
 ## Marks the edge where ships can leave, with chevrons drifting outwards.
