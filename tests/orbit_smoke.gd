@@ -93,6 +93,26 @@ func _initialize() -> void:
 		await process_frame
 	check(not world.is_contested() and world.last_battle_month == gs.month_index, "both results reach the campaign")
 	game.close_prompt()
+
+	# Cohorts left on the ground under an enemy fleet can still fight the siege.
+	var stranded := gs.order.cohort(3)
+	stranded.ship_id = 0
+	stranded.location = "kessaly"
+	world.threat_kind = World.THREAT_RAIDERS
+	world.threat = 30.0
+	world.fleet_level = 0
+	gs._gather_fleet(world)
+	world.last_battle_month = -1
+	check(world.is_contested(), "the enemy holds the orbit again")
+	game._ask_about_siege("kessaly")
+	await create_timer(0.5).timeout
+	check(game.is_asking(), "the siege can be fought from the world's card")
+	game._prompt._choices.get_child(0).pressed.emit()
+	await process_frame
+	check(game._siege_screen != null, "and the cohort deploys")
+	if game._siege_screen:
+		game._siege_screen._begin()
+		game._close_siege()
 	ship.condition = 0.5
 	game._open("Fleet")
 	game._select_ship(ship.id)

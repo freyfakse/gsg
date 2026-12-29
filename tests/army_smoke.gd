@@ -30,7 +30,9 @@ func _initialize() -> void:
 	await process_frame
 	var place := bar.value
 	check(place > 0.0, "the cohorts don't all fit in the list")
-	list_of(game).item_selected.emit(gs.order.cohorts.size() - 1)
+	var list := list_of(game)
+	list.item_selected.emit(gs.order.cohorts.size() - 1)
+	check(list.is_inside_tree(), "the list lasts until it has handled the click")
 	for i in 3:
 		await process_frame
 	check(game._selected_cohort == gs.order.cohorts[-1].number, "the last cohort is selected")

@@ -642,7 +642,7 @@ func _fleet_ships() -> void:
 	for i in o.ships.size():
 		if o.ships[i].id == _selected_ship:
 			list.select(i)
-	list.item_selected.connect(func(i): _select_ship(o.ships[i].id))
+	list.item_selected.connect(func(i): _select_ship(o.ships[i].id), CONNECT_DEFERRED)
 	_page_body.add_child(list)
 	_keep_place(list, "ships")
 

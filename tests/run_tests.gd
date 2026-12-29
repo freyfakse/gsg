@@ -595,6 +595,20 @@ func test_arriving_at_a_siege_asks_for_deployment() -> void:
 	check(gs.siege_problem("kessaly") == "", "and fight later")
 
 
+func test_a_siege_can_be_fought_under_an_enemy_fleet() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	gs.unload_cohort(gs.order.cohort(2))
+	var w := gs.sector.get_world("kessaly")
+	w.fleet_level = 0
+	gs._gather_fleet(w)
+	check(w.is_contested(), "an enemy fleet holds the orbit")
+	check(gs.siege_problem("kessaly") == "", "a cohort on the ground can still fight")
+	var siege := gs.prepare_siege("kessaly")
+	check(siege != null and siege.craft.is_empty() and not siege.squads.is_empty(), "without help from the ships")
+	check(gs.try_siege(0, "kessaly") != null, "and its odds can be tried")
+
+
 func test_no_deployment_without_a_siege_or_cohorts() -> void:
 	var calm := siege_state()
 	calm.sector.get_world("kessaly").clear_threat()

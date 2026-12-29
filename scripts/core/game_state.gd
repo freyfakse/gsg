@@ -1000,7 +1000,10 @@ func prepare_siege(world_id: String) -> Siege:
 	if siege_problem(world_id) != "":
 		return null
 	var battle_seed := hash("%s/%d/%d" % [world_id, month_index, rng.seed])
-	var overhead: Array[Ship] = [] if landing_problem(world_id) != "" else ships_at(world_id)
+	# No help from above while the enemy holds the orbit.
+	var overhead: Array[Ship] = []
+	if landing_problem(world_id) == "":
+		overhead = ships_at(world_id)
 	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed, overhead)
 
 
