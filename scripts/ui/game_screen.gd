@@ -55,6 +55,9 @@ var _army_page: ArmyPage
 const SHIPS_LISTED := 6
 const FLEET_TABS := ["Ships", "Order a new ship"]
 var _fleet_tab: int = 0
+## Where each list was scrolled to and what was selected in it, by name: the
+## pages are rebuilt on every change.
+var _list_places: Dictionary = {}
 ## Type and fittings picked for a new ship.
 var _new_hull: String = Ship.CRUISER
 var _new_design: Array[String] = []
@@ -313,6 +316,35 @@ func _scroller(parent: Control) -> VBoxContainer:
 	var col := VBoxContainer.new()
 	margin.add_child(col)
 	return col
+
+
+## Scrolls a rebuilt list back to where it was. If something else is selected
+## since then, the list moves only as far as it must to show it.
+func _keep_place(list: ItemList, key: String) -> void:
+	var before: Dictionary = _list_places.get(key, {})
+	var selected := list.get_selected_items()
+	var bar := list.get_v_scroll_bar()
+	# The list has no height until it is laid out.
+	(func():
+		if not is_instance_valid(list) or not list.is_inside_tree():
+			return
+		list.force_update_list_size()
+		bar.value = before.get("scroll", 0.0)
+		if before.get("selected") != selected:
+			list.ensure_current_is_visible()
+		_list_places[key] = {"scroll": bar.value, "selected": selected}
+		bar.value_changed.connect(func(value): _list_places[key]["scroll"] = value)).call_deferred()
+
+
+## The same for a column from _scroller.
+func _keep_column(col: VBoxContainer, key: String) -> void:
+	var bar := (col.get_parent().get_parent() as ScrollContainer).get_v_scroll_bar()
+	var place: float = _list_places.get(key, 0.0)
+	# Its height is known only after its contents are laid out.
+	(func():
+		if is_instance_valid(bar):
+			bar.value = place
+			bar.value_changed.connect(func(value): _list_places[key] = value)).call_deferred()
 
 
 func _rich() -> RichTextLabel:
@@ -612,9 +644,11 @@ func _fleet_ships() -> void:
 			list.select(i)
 	list.item_selected.connect(func(i): _select_ship(o.ships[i].id))
 	_page_body.add_child(list)
+	_keep_place(list, "ships")
 
 	var ship := o.ship(_selected_ship)
 	var col := _scroller(_page_body)
+	_keep_column(col, "ship %d%s" % [_selected_ship, " refit" if _refitting else ""])
 	if ship == null:
 		_stop_refit()
 		col.add_child(_dim_label("Select a ship to see its cargo, refit it or decommission it."))

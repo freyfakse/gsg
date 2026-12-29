@@ -23,6 +23,25 @@ func _initialize() -> void:
 	await process_frame
 	await shot("army_auto")
 
+	# Picking the last cohort leaves the list where it was scrolled to.
+	await process_frame
+	var bar := list_bar(game)
+	bar.value = bar.max_value
+	await process_frame
+	var place := bar.value
+	check(place > 0.0, "the cohorts don't all fit in the list")
+	list_of(game).item_selected.emit(gs.order.cohorts.size() - 1)
+	for i in 3:
+		await process_frame
+	check(game._selected_cohort == gs.order.cohorts[-1].number, "the last cohort is selected")
+	check(is_equal_approx(list_bar(game).value, place), "the list stays at %d, not %d" % [place, list_bar(game).value])
+	await shot("army_last_cohort")
+	game._select_cohort(1)
+	for i in 3:
+		await process_frame
+	check(list_bar(game).value < 10.0, "a cohort selected elsewhere is scrolled to")
+	game._select_cohort(2)
+
 	press(game, "Squad designs")
 	press(game, "New design")
 	var d: SquadDesign = gs.order.designs[-1]
@@ -79,6 +98,14 @@ func find(node: Node, test: Callable) -> Node:
 		if below:
 			return below
 	return null
+
+
+func list_of(game: GameScreen) -> ItemList:
+	return find(game._page_body, func(n): return n is ItemList)
+
+
+func list_bar(game: GameScreen) -> VScrollBar:
+	return list_of(game).get_v_scroll_bar()
 
 
 ## Presses the nth enabled or disabled button with this text on the page.

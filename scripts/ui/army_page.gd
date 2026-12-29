@@ -76,6 +76,7 @@ func _build_cohorts(body: VBoxContainer) -> void:
 		_scroll[0] = 0
 		game._select_cohort(state.order.cohorts[i].number))
 	body.add_child(list)
+	game._keep_place(list, "cohorts")
 	var c := state.order.cohort(game._selected_cohort)
 	if c == null:
 		return
@@ -294,6 +295,7 @@ func _build_designs(body: VBoxContainer) -> void:
 		selected_design = designs[i].id
 		game._refresh())
 	body.add_child(list)
+	game._keep_place(list, "designs")
 
 	var d := state.order.design(selected_design)
 	var row := HBoxContainer.new()
