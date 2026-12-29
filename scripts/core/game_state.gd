@@ -93,6 +93,7 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 	o.base = settings.base
 	o.home_world = settings.home_world
 	o.strain = settings.strain
+	o.cast = Cast.opening(gs.rng.seed)
 	gs.order = o
 	# The home world always grants recruits to its order.
 	gs.sector.get_world(o.home_world).recruiting = true
@@ -997,7 +998,13 @@ func charter_clauses() -> Array[Dictionary]:
 			"name": "Answer the Assembly's summons",
 			"status": "kept",
 			"note": "No summons yet",
-			"effect": "Refusing a call to war will cost standing. Arrives with contracts.",
+			"effect": "Refusing a call to war will cost standing. Not possible yet.",
+		},
+		{
+			"name": "No private pacts with aliens",
+			"status": "kept" if not order.cast.has_truce() else ("broken" if order.cast.truce_known else "strained"),
+			"note": "" if not order.cast.has_truce() else ("Your truce with the Vashari is out" if order.cast.truce_known else "Nobody knows of your truce with the Vashari"),
+			"effect": "A truce with the Vashari can come out in any month it lasts. That costs 10 standing, and the goodwill of the Assembly, the Navy and both guilds.",
 		},
 	]
 
@@ -1032,6 +1039,7 @@ func end_turn() -> void:
 	_update_threats()
 	_apply_charter()
 	month_index += 1
+	order.cast.advance(self)
 	changed.emit()
 
 
@@ -1217,9 +1225,9 @@ func _update_threats() -> void:
 				world.loyalty = 0.0
 				world.threat = 100.0
 				order.charter_standing -= 5.0
-				order.change_opinion(Factions.LEVY, -5.0)
-				order.change_opinion(Factions.SISTERS, -3.0)
-				order.change_opinion(Factions.NAVY, -2.0)
+				order.change_opinion(Factions.LEVY, -5.0, "Worlds lost to the Bloom")
+				order.change_opinion(Factions.SISTERS, -3.0, "Worlds lost to the Bloom")
+				order.change_opinion(Factions.NAVY, -2.0, "Worlds lost to the Bloom")
 				log_event("%s is in bloom. The world is lost to the fungus." % world.name)
 			else:
 				world.threat = 100.0
@@ -1234,6 +1242,7 @@ func _update_threats() -> void:
 
 func _reward_broken_threat(world: World) -> void:
 	_opinions_after_victory(world.threat_kind)
+	order.cast.threat_broken(self, world, world.threat_kind)
 	world.clear_threat()
 	world.loyalty = minf(100.0, world.loyalty + 5.0)
 	order.renown += 3
@@ -1242,15 +1251,15 @@ func _reward_broken_threat(world: World) -> void:
 func _opinions_after_victory(kind: String) -> void:
 	match kind:
 		World.THREAT_RAIDERS:
-			order.change_opinion(Factions.LEVY, 3.0)
-			order.change_opinion(Factions.NAVY, 3.0)
+			order.change_opinion(Factions.LEVY, 3.0, "Raiders you drove off")
+			order.change_opinion(Factions.NAVY, 3.0, "Raiders you drove off")
 		World.THREAT_VASHARI:
-			order.change_opinion(Factions.LEVY, 2.0)
-			order.change_opinion(Factions.NAVY, 1.0)
-			order.change_opinion(Factions.VASHARI, -4.0)
+			order.change_opinion(Factions.LEVY, 2.0, "Vashari you drove off")
+			order.change_opinion(Factions.NAVY, 1.0, "Vashari you drove off")
+			order.change_opinion(Factions.VASHARI, -4.0, "You fought their warriors")
 		World.THREAT_BLOOM:
-			order.change_opinion(Factions.LEVY, 4.0)
-			order.change_opinion(Factions.SISTERS, 2.0)
+			order.change_opinion(Factions.LEVY, 4.0, "Bloom you burned out")
+			order.change_opinion(Factions.SISTERS, 2.0, "Bloom you burned out")
 
 
 func _skirmish_losses(c: Cohort, world: World) -> void:
@@ -1299,7 +1308,10 @@ func _spawn_threat() -> void:
 	if calm.is_empty():
 		return
 	var target: World = calm[rng.randi_range(0, calm.size() - 1)]
-	target.threat_kind = World.THREAT_VASHARI if rng.randf() < 0.4 else World.THREAT_RAIDERS
+	var kind := World.THREAT_VASHARI if rng.randf() < 0.4 else World.THREAT_RAIDERS
+	if kind == World.THREAT_VASHARI and order.cast.has_truce():
+		return
+	target.threat_kind = kind
 	target.threat = 15.0
 	log_event("%s sighted near %s." % [World.THREAT_NAMES[target.threat_kind], target.name])
 
@@ -1308,14 +1320,14 @@ func _apply_charter() -> void:
 	var extra := order.cohorts.size() - SIZE_CAP_COHORTS
 	if extra > 0:
 		order.charter_standing -= 1.0 * extra
-		order.change_opinion(Factions.SISTERS, -1.0 * extra)
+		order.change_opinion(Factions.SISTERS, -1.0 * extra, "Your order exceeds its Charter")
 	var capitals := order.ships.filter(func(s): return s.hull == Ship.CAPITAL).size()
 	if capitals > NAVY_TOLERATES_CAPITALS:
-		order.change_opinion(Factions.NAVY, -NAVY_UNEASE_PER_CAPITAL * (capitals - NAVY_TOLERATES_CAPITALS))
+		order.change_opinion(Factions.NAVY, -NAVY_UNEASE_PER_CAPITAL * (capitals - NAVY_TOLERATES_CAPITALS), "Your great fleet")
 	if order.total_warriors() < HARMLESS_BELOW:
 		if order.charter_standing < 80.0:
 			order.charter_standing += 0.2
-		order.change_opinion(Factions.SISTERS, 0.1)
+		order.change_opinion(Factions.SISTERS, 0.1, "Your order looks harmless")
 	order.charter_standing = clampf(order.charter_standing, 0.0, 100.0)
 	if order.charter_standing <= 0.0 and not order.oathbreaker:
 		order.oathbreaker = true

@@ -51,6 +51,7 @@ var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
 var _army_page: ArmyPage
+var _diplomacy_page: DiplomacyPage
 const FLEET_TABS := ["Ships", "Order a new ship"]
 var _fleet_tab: int = 0
 ## Type and fittings picked for a new ship.
@@ -68,6 +69,7 @@ var _siege_screen: SiegeScreen
 func setup(game_state: GameState) -> void:
 	state = game_state
 	_army_page = ArmyPage.new(self)
+	_diplomacy_page = DiplomacyPage.new(self)
 	_build()
 	state.changed.connect(_refresh)
 	_map.selected_world = state.order.home_world
@@ -337,7 +339,7 @@ func _refresh_banner() -> void:
 		"vael": "Vael cultures (%s strain), about %.1f grown per year" % [o.strain_name(), state.vael_per_year()],
 		"credits": "Tithe %d, upkeep %d per month" % [state.monthly_tithe(), state.monthly_upkeep()],
 		"materiel": "Spent on weapons and ships",
-		"renown": "Won by breaking threats",
+		"renown": "Won by breaking threats. Spent on praising people and taking sides.",
 		"standing": "Charter standing. Sets the Assembly's tithe; at 0 the order becomes Oathbreaker.",
 	}
 	var amounts := {
@@ -355,6 +357,8 @@ func _refresh_banner() -> void:
 		UiKit.BAD if o.charter_standing < 25.0 or o.oathbreaker else UiKit.TEXT)
 	for page in PAGES:
 		_page_buttons[page].button_pressed = page == open_page
+	var letters := o.cast.unanswered().size()
+	_page_buttons["Diplomacy"].text = "Diplomacy (%d)" % letters if letters > 0 else "Diplomacy"
 
 
 func _refresh_page() -> void:
@@ -371,7 +375,7 @@ func _refresh_page() -> void:
 		"Army": _army_page.build(_page_body)
 		"Fleet": _page_fleet()
 		"Recruitment": _page_recruitment()
-		"Diplomacy": _page_diplomacy()
+		"Diplomacy": _diplomacy_page.build(_page_body)
 		"Charter": _page_charter()
 		"Chronicle": _page_chronicle()
 
@@ -471,33 +475,6 @@ func _page_recruitment() -> void:
 		"Each bonding uses one Vael culture. Some candidates do not survive.")
 	bond.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bond_row.add_child(bond)
-
-
-func _page_diplomacy() -> void:
-	var o := state.order
-	var col := _scroller(_page_body)
-	_faction_plate(col, "Reach Concord Assembly", o.charter_standing,
-		"Your employer. Its opinion is your Charter standing.", "Its Charter kept. See the Charter page.")
-	for id in Factions.ORDER:
-		var info: Dictionary = Factions.INFO[id]
-		_faction_plate(col, info["name"], o.opinions[id], info["about"], info["wants"])
-	col.add_child(UiKit.label("Envoys, contracts and treaties come with the diplomacy milestone. For now, opinions move with what the order does in the field.", "Caption", true))
-
-
-func _faction_plate(parent: Control, title: String, opinion: float, about: String, wants: String) -> void:
-	var plate := UiKit.plate()
-	parent.add_child(plate[0])
-	var col: VBoxContainer = plate[1]
-	var colour := UiKit.opinion_colour(opinion)
-	var head := HBoxContainer.new()
-	col.add_child(head)
-	var l := UiKit.label(title, "Heading")
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(l)
-	head.add_child(UiKit.tinted("%s · %d" % [Factions.attitude(opinion), roundi(opinion)], colour, "Value"))
-	col.add_child(UiKit.meter(opinion, 100.0, colour))
-	col.add_child(UiKit.label(about, "", true))
-	col.add_child(UiKit.label("Wants: %s" % wants, "Dim", true))
 
 
 func _page_charter() -> void:
@@ -901,7 +878,10 @@ func close_prompt() -> bool:
 ## Asks what to do at the next besieged world just reached.
 func _prompt_sieges() -> void:
 	var world_id := state.next_pending_siege()
-	if world_id == "" or is_asking() or _siege_screen:
+	if is_asking() or _siege_screen:
+		return
+	if world_id == "":
+		_prompt_letters()
 		return
 	var w := state.sector.get_world(world_id)
 	_map.selected_world = world_id
@@ -925,6 +905,13 @@ func _prompt_sieges() -> void:
 		state.dismiss_siege(world_id)
 		_prompt_sieges())
 	ask(p)
+
+
+## Puts the next unread letter in front of the player.
+func _prompt_letters() -> void:
+	var letter := state.order.cast.next_letter()
+	if not letter.is_empty():
+		ask(_diplomacy_page.letter_prompt(letter))
 
 
 func open_siege(world_id: String) -> void:
