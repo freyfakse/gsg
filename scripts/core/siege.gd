@@ -66,16 +66,21 @@ static func create(siege_world: World, cohorts: Array[Cohort], designs: Array[Sq
 ## Musters a cohort's fit warriors by its planned makeup (see CohortPlan).
 func _muster(c: Cohort, designs: Array[SquadDesign]) -> void:
 	for squad in CohortPlan.muster(c, designs):
-		var warriors: Array = squad["warriors"]
-		var u := battle.make_unit(squad["type"])
-		u.fit_out(battle.data, squad["weapon"], squad["specialist"])
-		u.name = "%s (%s)" % [squad["name"], warriors[0].name.split(" ")[-1]]
-		# Healing must not raise more figures than there are warriors.
-		u.max_hp = warriors.size() * u.hp_per_model()
-		u.hp = u.max_hp
+		var u := raise(battle, squad["type"], squad["name"], squad["weapon"], squad["specialist"], squad["warriors"])
 		squads.append(u)
-		members[u.id] = warriors
+		members[u.id] = squad["warriors"]
 		cohort_of[u.id] = c
+
+
+## The unit that a squad of real warriors makes in a battle, not on the field yet.
+static func raise(on: Battle, type: String, squad_name: String, weapon: String, specialist: String, warriors: Array) -> BattleUnit:
+	var u := on.make_unit(type)
+	u.fit_out(on.data, weapon, specialist)
+	u.name = "%s (%s)" % [squad_name, warriors[0].name.split(" ")[-1]]
+	# Healing must not raise more figures than there are warriors.
+	u.max_hp = warriors.size() * u.hp_per_model()
+	u.hp = u.max_hp
+	return u
 
 
 # --- Deployment --------------------------------------------------------------

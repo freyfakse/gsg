@@ -20,6 +20,7 @@ func _initialize() -> void:
 	var world := gs.sector.get_world("kessaly")
 	world.threat_kind = World.THREAT_RAIDERS
 	world.threat = 30.0
+	world.fleet_level = 4  # nobody holds the orbit
 	var ship: Ship = gs.order.ships[0]
 	ship.fittings = [Ship.DROP_PODS]
 	gs.load_cohort(gs.order.cohort(2), ship)

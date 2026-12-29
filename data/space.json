@@ -75,6 +75,28 @@
 			{"name": "Spore mortar", "arc": "bow", "power": 34, "range": 8, "effect": "acid", "reload": 1, "corrodes": 1},
 			{"name": "Acid polyps", "arc": "all", "power": 22, "range": 4, "effect": "acid", "corrodes": 1}]}
 	},
+	"batteries": {
+		"levy_battery": {"name": "Levy battery", "side": "levy", "race": "Human", "length": 1.0, "hull": 1, "shield": 0, "recharge": 0, "armour": 0, "evasion": 0, "move": 0, "turn": 1, "crew": 0, "interior": "", "weapons": [
+			{"name": "Orbital gun", "arc": "all", "power": 14, "range": 13, "effect": "shells"}]}
+	},
+	"threat_levels": [0, 25, 50, 75],
+	"threat_fleets": {
+		"raiders": [
+			["raider_cutter", "raider_cutter"],
+			["raider_cutter", "raider_hulk"],
+			["raider_cutter", "raider_cutter", "raider_cutter", "raider_hulk"],
+			["raider_cutter", "raider_cutter", "raider_cutter", "raider_cutter", "raider_hulk", "raider_hulk"]],
+		"vashari": [
+			["vashari_dart", "vashari_dart"],
+			["vashari_dart", "vashari_glaive"],
+			["vashari_dart", "vashari_dart", "vashari_dart", "vashari_glaive"],
+			["vashari_dart", "vashari_dart", "vashari_dart", "vashari_dart", "vashari_glaive", "vashari_glaive"]],
+		"bloom": [
+			["bloom_seed", "bloom_seed"],
+			["bloom_seed", "bloom_sporeship"],
+			["bloom_seed", "bloom_seed", "bloom_sporeship"],
+			["bloom_seed", "bloom_seed", "bloom_sporeship", "bloom_sporeship"]]
+	},
 	"fittings": {
 		"torpedo_tubes": {"name": "Torpedoes", "arc": "bow", "power": 34, "range": 8, "min_range": 2, "effect": "torpedo", "pierces": true, "reload": 2},
 		"stormcraft_bay": {"name": "Stormcraft", "arc": "all", "power": 16, "range": 6, "effect": "craft", "pierces": true, "tracking": true, "reload": 1}

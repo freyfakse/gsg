@@ -331,6 +331,16 @@ func _draw_world(world: World, font: Font) -> void:
 		var angle := (i - (orbit.size() - 1) / 2.0) * minf(1.1 * SHIP_LENGTH / reach, TAU / orbit.size())
 		_draw_ship(orbit[i], p + Vector2.from_angle(angle) * reach, Vector2.from_angle(angle + PI / 2.0), false)
 
+	# An enemy fleet hangs on the left side, smaller and facing the planet's.
+	if world.is_contested():
+		for i in world.fleet.size():
+			var reach := rad + 32
+			var angle := PI + (i - (world.fleet.size() - 1) / 2.0) * minf(0.6 * SHIP_LENGTH / reach, 1.7 / world.fleet.size())
+			var tex := Sprites.ship(world.fleet[i]["type"], roundi(SHIP_LENGTH * 0.55 * SpaceData.load_default().ships[world.fleet[i]["type"]]["length"]), SpaceData.colour_of_side("enemy"))
+			draw_set_transform(p + Vector2.from_angle(angle) * reach, angle - PI / 2.0, Vector2(0.5, 0.5))
+			draw_texture(tex, -tex.get_size() / 2.0)
+			draw_set_transform(Vector2.ZERO)
+
 	var here: Array[Cohort] = []
 	for c in state.cohorts_on_ground(world.id):
 		if c.strength() > 0:

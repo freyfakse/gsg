@@ -51,6 +51,8 @@ var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
 var _army_page: ArmyPage
+## Ships named in a question about a battle; the rest are only counted.
+const SHIPS_LISTED := 6
 const FLEET_TABS := ["Ships", "Order a new ship"]
 var _fleet_tab: int = 0
 ## Type and fittings picked for a new ship.
@@ -63,6 +65,11 @@ var _refitting: bool = false
 var _prompt: Prompt
 ## The deployment dialogue or battle in progress, if any.
 var _siege_screen: SiegeScreen
+## The battle in orbit in progress, if any.
+var _orbit_screen: OrbitScreen
+## A battle the AI is fighting out in the background, and what to do after it.
+var _auto: AutoBattle
+var _after_auto: Callable
 
 
 func setup(game_state: GameState) -> void:
@@ -72,14 +79,35 @@ func setup(game_state: GameState) -> void:
 	state.changed.connect(_refresh)
 	_map.selected_world = state.order.home_world
 	_refresh()
-	_prompt_sieges()
+	_prompt_battles()
+
+
+func _process(_delta: float) -> void:
+	if _auto and _auto.finished:
+		_auto.wait()
+		_auto = null
+		_prompt.queue_free()
+		_after_auto.call()
+
+
+## Leaving the game stops a battle nobody will see the end of.
+func _exit_tree() -> void:
+	if _auto:
+		_auto.cancel()
+		_auto = null
 
 
 ## Stops keys and any battle while a menu covers the screen.
 func set_paused(paused: bool) -> void:
 	set_process_unhandled_key_input(not paused)
-	if _siege_screen:
-		_siege_screen.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	for screen: Control in [_siege_screen, _orbit_screen]:
+		if screen:
+			screen.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+
+
+## Whether a battle fills the screen.
+func is_in_battle() -> bool:
+	return _siege_screen != null or _orbit_screen != null
 
 
 ## Closes the open page. Returns false if no page was open.
@@ -598,6 +626,8 @@ func _fleet_ships() -> void:
 	col.add_child(UiKit.section(ship.name, ship.hull_name()))
 	col.add_child(UiKit.entry(_upper_first(_ship_where(ship)), "%d/%d warriors" % [o.space_used(ship), ship.capacity], "fleet"))
 	col.add_child(UiKit.entry("Fittings", ship.fittings_text(), "materiel"))
+	if ship.is_damaged():
+		col.add_child(UiKit.entry("Hull", "%d%% sound" % roundi(ship.condition * 100.0), "battle", UiKit.WARN))
 	col.add_child(UiKit.label("Right-click a world on the map to change its course. Cohorts can't land until it arrives." if ship.is_travelling() \
 		else "Right-click a world on the map to send it there.", "Dim", true))
 	var in_yard := state.dock_problem(ship)
@@ -607,15 +637,19 @@ func _fleet_ships() -> void:
 			_button("Decommission…", _ask_decommission.bind(ship), in_yard != "", in_yard)]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		actions.add_child(b)
+	if ship.is_damaged():
+		var cost := state.repair_cost(ship)
+		var problem := state.repair_problem(ship)
+		col.add_child(_button("Repair (%d materiel, %d mo)" % [cost["materiel"], cost["months"]], func(): state.repair_ship(ship), problem != "", problem))
 	if in_yard != "":
-		col.add_child(UiKit.label("To refit or decommission it: %s" % in_yard, "Caption", true))
+		col.add_child(UiKit.label("To %srefit or decommission it: %s" % ["repair, " if ship.is_damaged() else "", in_yard], "Caption", true))
 
 	col.add_child(UiKit.section("Aboard"))
 	if o.cohorts_aboard(ship).is_empty():
 		col.add_child(_dim_label("Nobody"))
 	for c in o.cohorts_aboard(ship):
 		col.add_child(_row("%s (%d)" % [c.display_name(), c.strength()],
-			[_button("Unload", func(): state.unload_cohort(c), ship.is_travelling())]))
+			[_button("Unload", func(): state.unload_cohort(c), state.unload_problem(ship) != "", state.unload_problem(ship))]))
 	if not ship.is_travelling():
 		var ground := state.cohorts_on_ground(ship.location).filter(func(c): return c.strength() > 0)
 		if not ground.is_empty():
@@ -633,7 +667,7 @@ func _yard_list(parent: Control) -> void:
 		return
 	parent.add_child(UiKit.section("In the yard"))
 	for s in state.order.shipyard:
-		var row := UiKit.entry("%s · %s" % [s.name, ("%s, refitting" if s.refitting else "new %s") % s.hull_name().to_lower()], "%d mo left" % s.yard_months, "fleet")
+		var row := UiKit.entry("%s · %s" % [s.name, ("%s, refitting" if s.refitting else ("%s, under repair" if s.repairing else "new %s")) % s.hull_name().to_lower()], "%d mo left" % s.yard_months, "fleet")
 		row.tooltip_text = s.fittings_text()
 		parent.add_child(row)
 
@@ -777,11 +811,19 @@ func _refresh_world_card() -> void:
 	if state.sector.dead_gate.get("world", "") == w.id:
 		_world_card.add_child(UiKit.label("Every gate in the Reach leads back here. The great gate to the Ecumene has been dead for three centuries.", "Dim", true))
 	if w.is_besieged():
+		if w.is_contested():
+			_world_card.add_child(UiKit.section("Enemy fleet in orbit"))
+			_world_card.add_child(UiKit.label(w.fleet_text(), "", true))
+			var orbit_problem := state.orbit_problem(w.id)
+			_world_card.add_child(_primary("Fight for the orbit…", _ask_about_orbit.bind(w.id), orbit_problem != "", orbit_problem))
 		_world_card.add_child(UiKit.section("Under siege"))
 		_world_card.add_child(UiKit.label(_levy_text(w), "", true))
-		_world_card.add_child(UiKit.label("Fight a battle to lift the siege, or land cohorts to wear the threat down month by month. Expect losses.", "Dim", true))
+		_world_card.add_child(UiKit.label(_siege_advice(w), "Dim", true))
 		var problem := state.siege_problem(w.id)
-		_world_card.add_child(_primary("Deploy for battle", open_siege.bind(w.id), problem != "", problem))
+		var siege_button := _button("Fight the siege…", _ask_about_siege.bind(w.id), problem != "", problem)
+		if not w.is_contested():
+			siege_button.theme_type_variation = "PrimaryButton"
+		_world_card.add_child(siege_button)
 
 	var active := _map.active_ship()
 	_world_actions.add_child(UiKit.section("Lanes", "for the %s" % active.name if active else ""))
@@ -801,7 +843,7 @@ func _refresh_world_card() -> void:
 		select.button_pressed = ship.id == _selected_ship
 		_world_actions.add_child(_row(label, [
 			select,
-			_button("Unload all", func(): state.unload_all(ship), aboard.is_empty()),
+			_button("Unload all", func(): state.unload_all(ship), aboard.is_empty() or state.unload_problem(ship) != "", state.unload_problem(ship)),
 		]))
 
 	_world_actions.add_child(UiKit.section("Cohorts on the ground"))
@@ -815,7 +857,7 @@ func _refresh_world_card() -> void:
 			board = _button("Board %s" % target.name, func(): state.load_cohort(c, target))
 		else:
 			board = _button("Board", func(): pass, true,
-				"No ship in orbit has room." if not ships.is_empty() else "No ship in orbit.")
+				state.landing_problem(w.id) if state.landing_problem(w.id) != "" else ("No ship in orbit has room." if not ships.is_empty() else "No ship in orbit."))
 		_world_actions.add_child(_row("%s (%d)" % [c.display_name(), c.strength()], [board]))
 
 	if active and w.id != (active.destination if active.is_travelling() else active.location):
@@ -868,16 +910,32 @@ func _world_meter(symbol: String, text: String, value: float, colour: Color) -> 
 func _levy_text(w: World) -> String:
 	if w.levy_garrison().is_empty():
 		return "No Levy garrison holds here."
-	return "The Levy garrison stands at %d%% strength." % roundi(w.levy_strength * 100.0)
+	var text := "The Levy garrison stands at %d%% strength." % roundi(w.levy_strength * 100.0)
+	if w.full_batteries() == 1:
+		text += " Its orbital gun is %s." % ("in action" if w.batteries() > 0 else "silent")
+	elif w.full_batteries() > 1:
+		text += " %d of its %d orbital guns are in action." % [w.batteries(), w.full_batteries()]
+	return text
+
+
+func _siege_advice(w: World) -> String:
+	if w.is_contested():
+		return "Nobody can land or leave while the enemy holds the orbit."
+	if state.levy_mops_up(w):
+		return "The garrison is beating the enemy back on its own."
+	var text := "Fight a battle to lift the siege, or land cohorts to wear the threat down month by month. Expect losses."
+	if state.is_blockaded(w):
+		text += " While your ships hold the orbit, the threat doesn't grow."
+	return text
 
 
 # --- Sieges ------------------------------------------------------------------
 
 func _end_month() -> void:
-	if _siege_screen or is_asking():
+	if is_in_battle() or is_asking():
 		return
 	state.end_turn()
-	_prompt_sieges()
+	_prompt_battles()
 
 
 func ask(p: Prompt) -> void:
@@ -894,24 +952,30 @@ func is_asking() -> bool:
 func close_prompt() -> bool:
 	if not is_asking():
 		return false
-	_prompt.dismiss()
+	if _auto == null:  # a battle under way has to end first
+		_prompt.dismiss()
 	return true
 
 
-## Asks what to do at the next besieged world just reached.
-func _prompt_sieges() -> void:
-	var world_id := state.next_pending_siege()
-	if world_id == "" or is_asking() or _siege_screen:
+## Asks what to do about the next enemy fleet or siege the order has just met.
+func _prompt_battles() -> void:
+	if is_asking() or is_in_battle():
 		return
-	var w := state.sector.get_world(world_id)
-	_map.selected_world = world_id
+	if state.next_pending_orbit() != "":
+		_ask_about_orbit(state.next_pending_orbit())
+	elif state.next_pending_siege() != "":
+		_ask_about_siege(state.next_pending_siege())
+
+
+func _threat_prompt(title: String, w: World) -> Prompt:
+	_map.selected_world = w.id
 	_refresh()
-	var p := Prompt.new("%s is under siege" % w.name, "threat", SectorMap.THREAT_COLOURS[w.threat_kind])
+	var p := Prompt.new(title, "threat", SectorMap.THREAT_COLOURS[w.threat_kind])
 	p.add_line(_world_meter("threat", World.THREAT_NAMES[w.threat_kind], w.threat, SectorMap.THREAT_COLOURS[w.threat_kind]))
-	p.add_line(UiKit.label(_levy_text(w), "Dim", true))
-	p.add_line(UiKit.section("Your forces here"))
-	for c in state.cohorts_for_siege(world_id):
-		p.add_line(UiKit.entry(c.display_name(), "%d fit warriors" % c.fit_strength(), "army"))
+	return p
+
+
+func _add_reinforcements(p: Prompt, world_id: String) -> void:
 	var coming := state.ships_bound_for(world_id)
 	if not coming.is_empty():
 		p.add_line(UiKit.section("On their way"))
@@ -919,17 +983,135 @@ func _prompt_sieges() -> void:
 		var aboard := state.order.cohorts_aboard(ship)
 		p.add_line(UiKit.entry("%s, %s" % [ship.name, "carrying %d warriors" % state.order.space_used(ship) if not aboard.is_empty() else "empty"],
 			"in %d mo" % ship.months_to_arrive, "fleet"))
-	p.add_line(UiKit.label("If you wait, your cohorts stay where they are and the threat keeps growing. You can deploy from the world's card at any time.", "Dim", true))
+
+
+func _add_odds(p: Prompt, forecast: Forecast) -> void:
+	p.add_line(UiKit.section("Odds if the AI fights it"))
+	p.add_line(OddsLabel.new(forecast))
+
+
+func _ask_about_orbit(world_id: String) -> void:
+	if state.orbit_problem(world_id) != "" or is_asking() or is_in_battle():
+		return
+	var w := state.sector.get_world(world_id)
+	var p := _threat_prompt("Enemy fleet over %s" % w.name, w)
+	p.add_line(UiKit.section("Enemy ships"))
+	for entry in w.fleet:
+		p.add_line(_fleet_entry(entry))
+	p.add_line(UiKit.section("Your ships here"))
+	var ships := state.ships_at(world_id)
+	for ship in ships.slice(0, SHIPS_LISTED):
+		var warriors := state.order.space_used(ship)
+		p.add_line(UiKit.entry("%s, %s" % [ship.name, ship.hull_name().to_lower()],
+			"%s, %s" % ["%d warriors" % warriors if warriors > 0 else "nobody aboard", "hull %d%%" % roundi(ship.condition * 100.0)], "fleet"))
+	if ships.size() > SHIPS_LISTED:
+		p.add_line(_dim_label("and %d more" % (ships.size() - SHIPS_LISTED)))
+	if w.batteries() > 0:
+		p.add_line(UiKit.entry("Orbital guns of the Levy", str(w.batteries()), "battle"))
+	_add_reinforcements(p, world_id)
+	_add_odds(p, Forecast.create(state.try_orbit.bind(world_id)))
+	p.add_line(UiKit.label("Nobody can land until the orbit is clear. If you are beaten, the ships that get away fall back.", "Dim", true))
+	p.add_choice("Fight for the orbit", open_orbit.bind(world_id), true)
+	p.add_choice("Autoresolve", _autoresolve_orbit.bind(world_id))
+	p.add_choice("Keep your distance", func():
+		state.dismiss_orbit(world_id)
+		_prompt_battles())
+	ask(p)
+
+
+func _fleet_entry(entry: Dictionary) -> Control:
+	var type: Dictionary = SpaceData.load_default().ships[entry["type"]]
+	var share := roundi(100.0 * entry["hull"] / type["hull"])
+	return UiKit.entry("%s%s" % [entry["name"] + ", " if entry["name"] != "" else "", type["name"] if entry["name"] == "" else String(type["name"]).to_lower()],
+		"hull %d%%" % share, "threat")
+
+
+func _ask_about_siege(world_id: String) -> void:
+	if state.siege_problem(world_id) != "" or is_asking() or is_in_battle():
+		return
+	var w := state.sector.get_world(world_id)
+	var p := _threat_prompt("%s is under siege" % w.name, w)
+	p.add_line(UiKit.label(_levy_text(w), "Dim", true))
+	p.add_line(UiKit.section("Your forces here"))
+	for c in state.cohorts_for_siege(world_id):
+		p.add_line(UiKit.entry(c.display_name(), "%d fit warriors" % c.fit_strength(), "army"))
+	_add_reinforcements(p, world_id)
+	_add_odds(p, Forecast.create(state.try_siege.bind(world_id), Forecast.SIEGE_TRIALS))
+	p.add_line(UiKit.label("If you wait, your cohorts stay where they are. You can fight from the world's card at any time.", "Dim", true))
 	p.add_choice("Deploy for battle", open_siege.bind(world_id), true)
+	p.add_choice("Autoresolve", _autoresolve_siege.bind(world_id))
 	p.add_choice("Wait", func():
 		state.dismiss_siege(world_id)
-		_prompt_sieges())
+		_prompt_battles())
 	ask(p)
+
+
+# --- Autoresolve -------------------------------------------------------------
+
+## Lets the AI fight a battle to its end, and then calls `after`.
+func _fight_out(battle: AutoBattle, title: String, after: Callable) -> void:
+	var p := Prompt.new(title, "battle")
+	p.add_line(UiKit.label("The battle is being fought…", "Dim"))
+	ask(p)
+	_auto = battle
+	_after_auto = after
+	_auto.start()
+
+
+func _report(title: String, lines: Array[String], won: bool) -> void:
+	var p := Prompt.new(title, "battle", UiKit.GOOD if won else UiKit.BAD)
+	for line in lines:
+		p.add_line(UiKit.label(line, "", true))
+	p.add_choice("Continue", _prompt_battles, true)
+	ask(p)
+
+
+func _autoresolve_orbit(world_id: String) -> void:
+	var orbit := state.prepare_orbit(world_id)
+	if orbit == null:
+		return
+	_fight_out(AutoBattle.for_orbit(orbit), "Over %s" % orbit.world.name, func():
+		var r := state.resolve_orbit(orbit)
+		_report("Victory over %s" % orbit.world.name if r["victory"] else "Driven from %s" % orbit.world.name,
+			OrbitScreen.result_lines(orbit.world, r), r["victory"]))
+
+
+func _autoresolve_siege(world_id: String) -> void:
+	var siege := state.prepare_siege(world_id)
+	if siege == null:
+		return
+	_fight_out(AutoBattle.for_siege(siege), "Siege of %s" % siege.world.name, func():
+		var r := state.resolve_siege(siege)
+		_report("Victory at %s" % siege.world.name if r["victory"] else "Driven back at %s" % siege.world.name,
+			SiegeScreen.result_lines(siege.world, r), r["victory"]))
+
+
+# --- Battle screens ----------------------------------------------------------
+
+func open_orbit(world_id: String) -> void:
+	var orbit := state.prepare_orbit(world_id)
+	if orbit == null or is_in_battle():
+		return
+	_map.selected_world = world_id
+	open_page = ""
+	_refresh()
+	_orbit_screen = OrbitScreen.new()
+	_orbit_screen.setup(state, orbit)
+	_orbit_screen.closed.connect(_close_orbit)
+	add_child(_orbit_screen)
+	_orbit_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _close_orbit() -> void:
+	_orbit_screen.queue_free()
+	_orbit_screen = null
+	_refresh()
+	_prompt_battles()
 
 
 func open_siege(world_id: String) -> void:
 	var siege := state.prepare_siege(world_id)
-	if siege == null or _siege_screen:
+	if siege == null or is_in_battle():
 		return
 	_map.selected_world = world_id
 	open_page = ""
@@ -945,7 +1127,7 @@ func _close_siege() -> void:
 	_siege_screen.queue_free()
 	_siege_screen = null
 	_refresh()
-	_prompt_sieges()
+	_prompt_battles()
 
 
 func _dim_label(text: String) -> Label:
@@ -1002,7 +1184,7 @@ func _order_move(world_id: String) -> void:
 		return
 	if state.move_ship(ship, world_id) == 0:
 		show_toast("The %s holds at %s." % [ship.name, state.sector.get_world(world_id).name])
-		_prompt_sieges()
+		_prompt_battles()
 
 
 func show_toast(text: String) -> void:

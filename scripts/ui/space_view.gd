@@ -25,10 +25,15 @@ const ARC_TINTS := {
 }
 ## The field in which an anchor ship's enemies can't jump.
 const ANCHOR := Color(0.45, 0.9, 0.85)
+## The edge where ships can leave the battle.
+const WAY_OUT := Color(0.95, 0.85, 0.5)
+const PLANET_RADIUS := 0.8
 const ENGINE := Color(0.55, 0.8, 1.0)
 const TEXT := Color(0.95, 0.95, 0.95)
 
 var battle: SpaceBattle
+## The world the battle is fought over, if any: it fills the lower edge.
+var world: World
 var selected: SpaceShip
 ## Where the selected ship can go: SpaceBattle.reachable().
 var moves: Dictionary = {}
@@ -43,6 +48,7 @@ var planned_facing: int = 0
 var hover := NO_CELL
 var animator := SpaceAnimator.new()
 
+var _planet: ColorRect
 var _held_button := 0
 var _time := 0.0
 
@@ -59,7 +65,27 @@ func _ready() -> void:
 	m.shader = preload("res://shaders/starfield.gdshader")
 	sky.material = m
 	add_child(sky)
+	if world:
+		_planet = ColorRect.new()
+		_planet.show_behind_parent = true
+		_planet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_planet.material = PlanetLook.make_material(world)
+		_planet.material.set_shader_parameter("bloom", PlanetLook.bloom_cover(world))
+		_planet.material.set_shader_parameter("radius", PLANET_RADIUS)
+		_planet.material.set_shader_parameter("ringed", false)
+		# Dimmed, so that ships stand out in front of it.
+		_planet.material.set_shader_parameter("brightness", 0.55)
+		add_child(_planet)
+		resized.connect(_place_planet)
+		_place_planet()
 	animator.finished.connect(queue_redraw)
+
+
+## Only the top of it shows. The planet fills PLANET_RADIUS of its square.
+func _place_planet() -> void:
+	var across := size.x * 2.4
+	_planet.size = Vector2(across, across)
+	_planet.position = Vector2((size.x - across) / 2.0, size.y * 0.82 - across * (1.0 - PLANET_RADIUS) / 2.0)
 
 
 func _process(delta: float) -> void:
@@ -120,11 +146,16 @@ func _plan_facing() -> void:
 func cell_size() -> float:
 	if not battle:
 		return 32.0
-	return maxf(8.0, floorf(minf((size.x - 20) / battle.width, (size.y - 20) / battle.height)))
+	return maxf(8.0, floorf(minf((size.x - 20) / battle.width, (size.y - 20) / _rows())))
+
+
+## Guns on the ground take a row of their own below the map.
+func _rows() -> int:
+	return battle.height + (0 if battle.batteries.is_empty() else 1)
 
 
 func origin() -> Vector2:
-	return ((size - Vector2(battle.width, battle.height) * cell_size()) / 2.0).floor()
+	return ((size - Vector2(battle.width, _rows()) * cell_size()) / 2.0).floor()
 
 
 func cell_at(pos: Vector2) -> Vector2i:
@@ -188,6 +219,10 @@ func _draw() -> void:
 		draw_line(origin() + Vector2(x * cs, 0), origin() + Vector2(x * cs, battle.height * cs), GRID_LINE)
 	for y in battle.height + 1:
 		draw_line(origin() + Vector2(0, y * cs), origin() + Vector2(battle.width * cs, y * cs), GRID_LINE)
+	if battle.can_retreat:
+		_draw_way_out(cs)
+	for g in battle.batteries:
+		_draw_battery(g, font, cs)
 	for c in battle.terrain:
 		_draw_terrain(c, cs)
 
@@ -231,6 +266,28 @@ func _draw() -> void:
 		draw_rect(label, Color(0, 0, 0, 0.8))
 		draw_string(font, Vector2(label.position.x, label.end.y - 5), parts, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, fs,
 			Color(1, 0.55, 0.5) if f["hull"] > 0 else SpaceEffects.SHIELD)
+
+
+## Marks the edge where ships can leave, with chevrons drifting outwards.
+func _draw_way_out(cs: float) -> void:
+	draw_rect(Rect2(origin(), Vector2(cs, battle.height * cs)), Color(WAY_OUT, 0.07))
+	for y in range(1, battle.height, 3):
+		for i in 2:
+			var p := _centre(Vector2(0.2 - i * 0.3 - fposmod(_time * 0.25, 0.3), y))
+			draw_polyline(PackedVector2Array([p + Vector2(cs * 0.12, -cs * 0.18), p, p + Vector2(cs * 0.12, cs * 0.18)]), Color(WAY_OUT, 0.45), 2.0, true)
+
+
+## A gun of the Levy on the ground: a turret in a ring of earth.
+func _draw_battery(g: SpaceShip, font: Font, cs: float) -> void:
+	var at := _centre(g.cell)
+	var colour := SpaceData.colour_of_side("levy")
+	draw_circle(at, cs * 0.34, Color(0.08, 0.08, 0.09, 0.85), true, -1.0, true)
+	draw_arc(at, cs * 0.34, 0, TAU, 32, colour.darkened(0.2), 2.0, true)
+	for side in [-1, 1]:
+		var barrel := at + Vector2(side * cs * 0.08, 0)
+		draw_line(barrel, barrel - Vector2(0, cs * 0.46), colour.lightened(0.25), maxf(2.0, cs * 0.07), true)
+	draw_circle(at, cs * 0.19, colour, true, -1.0, true)
+	draw_string(font, at + Vector2(cs * 0.45, cs * 0.12), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 
 
 ## Whether to darken a ship because it has nothing left to do this turn. One

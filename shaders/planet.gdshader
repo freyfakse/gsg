@@ -17,6 +17,8 @@ uniform float ice : hint_range(0.0, 1.0) = 0.15;
 uniform float lights : hint_range(0.0, 1.0) = 0.0;
 uniform float bloom : hint_range(0.0, 1.0) = 0.0;
 uniform float spin = 0.03;
+// Below 1 where things have to stand out in front of it.
+uniform float brightness : hint_range(0.0, 1.0) = 1.0;
 uniform float radius : hint_range(0.2, 0.8) = 0.62;
 uniform bool ringed = false;
 uniform vec4 col_ring : source_color = vec4(0.75, 0.7, 0.6, 1.0);
@@ -138,5 +140,6 @@ void fragment() {
 	vec4 front_ring = ring(p, false);
 	out_col = mix(out_col, front_ring, front_ring.a);
 	out_col.a = max(out_col.a, front_ring.a);
+	out_col.rgb *= brightness;
 	COLOR = out_col;
 }

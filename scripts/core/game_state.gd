@@ -56,6 +56,22 @@ const VAEL_RECOVERY_CHANCE := 0.6
 const THREAT_AFTER_DEFEAT_MIN := 5.0
 const LOYALTY_LOST_ON_DEFEAT := 3.0
 const LEVY_RECOVERY_PER_MONTH := 0.05
+## Share of a garrison that a full threat wears down each month.
+const LEVY_WEAR_AT_FULL_THREAT := 0.06
+## Damage each Levy battery does to the enemy fleet above it in a month.
+const BATTERY_DAMAGE_PER_MONTH := [8, 16]
+## With the orbit clear, a garrison this strong beats back a threat this small.
+const LEVY_MOPS_UP_AT := 0.5
+const LEVY_MOPS_UP_BELOW := 25.0
+const LEVY_SUPPRESSION := 1.5
+## Threats that can't grow while the order's ships hold a clear orbit.
+const CAN_BLOCKADE := [World.THREAT_RAIDERS, World.THREAT_BLOOM]
+## Repairs of a ship reduced to a wreck, as a share of building it anew.
+const REPAIR_SHARE := 0.5
+## Chance for a warrior aboard a lost ship to reach the world below.
+const ESCAPE_CHANCE := 0.5
+## Materiel for each point of hull left on a captured ship, broken up.
+const MATERIEL_PER_PRIZE_HULL := 0.2
 
 var rng := RandomNumberGenerator.new()
 var sector: Sector
@@ -67,6 +83,8 @@ var month_index: int = 0
 var chronicle: Array[String] = []
 ## Besieged worlds the order has just reached and not yet decided about.
 var pending_sieges: Array[String] = []
+## Worlds where the order's ships face an enemy fleet, likewise.
+var pending_orbits: Array[String] = []
 var _next_id: int = 1
 var _next_ship_id: int = 1
 var sector_path: String = "res://data/sector.json"
@@ -116,6 +134,8 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 			CampaignSettings.Strength.SURVIVORS: fill = 0.45 if n <= 2 else 0.0
 		gs._populate_cohort(c, roundi(c.capacity * fill))
 	gs._create_starting_fleet(settings.strength)
+	for w in gs.sector.all_worlds():
+		gs._gather_fleet(w)
 
 	gs.log_event("%s takes up its Writ in the year %d. %d warriors answer the muster." % [o.name, gs.start_year, o.total_warriors()])
 	if settings.strain == CampaignSettings.Strain.BARREN:
@@ -224,6 +244,7 @@ func to_dict() -> Dictionary:
 		"rng_state": str(rng.state),
 		"chronicle": chronicle,
 		"pending_sieges": pending_sieges,
+		"pending_orbits": pending_orbits,
 		"worlds": worlds,
 		"order": order.to_dict(),
 	}
@@ -244,6 +265,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	gs.rng.state = String(d["rng_state"]).to_int()
 	gs.chronicle.assign(d["chronicle"])
 	gs.pending_sieges.assign(d.get("pending_sieges", []))
+	gs.pending_orbits.assign(d.get("pending_orbits", []))
 	gs.order = Order.from_dict(d["order"])
 	gs._next_ship_id = int(d.get("next_ship_id", 1))
 	for ship in gs.order.ships:
@@ -251,6 +273,10 @@ static func from_dict(d: Dictionary) -> GameState:
 	if not d["order"].has("ships"):
 		# Saves from before ships existed.
 		gs._create_starting_fleet(CampaignSettings.Strength.HALF)
+	# Saves from before threats had fleets.
+	for w in gs.sector.all_worlds():
+		if w.fleet_level == 0:
+			gs._gather_fleet(w)
 	return gs
 
 
@@ -371,14 +397,33 @@ func _set_course(ship: Ship, plan: Dictionary) -> void:
 	ship.travel_total = plan["travelled"] + plan["months"]
 
 
-func _arrive(ship: Ship, world_id: String, ask_about_siege := true) -> void:
+func _arrive(ship: Ship, world_id: String, ask_what_to_do := true) -> void:
+	var at := ship.route.find(world_id)
+	if at > 0:
+		ship.came_from = ship.route[at - 1]
+	elif ship.location != world_id:
+		ship.came_from = ship.location
 	ship.location = world_id
 	ship.destination = ""
 	ship.months_to_arrive = 0
 	ship.travel_total = 0
 	ship.route.clear()
-	if ask_about_siege and not order.cohorts_aboard(ship).is_empty() and not pending_sieges.has(world_id):
+	if not ask_what_to_do:
+		return
+	if sector.get_world(world_id).is_contested():
+		_ask_about_orbit(world_id)
+	elif not order.cohorts_aboard(ship).is_empty():
+		_ask_about_siege(world_id)
+
+
+func _ask_about_siege(world_id: String) -> void:
+	if not pending_sieges.has(world_id):
 		pending_sieges.append(world_id)
+
+
+func _ask_about_orbit(world_id: String) -> void:
+	if not pending_orbits.has(world_id):
+		pending_orbits.append(world_id)
 
 
 ## Ships on their way to a world, soonest first.
@@ -391,6 +436,12 @@ func ships_bound_for(world_id: String) -> Array[Ship]:
 	return out
 
 
+## Why nobody can go between a world and its orbit, or "" if they can.
+func landing_problem(world_id: String) -> String:
+	var world := sector.get_world(world_id)
+	return "Enemy ships hold the orbit of %s." % world.name if world and world.is_contested() else ""
+
+
 ## Why a cohort can't board a ship, or "" if it can.
 func load_problem(c: Cohort, ship: Ship) -> String:
 	if c.is_aboard():
@@ -399,6 +450,8 @@ func load_problem(c: Cohort, ship: Ship) -> String:
 		return "The %s is under way." % ship.name
 	if c.location != ship.location:
 		return "The %s is not at %s." % [c.display_name(), sector.get_world(ship.location).name]
+	if landing_problem(ship.location) != "":
+		return landing_problem(ship.location)
 	if c.strength() == 0:
 		return "The %s has no warriors." % c.display_name()
 	if order.space_used(ship) + c.strength() > ship.capacity:
@@ -414,9 +467,16 @@ func load_cohort(c: Cohort, ship: Ship) -> bool:
 	return true
 
 
+## Why cohorts can't land from a ship, or "" if they can.
+func unload_problem(ship: Ship) -> String:
+	if ship.is_travelling():
+		return "The %s is under way." % ship.name
+	return landing_problem(ship.location)
+
+
 func unload_cohort(c: Cohort) -> bool:
 	var ship := order.ship(c.ship_id)
-	if ship == null or ship.is_travelling():
+	if ship == null or unload_problem(ship) != "":
 		return false
 	c.ship_id = 0
 	c.location = ship.location
@@ -531,9 +591,41 @@ func _lay_down(fittings: Array[String], hull := Ship.CRUISER) -> Ship:
 func dock_problem(ship: Ship) -> String:
 	if ship.is_travelling() or ship.location != order.home_world:
 		return "The yard is at %s." % sector.get_world(order.home_world).name
+	if landing_problem(ship.location) != "":
+		return landing_problem(ship.location)
 	if not order.cohorts_aboard(ship).is_empty():
 		return "Unload its cohorts first."
 	return ""
+
+
+## Price and time of mending a ship's hull, as ship_cost().
+func repair_cost(ship: Ship) -> Dictionary:
+	var share := (1.0 - ship.condition) * REPAIR_SHARE
+	var hull: Dictionary = Ship.HULLS[ship.hull]
+	return {"credits": 0, "materiel": ceili(hull["materiel"] * share), "months": maxi(1, roundi(hull["months"] * share))}
+
+
+## Why a ship can't be repaired, or "" if it can.
+func repair_problem(ship: Ship) -> String:
+	if not ship.is_damaged():
+		return "It is not damaged."
+	var problem := dock_problem(ship)
+	return problem if problem != "" else _yard_problem(ship.hull, ship.fittings, repair_cost(ship))
+
+
+## Takes a ship into the yard until its hull is mended.
+func repair_ship(ship: Ship) -> bool:
+	if repair_problem(ship) != "":
+		return false
+	var cost := repair_cost(ship)
+	order.materiel -= cost["materiel"]
+	ship.yard_months = cost["months"]
+	ship.repairing = true
+	order.ships.erase(ship)
+	order.shipyard.append(ship)
+	log_event("The %s enters the yard for repairs (%d months)." % [ship.name, ship.yard_months])
+	changed.emit()
+	return true
 
 
 ## Why a ship can't be given these fittings, or "" if it can.
@@ -666,6 +758,8 @@ func promote_veterans(from: Cohort) -> int:
 func are_together(a: Cohort, b: Cohort) -> bool:
 	if a.is_aboard() and a.ship_id == b.ship_id:
 		return true
+	if a.is_aboard() != b.is_aboard() and landing_problem(cohort_world(a)) != "":
+		return false
 	return cohort_world(a) != "" and cohort_world(a) == cohort_world(b)
 
 
@@ -865,11 +959,12 @@ func equip_cohort(c: Cohort) -> bool:
 
 # --- Sieges ------------------------------------------------------------------
 
-## Cohorts that can fight at a world: on the ground there, or in orbit over it.
+## Cohorts that can fight at a world: on the ground there or, unless the enemy
+## holds it, in orbit over it.
 func cohorts_for_siege(world_id: String) -> Array[Cohort]:
 	var out: Array[Cohort] = []
 	for c in order.cohorts:
-		if cohort_world(c) == world_id and c.fit_strength() > 0:
+		if cohort_world(c) == world_id and c.fit_strength() > 0 and not (c.is_aboard() and landing_problem(world_id) != ""):
 			out.append(c)
 	return out
 
@@ -880,7 +975,7 @@ func siege_problem(world_id: String) -> String:
 	if not world.is_besieged():
 		return "%s is not under siege." % world.name
 	if cohorts_for_siege(world_id).is_empty():
-		return "No fit warriors at %s." % world.name
+		return "No fit warriors at %s." % world.name if not world.is_contested() else "Clear the orbit of %s before landing." % world.name
 	if world.last_battle_month == month_index:
 		return "The order has already fought here this month."
 	return ""
@@ -905,7 +1000,15 @@ func prepare_siege(world_id: String) -> Siege:
 	if siege_problem(world_id) != "":
 		return null
 	var battle_seed := hash("%s/%d/%d" % [world_id, month_index, rng.seed])
-	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed, ships_at(world_id))
+	var overhead: Array[Ship] = [] if landing_problem(world_id) != "" else ships_at(world_id)
+	return Siege.create(sector.get_world(world_id), cohorts_for_siege(world_id), order.designs, battle_seed, overhead)
+
+
+## A trial of the siege for a Forecast. Its luck differs from the real one's.
+func try_siege(trial: int, world_id: String) -> AutoBattle:
+	var siege := prepare_siege(world_id)
+	siege.battle.rng.seed = hash([month_index, world_id, trial, "trial"])
+	return AutoBattle.for_siege(siege)
 
 
 ## Carries a finished (or abandoned) battle back into the campaign. Returns
@@ -955,9 +1058,16 @@ func resolve_siege(siege: Siege) -> Dictionary:
 func _squad_aftermath(warriors: Array, u: BattleUnit, cohort: Cohort, victory: bool, keepers: bool, result: Dictionary) -> void:
 	for i in u.kills:
 		warriors[rng.randi_range(0, warriors.size() - 1)].kills += 1
-	var death_share := BATTLE_DEATH_SHARE if victory else BATTLE_DEATH_SHARE_LOST
+	var fallen: Array = []
 	for i in warriors.size() - u.models():
-		var w: Warrior = warriors.pop_at(rng.randi_range(0, warriors.size() - 1))
+		fallen.append(warriors.pop_at(rng.randi_range(0, warriors.size() - 1)))
+	_settle_fallen(fallen, cohort, victory, keepers, result)
+
+
+## Decides who of the fallen is dead and who only wounded.
+func _settle_fallen(fallen: Array, cohort: Cohort, victory: bool, keepers: bool, result: Dictionary) -> void:
+	var death_share := BATTLE_DEATH_SHARE if victory else BATTLE_DEATH_SHARE_LOST
+	for w: Warrior in fallen:
 		if rng.randf() >= death_share:
 			w.wounded_months = rng.randi_range(2, 8)
 			result["wounded"] += 1
@@ -967,6 +1077,219 @@ func _squad_aftermath(warriors: Array, u: BattleUnit, cohort: Cohort, victory: b
 		if victory and keepers and rng.randf() < VAEL_RECOVERY_CHANCE:
 			order.vael_cultures += 1
 			result["recovered"] += 1
+
+
+# --- Battles in orbit --------------------------------------------------------
+
+## Why the order can't fight for a world's orbit, or "" if it can.
+func orbit_problem(world_id: String) -> String:
+	var world := sector.get_world(world_id)
+	if not world.is_contested():
+		return "No enemy fleet over %s." % world.name
+	if ships_at(world_id).is_empty():
+		return "No ships of the order at %s." % world.name
+	if world.last_orbit_month == month_index:
+		return "The order has already fought in orbit here this month."
+	return ""
+
+
+## The next enemy fleet waiting for the player's decision: its world, or "".
+func next_pending_orbit() -> String:
+	while not pending_orbits.is_empty():
+		if orbit_problem(pending_orbits[0]) == "":
+			return pending_orbits[0]
+		pending_orbits.pop_front()
+	return ""
+
+
+func dismiss_orbit(world_id: String) -> void:
+	pending_orbits.erase(world_id)
+
+
+## Sets up the battle for a world's orbit, the same all month.
+func prepare_orbit(world_id: String) -> OrbitBattle:
+	return _orbit_battle(world_id, 0) if orbit_problem(world_id) == "" else null
+
+
+## A trial of it for a Forecast: the same map, with other luck.
+func try_orbit(trial: int, world_id: String) -> AutoBattle:
+	return AutoBattle.for_orbit(_orbit_battle(world_id, trial + 1))
+
+
+func _orbit_battle(world_id: String, luck: int) -> OrbitBattle:
+	var map_seed := hash([world_id, month_index, rng.seed])
+	return OrbitBattle.create(sector.get_world(world_id), ships_at(world_id), order, map_seed, hash([map_seed, luck]))
+
+
+## Carries a battle in orbit back into the campaign. If the enemy still holds
+## the orbit, the order's ships fall back. Returns {"victory", "dead" and
+## "wounded" among the boarders, "recovered", "lost": names of lost ships,
+## "perished" and "landed": those aboard them who died or came down on the
+## world, "prizes", "materiel" they yield, "refuge": where the ships fall back}.
+func resolve_orbit(orbit: OrbitBattle) -> Dictionary:
+	var world := orbit.world
+	var b := orbit.battle
+	var r := {"victory": orbit.is_won(), "dead": 0, "wounded": 0, "recovered": 0, "lost": [], "perished": 0,
+		"landed": 0, "prizes": 0, "materiel": 0, "refuge": ""}
+	world.last_orbit_month = month_index
+	dismiss_orbit(world.id)
+
+	# Whoever stands on a ship that is still there is safe.
+	var safe := {}
+	for s in b.team_ships(Battle.TEAM_PLAYER) + b.escaped:
+		for q in s.roster:
+			for w in q.warriors:
+				safe[w] = true
+	for q in orbit.squads:
+		for i in q.kills:
+			q.everyone()[rng.randi_range(0, q.everyone().size() - 1)].kills += 1
+		_settle_fallen(q.fallen, q.cohort, r["victory"], q.cohort.count_role(Warrior.Role.STRAINKEEPER) > 0, r)
+
+	for s in orbit.prizes():
+		r["prizes"] += 1
+		r["materiel"] += roundi(s.hull * MATERIEL_PER_PRIZE_HULL)
+	order.materiel += r["materiel"]
+
+	for s: SpaceShip in orbit.ours:
+		var ship: Ship = orbit.ours[s]
+		if b.lost.has(s):
+			r["lost"].append(ship.name)
+			_abandon_ship(ship, world, safe, r)
+			continue
+		ship.condition = float(s.hull) / s.max_hull()
+		ship.fittings = s.fittings.duplicate()
+
+	world.fleet.clear()
+	if not r["victory"]:
+		for s in b.team_ships(Battle.TEAM_ENEMY):
+			if orbit.foes.has(s):  # those hatched in the battle don't last
+				orbit.foes[s]["hull"] = s.hull
+				world.fleet.append(orbit.foes[s])
+	r["victory"] = not world.is_contested()
+
+	log_event("The order %s %s.%s" % ["clears the orbit of" if r["victory"] else "is driven from the orbit of", world.name, _orbit_toll(r)])
+	if r["victory"]:
+		if not cohorts_for_siege(world.id).is_empty():
+			_ask_about_siege(world.id)
+	else:
+		for ship in ships_at(world.id):
+			r["refuge"] = _fall_back(ship)
+	changed.emit()
+	return r
+
+
+func _orbit_toll(r: Dictionary) -> String:
+	var text := ""
+	for ship_name in r["lost"]:
+		text += " The %s is lost." % ship_name
+	if r["perished"] + r["landed"] > 0:
+		text += " %d warriors die aboard, and %d come down on the world below." % [r["perished"], r["landed"]]
+	if r["dead"] + r["wounded"] > 0:
+		text += " Of the boarders, %d fall and %d are wounded." % [r["dead"], r["wounded"]]
+	if r["prizes"] > 0:
+		text += " %d captured %s broken up for %d materiel." % [r["prizes"], "ship is" if r["prizes"] == 1 else "ships are", r["materiel"]]
+	return text
+
+
+## Strikes a lost ship from the fleet. Some of those aboard reach the ground.
+func _abandon_ship(ship: Ship, world: World, safe: Dictionary, r: Dictionary) -> void:
+	for c in order.cohorts_aboard(ship):
+		c.ship_id = 0
+		c.location = world.id
+		for w in c.warriors.duplicate():
+			if safe.has(w):
+				continue
+			if rng.randf() < ESCAPE_CHANCE:
+				r["landed"] += 1
+			else:
+				r["perished"] += 1
+				c.warriors.erase(w)
+	order.ships.erase(ship)
+
+
+## Sends a beaten ship back to the world it came from or, if it can't go there,
+## to the nearest one it can. Returns that world's name.
+func _fall_back(ship: Ship) -> String:
+	var options := sector.neighbours(ship.location)
+	var best := ""
+	var best_rank := INF
+	for id in options:
+		var rank := float(sector.lane_months(sector.lane_between(ship.location, id), ship.speed()))
+		if id == ship.came_from:
+			rank -= 100.0
+		if sector.get_world(id).is_contested():
+			rank += 1000.0
+		if rank < best_rank:
+			best_rank = rank
+			best = id
+	_set_course(ship, plan_journey(ship, best))
+	var refuge := sector.get_world(best).name
+	log_event("The %s falls back to %s (%d months)." % [ship.name, refuge, ship.months_to_arrive])
+	return refuge
+
+
+## Brings the ships that a threat has over a world up to its size. Ships that
+## were destroyed don't come back, but growth brings new ones.
+func _gather_fleet(world: World) -> void:
+	if not world.is_besieged():
+		return
+	var data := SpaceData.load_default()
+	var level := data.threat_level(world.threat)
+	if level <= world.fleet_level:
+		return
+	var fleets: Array = data.threat_fleets[world.threat_kind]
+	var before: Array = fleets[world.fleet_level - 1] if world.fleet_level > 0 else []
+	var wanted: Array = fleets[level - 1]
+	# Their own dice, so that names never change what else happens.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([rng.seed, world.id, month_index, level])
+	var arrived := false
+	for type in data.ships:
+		for i in wanted.count(type) - before.count(type):
+			var taken := world.fleet.map(func(e): return e["name"])
+			world.fleet.append({"type": type, "name": ShipNames.pick(type, taken, dice), "hull": int(data.ships[type]["hull"])})
+			arrived = true
+		# A bigger fleet can have fewer of the smallest.
+		while before.has(type) and world.fleet.filter(func(e): return e["type"] == type).size() > wanted.count(type):
+			for i in world.fleet.size():
+				if world.fleet[i]["type"] == type:
+					world.fleet.remove_at(i)
+					break
+	if arrived and world.fleet_level > 0:
+		log_event("More %s ships gather over %s." % [_threat_adjective(world.threat_kind), world.name])
+	world.fleet_level = level
+	if arrived and not ships_at(world.id).is_empty():
+		_ask_about_orbit(world.id)
+
+
+func _threat_adjective(kind: String) -> String:
+	return "raider" if kind == World.THREAT_RAIDERS else World.THREAT_NAMES[kind]
+
+
+## A month of the Levy's guns firing at the fleet above.
+func _fire_batteries(world: World) -> void:
+	if not world.is_contested():
+		return
+	for i in world.batteries():
+		if world.fleet.is_empty():
+			return
+		var target: Dictionary = world.fleet[rng.randi_range(0, world.fleet.size() - 1)]
+		target["hull"] -= rng.randi_range(BATTERY_DAMAGE_PER_MONTH[0], BATTERY_DAMAGE_PER_MONTH[1])
+		if target["hull"] <= 0:
+			world.fleet.erase(target)
+			if world.fleet.is_empty():
+				log_event("The guns of the Levy have cleared the orbit of %s." % world.name)
+
+
+## Whether the garrison is strong enough to deal with what is left on the ground.
+func levy_mops_up(world: World) -> bool:
+	return world.is_besieged() and not world.is_contested() and world.threat < LEVY_MOPS_UP_BELOW \
+		and world.levy_strength >= LEVY_MOPS_UP_AT and not world.levy_garrison().is_empty()
+
+
+## Whether ships of the order in a clear orbit keep a threat from growing.
+func is_blockaded(world: World) -> bool:
+	return world.is_besieged() and not world.is_contested() and CAN_BLOCKADE.has(world.threat_kind) and not ships_at(world.id).is_empty()
 
 
 # --- Charter -----------------------------------------------------------------
@@ -1053,9 +1376,12 @@ func _advance_shipyard() -> void:
 		ship.yard_months = 0
 		order.shipyard.erase(ship)
 		order.ships.append(ship)
-		log_event("The %s %s at %s." % [ship.name, "returns to service" if ship.refitting else "joins the fleet",
+		log_event("The %s %s at %s." % [ship.name, "returns to service" if ship.refitting or ship.repairing else "joins the fleet",
 			sector.get_world(ship.location).name])
+		if ship.repairing:
+			ship.condition = 1.0
 		ship.refitting = false
+		ship.repairing = false
 
 
 func _age_and_heal() -> void:
@@ -1197,22 +1523,32 @@ func _update_threats() -> void:
 			continue
 		if not world.has_threat():
 			continue
-		var suppression := 0.0
+		_fire_batteries(world)
+		var mopping_up := levy_mops_up(world)
+		var growth: float = 0.0 if mopping_up or is_blockaded(world) else THREAT_GROWTH[world.threat_kind]
+		var suppression := LEVY_SUPPRESSION if mopping_up else 0.0
+		if not mopping_up:
+			world.levy_strength = maxf(0.0, world.levy_strength - LEVY_WEAR_AT_FULL_THREAT * world.threat / 100.0)
 		var defenders: Array[Cohort] = []
 		for c in cohorts_on_ground(world.id):
 			if c.fit_strength() > 0:
 				suppression += c.fit_strength() * SUPPRESSION_PER_WARRIOR
 				defenders.append(c)
-		world.threat += THREAT_GROWTH[world.threat_kind] - suppression
+		world.threat += growth - suppression
 		for c in defenders:
 			_skirmish_losses(c, world)
-		if world.threat <= 0.0:
-			var who := defenders[0].display_name() if not defenders.is_empty() else "time"
+		if world.threat <= 0.0 and defenders.is_empty():
+			log_event("The Levy garrison breaks the %s threat at %s." % [_threat_adjective(world.threat_kind), world.name])
+			world.clear_threat()
+			world.loyalty = minf(100.0, world.loyalty + 5.0)
+		elif world.threat <= 0.0:
+			var who := defenders[0].display_name()
 			log_event("The %s threat at %s is broken by the %s." % [World.THREAT_NAMES[world.threat_kind], world.name, who])
 			_reward_broken_threat(world)
 		elif world.threat >= 100.0:
 			if world.threat_kind == World.THREAT_BLOOM:
 				world.in_bloom = true
+				world.fleet.clear()
 				world.recruiting = false
 				world.loyalty = 0.0
 				world.threat = 100.0
@@ -1228,6 +1564,7 @@ func _update_threats() -> void:
 		elif world.threat > 50.0:
 			world.loyalty = maxf(0.0, world.loyalty - 1.0)
 			order.charter_standing -= 0.2
+		_gather_fleet(world)
 	if rng.randf() < NEW_THREAT_CHANCE:
 		_spawn_threat()
 
@@ -1289,6 +1626,10 @@ func _spread_bloom_from(world: World) -> void:
 	target.threat_kind = World.THREAT_BLOOM
 	target.threat = maxf(target.threat, 10.0)
 	log_event("Spores from %s have reached %s." % [world.name, target.name])
+	# Whoever threatened it before is gone.
+	target.fleet.clear()
+	target.fleet_level = 0
+	_gather_fleet(target)
 
 
 func _spawn_threat() -> void:
@@ -1302,6 +1643,7 @@ func _spawn_threat() -> void:
 	target.threat_kind = World.THREAT_VASHARI if rng.randf() < 0.4 else World.THREAT_RAIDERS
 	target.threat = 15.0
 	log_event("%s sighted near %s." % [World.THREAT_NAMES[target.threat_kind], target.name])
+	_gather_fleet(target)
 
 
 func _apply_charter() -> void:

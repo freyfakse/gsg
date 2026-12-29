@@ -14,6 +14,8 @@ signal moved(ship: SpaceShip, path: Array[Vector3i], jumped: bool)
 signal fired(ship: SpaceShip, weapon: Dictionary, target: SpaceShip, hit: Dictionary)
 ## `was_flag` is the target's flag() before.
 signal boarded(ship: SpaceShip, target: SpaceShip, won: bool, was_flag: String)
+## A ship has left the map.
+signal withdrew(ship: SpaceShip)
 
 var data: SpaceData
 var width: int = 20
@@ -22,6 +24,13 @@ var height: int = 16
 var terrain: Dictionary = {}
 var ships: Array[SpaceShip] = []
 var lost: Array[SpaceShip] = []
+## Guns of the world below. They fire for the player at the end of each of the
+## player's turns, and nothing can hit them.
+var batteries: Array[SpaceShip] = []
+## Whether the player's ships can leave by the left edge of the map.
+var can_retreat := false
+## Ships that did.
+var escaped: Array[SpaceShip] = []
 var started := false
 var turn_team: String = Battle.TEAM_PLAYER
 var round_number: int = 1
@@ -138,6 +147,10 @@ func winner() -> String:
 func end_turn() -> void:
 	if not started or winner() != "":
 		return
+	if turn_team == Battle.TEAM_PLAYER:
+		_fire_batteries()
+		if winner() != "":
+			return
 	for s in team_ships(turn_team):
 		s.slowed = 0
 	for s in ships:
@@ -161,6 +174,35 @@ func end_turn() -> void:
 		if s.spawns() != "":
 			_spawn(s)
 	changed.emit()
+
+
+## Puts guns on the ground below the map, spread along its lower edge.
+func add_batteries(count: int) -> void:
+	for i in count:
+		var g := SpaceShip.create(data, "levy_battery", "Levy battery %d" % (i + 1) if count > 1 else "Levy battery")
+		g.id = -1 - i
+		g.team = Battle.TEAM_PLAYER
+		g.cell = Vector2i(roundi((i + 1.0) * width / (count + 1.0)), height)
+		g.facing = 6
+		batteries.append(g)
+
+
+## Each battery hits whatever it hurts most.
+func _fire_batteries() -> void:
+	for g in batteries:
+		g.reloading.fill(0)
+		var best: SpaceShip = null
+		var best_score := 0.0
+		for t in enemies_of(g):
+			if mounts_on(g, t).is_empty():
+				continue
+			var damage := expected_damage(g, g.weapons[0], t, g.cell)
+			var score := damage + 20.0 * damage / (t.hull + t.shield)
+			if score > best_score:
+				best_score = score
+				best = t
+		if best:
+			fire_mount(g, 0, best)
 
 
 ## Counts down to a ship's next offspring, and launches it if there is room.
@@ -274,6 +316,24 @@ func move_ship(s: SpaceShip, end: Vector3i) -> bool:
 	if not shields_work(s, s.cell):
 		s.shield = 0
 	moved.emit(s, path, jumped)
+	changed.emit()
+	return true
+
+
+## Whether a ship can leave the battle from where it is.
+func can_leave(s: SpaceShip) -> bool:
+	return can_retreat and is_active(s) and s.team == Battle.TEAM_PLAYER and s.cell.x == 0 and not s.has_fired and not s.has_boarded
+
+
+func leave(s: SpaceShip) -> bool:
+	if not can_leave(s):
+		return false
+	ships.erase(s)
+	escaped.append(s)
+	event.emit("%s leaves the battle." % _named(s))
+	withdrew.emit(s)
+	if winner() != "":
+		event.emit("[b]The battle is over.[/b]")
 	changed.emit()
 	return true
 
@@ -495,17 +555,24 @@ static func _odds(boarders: float, defence: float) -> float:
 
 ## Sends boarders off, all that can go unless told otherwise. Gives {"squads",
 ## "craft": the Stormcraft with them, "arriving": the share of them that gets
-## past the target's screen}, or nothing if they can't go. settle_boarding()
+## past the target's screen, "sent": the real squads among them}, or nothing if
+## they can't go. `chosen` says which squads of the roster go. settle_boarding()
 ## must follow.
-func launch_boarders(s: SpaceShip, target: SpaceShip, squads := -1, craft := -1) -> Dictionary:
+func launch_boarders(s: SpaceShip, target: SpaceShip, squads := -1, craft := -1, chosen: Array[ShipSquad] = []) -> Dictionary:
 	if not can_board(s, target) or squads == 0:
 		return {}
 	var most := boarders_sent(s, s.cell, target)
 	squads = most if squads < 0 else mini(squads, most)
 	craft = stormcraft_ready(s) if craft < 0 else mini(craft, stormcraft_ready(s))
-	var force := {"squads": squads, "craft": craft, "arriving": 1.0 - screen_over(target)}
+	var sent: Array[ShipSquad] = chosen
+	if s.mustered and sent.is_empty():
+		sent = s.roster.slice(0, squads)
+	var force := {"squads": squads, "craft": craft, "arriving": 1.0 - screen_over(target), "sent": sent}
 	s.has_boarded = true
 	s.troops -= squads
+	for q in sent:
+		s.roster.erase(q)
+	s.ready_boarders()
 	if craft > 0:
 		var mount := s.craft_mount()
 		s.reloading[mount] = 1 + int(s.weapons[mount].get("reload", 0))
@@ -525,18 +592,26 @@ func board(s: SpaceShip, target: SpaceShip) -> bool:
 	var defence := defence_of(target)
 	var won := rng.randf() < _odds(boarders, defence)
 	var toll := 0.6 * rng.randf_range(0.6, 1.2) * (defence / boarders if won else boarders / defence)
-	settle_boarding(s, target, won, (force["squads"] * force["arriving"] if won else float(target.crew + target.troops)) * clampf(1.0 - toll, 0.15, 1.0))
+	var share := clampf(1.0 - toll, 0.15, 1.0)
+	ShipSquad.thin(force["sent"], share * force["arriving"] if won else 0.0, rng)
+	settle_boarding(s, target, won, (force["squads"] * force["arriving"] if won else float(target.crew + target.troops)) * share, force["sent"])
 	return true
 
 
 ## Ends a boarding. `left` is what remains of the winners, in squads. A ship
 ## that is taken changes sides, and can act from its new owner's next turn. An
-## alien ship is destroyed instead, and the boarders return.
-func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float) -> void:
+## alien ship is destroyed instead, and the boarders return. `sent` are the real
+## squads that went, with their losses already taken.
+func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float, sent: Array[ShipSquad] = []) -> void:
 	var remain := maxi(1, roundi(left))
+	var back := sent.filter(func(q): return not q.warriors.is_empty())
 	var was_flag := target.flag()
 	if won and not target.can_be_taken():
-		s.troops += remain
+		if s.mustered:
+			s.roster.append_array(back)
+			s.ready_boarders()
+		else:
+			s.troops += remain
 		s.kills += 1
 		target.hull = 0
 		event.emit("[b]%s is destroyed from within.[/b] The boarders return." % _named(target))
@@ -549,6 +624,7 @@ func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float) ->
 		target.team = s.team
 		target.crew = remain
 		target.troops = 0
+		target.roster.assign(back)
 		target.shield = 0
 		target.slowed = 0
 		target.has_moved = true

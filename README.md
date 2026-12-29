@@ -110,10 +110,12 @@ fleet at home when it is done.
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
   battle anywhere on the map. A Stormcraft bay (400 credits, 120 materiel, 3
   months) sends a Stormcraft into each battle its cohorts fight; if it is shot
-  down, the bay goes too and has to be refitted. Torpedo tubes do nothing in the campaign yet, only in the fleet sandbox.
+  down, the bay goes too and has to be refitted. Torpedo tubes are for battles in orbit.
 - **Refits:** a ship at home with nobody aboard can change its fittings. It is
   out of service meanwhile. Only added fittings cost anything; removed ones are
   not refunded.
+- **Repairs:** damage from a battle in orbit stays until the ship is repaired at
+  home with nobody aboard, for up to half its bare hull's materiel and months.
 - **Decommissioning** a ship at home with nobody aboard gives back half its
   materiel.
 - Fleet-based orders wait for a new cohort's ship to be built like any other.
@@ -287,12 +289,44 @@ They are not part of the campaign yet.
   them off. A weapon's `effect` in the data files picks how its shots look.
 - **Tuning:** every unit and terrain number lives in `data/combat.json`.
 
+### Battles in orbit
+
+- **Enemy fleets:** every threat has ships over the world, shown on the map to the
+  left of it. The fleet grows when the threat passes 25, 50 and 75. Destroyed
+  ships don't come back, and damaged ones stay damaged.
+- **While they hold the orbit** no cohort can land, board a ship or join a siege
+  from orbit. Cohorts already on the ground can still fight.
+- **Arrival:** when your ships meet a fleet, the game shows both sides and the
+  odds, from trial battles the AI fights in the background. Fight it yourself,
+  autoresolve it, or keep your distance. "Fight for the orbit" on the world card
+  asks again, once a month at most.
+- **The battle** follows the rules of the fleet sandbox. To retreat, take a ship to
+  the marked left edge and press **Leave the battle** before it fires. If the enemy
+  still holds the orbit at the end, ships that got away fall back to the world they
+  came from.
+- **Boarders** are the squads of the cohorts aboard, with their planned makeup and
+  weapons. Any of them can be picked, but no more at a time than the ship has boats
+  or pods for. A ship with nobody aboard can't board, and is easier to take.
+  Captured ships are broken up for materiel.
+- **Losses:** when a ship is lost, about half the warriors aboard reach the world
+  below. Squads holding a captured ship are safe on it.
+- **The Levy's guns:** worlds of 800, 1500 and 2500 million people have one, two and
+  three orbital guns. They fire at the end of each of your turns, and at the fleet
+  every month. A siege wears the garrison down and silences them.
+- **After it:** ships in a clear orbit keep raiders and Bloom from growing, but not
+  the Vashari. With the orbit clear, a garrison at half strength or more beats back
+  a threat under 25 on its own.
+- **Tuning:** fleets (`threat_fleets`, `threat_levels`) and guns (`batteries`) are in
+  `data/space.json`, the rest at the top of `scripts/core/game_state.gd`. Tests:
+  `tests/run_tests.gd` and `tests/orbit_smoke.gd`.
+
 ### Sieges in the campaign
 
-- **Arrival:** any world with an active threat is under siege. When a ship
-  carrying a cohort arrives at one, the game asks whether to deploy or wait, and
-  shows which other ships are on their way there. "Deploy for battle" on the world
-  card opens the deployment at any time.
+- **Arrival:** any world with an active threat is under siege. When a cohort
+  arrives over one with a clear orbit, the game asks whether to deploy, autoresolve
+  or wait, and shows the odds and which other ships are on their way there. "Fight
+  the siege" on the world card asks again at any time.
+- **Autoresolve** sends every squad in, with the AI on both sides.
 - **Deployment:** every fit warrior of the cohorts there (in orbit or on the
   ground) musters into squads by its cohort's makeup. Left-click a squad, then
   right-click a blue cell in the landing zone; right-clicking a squad holds it in reserve, out of
@@ -332,5 +366,6 @@ godot --headless --path . -s tests/ui_smoke.gd
 godot --headless --path . -s tests/combat_tests.gd
 godot --headless --path . -s tests/sandbox_smoke.gd
 godot --headless --path . -s tests/siege_smoke.gd
+godot --headless --path . -s tests/orbit_smoke.gd
 godot --headless --path . -s tests/army_smoke.gd
 ```
