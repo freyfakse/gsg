@@ -72,10 +72,13 @@ func _build_cohorts(body: VBoxContainer) -> void:
 		list.add_item("%s   %d/%d   %s" % [c.display_name(), c.strength(), c.capacity, game._cohort_where(c)])
 		if c.number == game._selected_cohort:
 			list.select(list.item_count - 1)
+	# Deferred, since the page and this list are rebuilt: the list isn't done
+	# with the click when it sends the signal.
 	list.item_selected.connect(func(i):
 		_scroll[0] = 0
-		game._select_cohort(state.order.cohorts[i].number))
+		game._select_cohort(state.order.cohorts[i].number), CONNECT_DEFERRED)
 	body.add_child(list)
+	game._keep_place(list, "cohorts")
 	var c := state.order.cohort(game._selected_cohort)
 	if c == null:
 		return
@@ -292,8 +295,9 @@ func _build_designs(body: VBoxContainer) -> void:
 			list.select(i)
 	list.item_selected.connect(func(i):
 		selected_design = designs[i].id
-		game._refresh())
+		game._refresh(), CONNECT_DEFERRED)
 	body.add_child(list)
+	game._keep_place(list, "designs")
 
 	var d := state.order.design(selected_design)
 	var row := HBoxContainer.new()

@@ -293,7 +293,7 @@ func letter_prompt(r: Dictionary) -> Prompt:
 	p.add_line(UiKit.label("%s, within %d months." % [cast.request_summary(state, r), Cast.TIME_LIMIT[r["kind"]]] if not r["kind"] in ["shun", "leave"] \
 		else "%s for %d months." % [cast.request_summary(state, r), Cast.TIME_LIMIT[r["kind"]]], "", true))
 	p.add_line(UiKit.label("Keep your word and they owe you a debt. Break it and they will think far worse of you than if you refuse now.", "Dim", true))
-	p.add_choice("Give your word", func(): cast.accept(state, r); game._prompt_sieges(), true)
-	p.add_choice("Refuse", func(): cast.refuse(state, r); game._prompt_sieges())
-	p.add_choice("Answer later", func(): game._refresh(); game._prompt_sieges())
+	p.add_choice("Give your word", func(): cast.accept(state, r); game._prompt_battles(), true)
+	p.add_choice("Refuse", func(): cast.refuse(state, r); game._prompt_battles())
+	p.add_choice("Answer later", func(): game._refresh(); game._prompt_battles())
 	return p

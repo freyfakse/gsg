@@ -208,11 +208,16 @@ func _resolve() -> void:
 	var r := state.resolve_siege(siege)
 	_play_box.visible = false
 	_return_button.visible = true
-	var text := "The siege of %s is lifted." % siege.world.name if r["victory"] \
-		else "%s remains under siege: %s." % [siege.world.name, siege.world.threat_label()]
-	_hint.text = text
-	_log.append_text("\n[b]%s[/b]\n%s\n%d warriors dead, %d wounded, %d Vael cultures recovered.\n" % [
-		"Victory" if r["victory"] else "Driven back", text, r["dead"], r["wounded"], r["recovered"]])
+	var lines := result_lines(siege.world, r)
+	_hint.text = lines[0]
+	_log.append_text("\n[b]%s[/b]\n%s\n" % ["Victory" if r["victory"] else "Driven back", "\n".join(lines)])
+
+
+## What a siege brought and cost, the outcome first.
+static func result_lines(world: World, r: Dictionary) -> Array[String]:
+	return ["The siege of %s is lifted." % world.name if r["victory"] \
+			else "%s remains under siege: %s." % [world.name, world.threat_label()],
+		"%d warriors dead, %d wounded, %d Vael cultures recovered." % [r["dead"], r["wounded"], r["recovered"]]]
 
 
 func _play_click(c: Vector2i, button: int) -> void:

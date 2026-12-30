@@ -24,7 +24,7 @@ func _initialize() -> void:
 	game._diplomacy_page.open_person(0)
 	for kind in ["shun", "materiel", "relieve"]:
 		var letter := cast.make_request(main.state, cast.person(1), kind)
-		game._prompt_sieges()
+		game._prompt_battles()
 		check(game.is_asking() and letter["shown"], "a letter is put before the player")
 		await process_frame
 		game._prompt._choices.get_child(0).pressed.emit()
@@ -83,6 +83,8 @@ func _initialize() -> void:
 	main._menu.show_load()
 	main._show_game(SaveSystem.load_game(path))
 	await process_frame
+	await process_frame
+	check(CombatData.order_colour == main.state.order.colour, "battles use the order's colours after loading too")
 	DirAccess.remove_absolute(path)
 	print("UI smoke OK: %s, %d warriors, %d chronicle entries" % [
 		main.state.date_string(), main.state.order.total_warriors(), main.state.chronicle.size()])

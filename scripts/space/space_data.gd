@@ -9,6 +9,12 @@ const PATH := "res://data/space.json"
 var ships: Dictionary = {}
 var terrain: Dictionary = {}
 var fittings: Dictionary = {}
+## Guns on the ground that fire into orbit, laid out like ships.
+var batteries: Dictionary = {}
+## Kind of threat -> the fleet it has over a world at each level it grows to,
+## and the threat at which each level begins.
+var threat_fleets: Dictionary = {}
+var threat_levels: Array = []
 var rules: Dictionary = {}
 ## Who defends a ship against boarders, by side or, for the enemy, race: the
 ## unit types, and how many units there are to each point of crew.
@@ -27,6 +33,9 @@ static func load_default() -> SpaceData:
 		_cache.ships = d["ships"]
 		_cache.terrain = d["terrain"]
 		_cache.fittings = d["fittings"]
+		_cache.batteries = d["batteries"]
+		_cache.threat_fleets = d["threat_fleets"]
+		_cache.threat_levels = d["threat_levels"]
 		_cache.rules = d["rules"]
 		_cache.garrisons = d["garrisons"]
 		_cache.garrison_size = d["garrison_size"]
@@ -44,6 +53,11 @@ func ship_ids_for_side(side: String) -> Array[String]:
 
 func rule(key: String) -> float:
 	return float(rules[key])
+
+
+## The level a threat has grown to, from 1.
+func threat_level(threat: float) -> int:
+	return maxi(1, threat_levels.filter(func(from): return threat >= from).size())
 
 
 ## Every side with ships of its own, with the enemy last.
@@ -70,6 +84,10 @@ static func colour_of_side(side: String) -> Color:
 	if load_default().sides.has(side):
 		return Color.html(load_default().sides[side]["colour"])
 	return CombatData.load_default().colour_of_side(side)
+
+
+static func ground_colour_of_side(side: String) -> Color:
+	return colour_of_side(side) if load_default().sides.has(side) else CombatData.load_default().ground_colour_of_side(side)
 
 
 static func side_name(side: String) -> String:

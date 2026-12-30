@@ -44,6 +44,12 @@ func test_every_faction_has_people_and_a_neutral_start() -> void:
 			check(cast.person(id).friends.has(c.id), "friendship goes both ways")
 
 
+func test_the_navy_answers_a_new_order() -> void:
+	for rng_seed in 20:
+		var gs := make_state(rng_seed + 1)
+		check(gs.order.opinions[Factions.NAVY] >= Navy.CALL_AT, "the Navy starts out just willing to come")
+
+
 func test_influence_weighs_opinions() -> void:
 	var cast := make_state().order.cast
 	var before := cast.standing(Factions.NAVY)
@@ -160,6 +166,14 @@ func test_leaving_a_world_to_the_vashari() -> void:
 	var was := cast.person(19).opinion
 	gs._reward_broken_threat(gs.sector.get_world("mareth"))
 	check(cast.requests.is_empty() and cast.person(19).opinion < was - 20.0, "driving them off breaks the promise")
+	gs = make_state()
+	cast = gs.order.cast
+	cast.accept(gs, cast.make_request(gs, cast.person(19), "leave"))
+	gs.order.ships[0].location = "mareth"
+	var orbit := gs.prepare_orbit("mareth")
+	AutoBattle.for_orbit(orbit).run()
+	gs.resolve_orbit(orbit)
+	check(cast.requests.is_empty() and cast.person(19).debts == 0, "and so does fighting their fleet")
 
 
 func test_the_secret_truce() -> void:
@@ -170,6 +184,7 @@ func test_the_secret_truce() -> void:
 	cast.person(20).opinion = 40.0
 	check(cast.call_in_debt(gs, cast.person(20)) and cast.has_truce(), "a Vashari debt buys a truce")
 	check(not gs.sector.get_world("mareth").has_threat(), "they leave the worlds they threaten")
+	check(gs.sector.get_world("mareth").fleet.is_empty(), "and take their fleet with them")
 	var standing := gs.order.charter_standing
 	for i in 1000:
 		cast._risk_the_truce(gs)

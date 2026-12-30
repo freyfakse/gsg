@@ -39,6 +39,11 @@ var hit_by: Array[int] = []
 var crew: int = 0
 ## Squads aboard that can board other ships.
 var troops: int = 0
+## Squads of real warriors aboard, in the campaign. Its troops are then as many
+## of them as can cross at once.
+var roster: Array[ShipSquad] = []
+## Whether its troops come from the roster, however empty that is.
+var mustered := false
 var has_boarded := false
 ## Rounds until it launches another ship, if it does.
 var spawn_rest: int = 0
@@ -51,7 +56,7 @@ var _type: Dictionary = {}
 
 static func create(data: SpaceData, type: String, ship_name := "", fitted: Array[String] = []) -> SpaceShip:
 	var s := SpaceShip.new()
-	s._type = data.ships[type]
+	s._type = data.batteries[type] if data.batteries.has(type) else data.ships[type]
 	s.type_id = type
 	s.name = ship_name if ship_name != "" else s.type_name()
 	s.side = s._type["side"]
@@ -189,6 +194,19 @@ func spawn_cooldown() -> int:
 func max_troops() -> int:
 	var usual := int(_type.get("troops", 0))
 	return maxi(usual, pods()) if usual > 0 else 0
+
+
+## Musters real squads instead of its usual troops.
+func muster(squads: Array[ShipSquad]) -> void:
+	mustered = true
+	roster = squads
+	ready_boarders()
+
+
+## Fills the places of boarders who are gone from the rest of the roster.
+func ready_boarders() -> void:
+	if mustered:
+		troops = mini(max_troops(), roster.size())
 
 
 ## Squads it can land by drop pod in each boarding.

@@ -75,6 +75,7 @@ static func _fight_or_flee(battle: Battle, u: BattleUnit) -> void:
 	var best_score: float = here["score"] + _cover_score(battle, u, u.cell) if any_attack else -INF
 	if battle.can_move(u):
 		var costs := battle.reachable(u)
+		battle.begin_scan()
 		for c in costs:
 			var opt := _best_attack_from(battle, u, c)
 			if opt["target"] == null:
@@ -86,6 +87,7 @@ static func _fight_or_flee(battle: Battle, u: BattleUnit) -> void:
 			if score > best_score:
 				best_score = score
 				best_cell = c
+		battle.end_scan()
 		if not any_attack:
 			best_cell = _closest_cell_to_enemy(battle, u)
 	if best_cell != u.cell:
@@ -127,7 +129,10 @@ static func _has_good_fight(battle: Battle, u: BattleUnit) -> bool:
 	var cells := [u.cell]
 	if battle.can_move(u) and not u.is_indirect():
 		cells = battle.reachable(u).keys()
-	return cells.any(func(c): return _best_attack_from(battle, u, c)["score"] > Battle.MIN_DAMAGE)
+	battle.begin_scan()
+	var found := cells.any(func(c): return _best_attack_from(battle, u, c)["score"] > Battle.MIN_DAMAGE)
+	battle.end_scan()
+	return found
 
 
 ## Leaves the field from its edge, or else runs towards it.

@@ -148,7 +148,8 @@ func standing(faction: String) -> float:
 		if c.faction == faction:
 			sum += c.opinion * c.weight()
 			weights += c.weight()
-	return sum / weights if weights > 0.0 else baseline(faction)
+	# Rounded so that a faction that is exactly at a threshold counts as there.
+	return snappedf(sum / weights, 0.0001) if weights > 0.0 else baseline(faction)
 
 
 ## Shifts everyone in a faction alike until its opinion is the one given.
@@ -517,6 +518,13 @@ func threat_broken(gs: GameState, world: World, kind: String) -> void:
 		if r["kind"] == "relieve":
 			_keep_promise(gs, r)
 		elif r["kind"] == "leave" and kind == World.THREAT_VASHARI:
+			_break_promise(gs, r)
+
+
+## The order has fought at a world, in orbit or on the ground, and won or not.
+func fought_at(gs: GameState, world: World) -> void:
+	for r in requests.duplicate():
+		if r["accepted"] and r["kind"] == "leave" and r["world"] == world.id:
 			_break_promise(gs, r)
 
 

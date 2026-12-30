@@ -30,6 +30,14 @@ var weapon_id: String = ""
 var specialist_id: String = ""
 
 var _type: Dictionary = {}
+# What the AI asks for all the time, kept out of the dictionary. See _note().
+var _size: int = 1
+var _flyer := false
+var _trailing := false
+var _has_ranged := false
+var _has_melee := false
+var _indirect := false
+var _reach := Vector2.ZERO
 
 
 static func create(data: CombatData, type: String, unit_name: String = "") -> BattleUnit:
@@ -37,6 +45,7 @@ static func create(data: CombatData, type: String, unit_name: String = "") -> Ba
 	u.type_id = type
 	u._type = data.units[type]
 	u.side = u._type["side"]
+	u._note()
 	u.max_hp = u.max_models() * u.hp_per_model()
 	u.hp = u.max_hp
 	u.name = unit_name if unit_name != "" else String(u._type["name"])
@@ -59,7 +68,7 @@ func fit_out(data: CombatData, weapon: String, specialist: String) -> void:
 	for mod in [gear, expert]:
 		_type["move"] += mod.get("move_change", 0)
 		_type["armour"] += mod.get("armour_change", 0)
-	if has_ranged():
+	if int(ranged().get("range", 0)) > 0 and int(ranged().get("power", 0)) > 0:
 		_type["ranged"]["range"] += expert.get("range_change", 0)
 	_type["melee"]["power"] = roundi(_type["melee"]["power"] * (1.0 + expert.get("melee_percent", 0) / 100.0))
 	for t in expert.get("traits", []):
@@ -67,6 +76,17 @@ func fit_out(data: CombatData, weapon: String, specialist: String) -> void:
 			_type["traits"].append(t)
 			if expert.has("heal"):
 				_type["heal"] = expert["heal"]
+	_note()
+
+
+func _note() -> void:
+	_size = int(_type.get("size", 1))
+	_flyer = has_trait("flyer")
+	_trailing = has_trait("trailing")
+	_has_ranged = int(ranged().get("range", 0)) > 0 and int(ranged().get("power", 0)) > 0
+	_has_melee = int(melee().get("power", 0)) > 0
+	_indirect = _has_ranged and bool(ranged().get("indirect", false))
+	_reach = Vector2(min_range(), ranged().get("range", 0))
 
 
 func traits() -> Array:
@@ -107,7 +127,7 @@ func ready_for_turn() -> void:
 
 
 func size() -> int:
-	return int(_type.get("size", 1))
+	return _size
 
 
 func max_models() -> int:
@@ -157,15 +177,15 @@ func melee() -> Dictionary:
 
 
 func has_ranged() -> bool:
-	return int(ranged().get("range", 0)) > 0 and int(ranged().get("power", 0)) > 0
+	return _has_ranged
 
 
 func has_melee() -> bool:
-	return int(melee().get("power", 0)) > 0
+	return _has_melee
 
 
 func is_indirect() -> bool:
-	return has_ranged() and bool(ranged().get("indirect", false))
+	return _indirect
 
 
 func min_range() -> int:
@@ -174,7 +194,7 @@ func min_range() -> int:
 
 ## Whether a target this many cells away is within the ranged weapon's reach.
 func reaches(dist: float) -> bool:
-	return dist <= float(ranged()["range"]) + 0.5 and dist >= min_range() - 0.5
+	return dist <= _reach.y + 0.5 and dist >= _reach.x - 0.5
 
 
 func has_trait(t: String) -> bool:
@@ -182,13 +202,13 @@ func has_trait(t: String) -> bool:
 
 
 func is_flyer() -> bool:
-	return has_trait("flyer")
+	return _flyer
 
 
 ## Whether the two could fight hand to hand: both on the ground, both in the
 ## air, or one of them a flyer that trails along the ground.
 func on_level_with(other: BattleUnit) -> bool:
-	return is_flyer() == other.is_flyer() or has_trait("trailing") or other.has_trait("trailing")
+	return _flyer == other._flyer or _trailing or other._trailing
 
 
 ## Whether the unit has any weapon that could ever harm the other one.
@@ -207,8 +227,8 @@ func cells() -> Array[Vector2i]:
 
 func cells_at(anchor: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for dy in size():
-		for dx in size():
+	for dy in _size:
+		for dx in _size:
 			out.append(anchor + Vector2i(dx, dy))
 	return out
 

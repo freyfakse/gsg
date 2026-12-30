@@ -25,6 +25,11 @@ var squads: Array[BattleUnit] = []
 var craft: Array[BattleUnit] = []
 ## Whether boarding craft can cross. If not, only pods and Stormcraft can.
 var has_breach := false
+## The most squads that can go. In the campaign there can be more aboard.
+var most: int = 0
+## Squad -> the real warriors in it, in the campaign.
+var members: Dictionary = {}
+var _sent: Array[ShipSquad] = []
 
 
 static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boarding:
@@ -46,7 +51,12 @@ static func create(space: SpaceBattle, from: SpaceShip, to: SpaceShip) -> Boardi
 		var u := o._place_defender(type)
 		# Damage to the ship thins its crew.
 		u.hp = maxi(1, roundi(u.max_hp * (0.5 + 0.5 * to.hull / to.max_hull())))
-	for i in from.troops:
+	o.most = from.troops
+	for q in from.roster:
+		var u := Siege.raise(o.battle, q.type, q.name, q.weapon, q.specialist, q.warriors)
+		o.squads.append(u)
+		o.members[u] = q
+	for i in 0 if from.mustered else from.troops:
 		o.squads.append(o._raise("captain" if i == 0 and from.troops >= CAPTAIN_FROM else TYPES[i % 2]))
 	for i in space.stormcraft_ready(from):
 		var u := o.battle.make_unit("stormcraft")
@@ -121,11 +131,16 @@ func deployed() -> Array[BattleUnit]:
 	return squads.filter(is_deployed)
 
 
+## Whether as many squads are going as can, without this one.
+func is_full(u: BattleUnit) -> bool:
+	return squads.has(u) and not is_deployed(u) and deployed().size() >= most
+
+
 ## Arms a squad as another type, where it stands, with special weapons of that
 ## type or "" for standard arms. The Captain only leads one: whoever had them
 ## becomes a line squad.
 func rearm(u: BattleUnit, type: String, weapon := "") -> BattleUnit:
-	if not can_command(u) or not squads.has(u) or (u.type_id == type and u.weapon_id == weapon):
+	if not can_command(u) or not squads.has(u) or members.has(u) or (u.type_id == type and u.weapon_id == weapon):
 		return u
 	if type == "captain" and u.type_id != "captain":
 		for other in squads.duplicate():
@@ -160,7 +175,7 @@ func pods_used() -> int:
 ## Free cells by the breach, for squads if there is one and for Stormcraft.
 func deploy_cells(u: BattleUnit) -> Dictionary:
 	var out := {}
-	if not can_command(u) or not (has_breach or craft.has(u)):
+	if not can_command(u) or not (has_breach or craft.has(u)) or is_full(u):
 		return out
 	for y in range(breach.position.y, breach.end.y):
 		for x in range(breach.position.x, breach.end.x):
@@ -173,7 +188,7 @@ func deploy_cells(u: BattleUnit) -> Dictionary:
 ## Free cells aboard where a drop pod can put a squad.
 func pod_cells(u: BattleUnit) -> Dictionary:
 	var out := {}
-	if not can_command(u) or not squads.has(u) or (not in_pod(u) and pods_used() >= ship.pods()):
+	if not can_command(u) or not squads.has(u) or is_full(u) or (not in_pod(u) and pods_used() >= ship.pods()):
 		return out
 	for y in battle.height:
 		for x in range(breach.end.x, battle.width):
@@ -205,7 +220,7 @@ func _step_off(u: BattleUnit) -> void:
 
 ## Puts a squad in a Stormcraft, which must be deployed itself.
 func embark(u: BattleUnit, into: BattleUnit) -> bool:
-	if not can_command(u) or not squads.has(u) or not craft.has(into) or not battle.units.has(into) or into.passenger:
+	if not can_command(u) or not squads.has(u) or not craft.has(into) or not battle.units.has(into) or into.passenger or is_full(u):
 		return false
 	_step_off(u)
 	battle.units.erase(u)
@@ -268,7 +283,7 @@ func deploy_all() -> void:
 	if battle.started:
 		return
 	for u in craft + squads:
-		if is_deployed(u):
+		if is_deployed(u) or is_full(u):
 			continue
 		var free := deploy_cells(u)
 		if not free.is_empty():
@@ -306,7 +321,8 @@ func begin() -> bool:
 	var flying := craft.filter(is_deployed)
 	if battle.started or deployed().is_empty():
 		return false
-	var force := fleet.launch_boarders(ship, target, deployed().size(), flying.size())
+	_sent.assign(deployed().filter(func(u): return members.has(u)).map(func(u): return members[u]))
+	var force := fleet.launch_boarders(ship, target, deployed().size(), flying.size(), _sent)
 	if force.is_empty():
 		return false
 	for u in deployed() + flying:
@@ -338,4 +354,8 @@ func settle() -> void:
 	for u in craft:
 		if not u.is_alive():
 			ship.lose_stormcraft(fleet.data)
-	fleet.settle_boarding(ship, target, won, left)
+	for u in members:
+		if _sent.has(members[u]):
+			members[u].kills += u.kills
+			members[u].lose(members[u].warriors.size() - (u.models() if won and is_deployed(u) else 0), battle.rng)
+	fleet.settle_boarding(ship, target, won, left, _sent)

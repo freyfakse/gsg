@@ -42,7 +42,7 @@ const STORMCRAFT_BAY := "stormcraft_bay"
 const FITTINGS := {
 	TORPEDO_TUBES: {
 		"name": "Torpedo tubes", "credits": 200, "materiel": 60, "months": 2,
-		"about": "Ship-killing torpedoes. No effect in the campaign yet; try them in the fleet sandbox.",
+		"about": "Ship-killing torpedoes, for battles in orbit.",
 	},
 	EXTRA_STOWAGE: {
 		"name": "Extra stowage", "credits": 150, "materiel": 40, "months": 2,
@@ -80,6 +80,12 @@ var travel_total: int = 0
 var yard_months: int = 0
 ## In the yard to change its fittings, rather than being built.
 var refitting: bool = false
+## In the yard for repairs.
+var repairing: bool = false
+## Share of its hull that is sound, above 0 and up to 1.
+var condition: float = 1.0
+## The world it last came from, where it falls back to.
+var came_from: String = ""
 
 
 static func capacity_of(hull_id: String, fitted: Array[String]) -> int:
@@ -100,6 +106,10 @@ func speed() -> float:
 
 func is_travelling() -> bool:
 	return destination != ""
+
+
+func is_damaged() -> bool:
+	return condition < 0.995
 
 
 ## Months of the route already behind it.
@@ -135,6 +145,7 @@ func to_dict() -> Dictionary:
 		"destination": destination, "months_to_arrive": months_to_arrive,
 		"travel_total": travel_total, "route": route,
 		"yard_months": yard_months, "refitting": refitting,
+		"repairing": repairing, "condition": condition, "came_from": came_from,
 	}
 
 
@@ -154,4 +165,7 @@ static func from_dict(d: Dictionary) -> Ship:
 	s.route.assign(d.get("route", []))
 	s.yard_months = int(d.get("yard_months", 0))
 	s.refitting = bool(d.get("refitting", false))
+	s.repairing = bool(d.get("repairing", false))
+	s.condition = float(d.get("condition", 1.0))
+	s.came_from = d.get("came_from", "")
 	return s

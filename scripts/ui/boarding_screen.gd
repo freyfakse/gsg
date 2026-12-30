@@ -67,7 +67,7 @@ func _build_left() -> Control:
 		_deploy_box.add_child(UiKit.label(line, "Dim", true))
 	var row := HBoxContainer.new()
 	_deploy_box.add_child(row)
-	for b in [_button("Send all", boarding.deploy_all), _button("Hold all back", boarding.hold_back_all)]:
+	for b in [_button("Send all" if boarding.squads.size() <= boarding.most else "Fill the boats", boarding.deploy_all), _button("Hold all back", boarding.hold_back_all)]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
 	var scroll := ScrollContainer.new()
@@ -165,7 +165,9 @@ func _refresh_deployment() -> void:
 		if boarding.squads.has(_picked) else []
 	_view.queue_redraw()
 	var out := boarding.deployed().size()
-	_deploy_count.text = "Your squads: %d of %d go" % [out, boarding.squads.size()]
+	_deploy_count.text = "Your squads: %d of %d go" % [out, boarding.most]
+	if boarding.squads.size() > boarding.most:
+		_deploy_count.text += "\n%d squads aboard to choose from" % boarding.squads.size()
 	if boarding.ship.pods() > 0:
 		_deploy_count.text += "\nDrop pods: %d of %d used" % [boarding.pods_used(), boarding.ship.pods()]
 	_begin_button.disabled = out == 0
@@ -187,13 +189,17 @@ func _refresh_deployment() -> void:
 		var row := HBoxContainer.new()
 		_squad_list.add_child(row)
 		row.add_child(_unit_button(u))
-		row.add_child(_type_choice(u))
-		row.add_child(_weapon_choice(u))
+		if not boarding.members.has(u):  # real squads carry what they were issued
+			row.add_child(_type_choice(u))
+			row.add_child(_weapon_choice(u))
 	_show_info(_view.hover)
 
 
 func _unit_button(u: BattleUnit) -> Button:
-	var b := _button((Boarding.leader_of(u) if boarding.squads.has(u) else u.name) + _way_of(u), _pick.bind(u))
+	var called := u.name if boarding.craft.has(u) else Boarding.leader_of(u)
+	if boarding.members.has(u):
+		called = "%s · %d" % [u.name, u.models()]
+	var b := _button(called + _way_of(u), _pick.bind(u))
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
