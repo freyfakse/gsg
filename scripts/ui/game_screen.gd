@@ -53,6 +53,8 @@ var _bond_count: int = 5
 var _army_page: ArmyPage
 ## Ships named in a question about a battle; the rest are only counted.
 const SHIPS_LISTED := 6
+## Width of the world card, enough for the longest ship name and its buttons.
+const CARD_WIDTH := 420
 const FLEET_TABS := ["Ships", "Order a new ship", "Concord Navy"]
 var _fleet_tab: int = 0
 ## Where each list was scrolled to and what was selected in it, by name: the
@@ -130,7 +132,7 @@ func _build() -> void:
 	_map.state = state
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.offset_top = BANNER_HEIGHT
-	_map.offset_right = -356
+	_map.offset_right = -CARD_WIDTH - 16
 	_map.world_selected.connect(func(_id): _refresh())
 	_map.cohort_selected.connect(_select_cohort)
 	_map.ship_selected.connect(_select_ship)
@@ -147,7 +149,7 @@ func _build() -> void:
 	end_turn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(end_turn)
 	end_turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	end_turn.offset_left = -352
+	end_turn.offset_left = -CARD_WIDTH - 12
 	end_turn.offset_top = -60
 	end_turn.offset_right = -12
 	end_turn.offset_bottom = -12
@@ -161,8 +163,8 @@ func _build() -> void:
 	_toast.modulate.a = 0.0
 	add_child(_toast)
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_toast.offset_left = -500
-	_toast.offset_right = 140
+	_toast.offset_left = -CARD_WIDTH / 2.0 - 320
+	_toast.offset_right = -CARD_WIDTH / 2.0 + 320
 	_toast.offset_top = -70
 	_toast.offset_bottom = -40
 	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -292,7 +294,7 @@ func _build_world_card() -> void:
 	card.anchor_right = 1.0
 	card.anchor_top = 0.0
 	card.anchor_bottom = 1.0
-	card.offset_left = -352
+	card.offset_left = -CARD_WIDTH - 12
 	card.offset_right = -12
 	card.offset_top = BANNER_HEIGHT + 12
 	card.offset_bottom = -72
@@ -836,6 +838,7 @@ func _row(text: String, buttons: Array) -> HBoxContainer:
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(l)
 	for b in buttons:
 		row.add_child(b)
@@ -899,13 +902,14 @@ func _refresh_world_card() -> void:
 		_world_actions.add_child(_dim_label("None"))
 	for ship in ships:
 		var aboard := state.order.cohorts_aboard(ship)
-		var label := "%s %d/%d" % [ship.name, state.order.space_used(ship), ship.capacity]
 		var select := _button("Select", _select_ship.bind(ship.id))
 		select.toggle_mode = true
 		select.button_pressed = ship.id == _selected_ship
-		_world_actions.add_child(_row(label, [
+		var problem := state.unload_problem(ship)
+		_world_actions.add_child(_row(ship.name, [
+			UiKit.label("%d/%d" % [state.order.space_used(ship), ship.capacity], "Dim"),
 			select,
-			_button("Unload all", func(): state.unload_all(ship), aboard.is_empty() or state.unload_problem(ship) != "", state.unload_problem(ship)),
+			_button("Unload", func(): state.unload_all(ship), aboard.is_empty() or problem != "", problem if problem != "" else "Sends every cohort aboard to the ground."),
 		]))
 
 	_world_actions.add_child(UiKit.section("Cohorts on the ground"))
