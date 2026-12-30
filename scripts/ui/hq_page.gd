@@ -10,7 +10,17 @@ var game: GameScreen
 var state: GameState
 ## Section, column and row of the selected slot.
 var selected := HqView.NOWHERE
-var _scroll: int = 0
+## Where the view was scrolled to, measured from the hall, as the
+## headquarters can grow to any side.
+var _scroll := Vector2.INF
+
+## What opening up a slot is called, by where it lies.
+const CLEARING := {
+	Hq.WRECK: ["Wreckage", "This part of the ship is wrecked. Cleared, it has space for a room.", "Clear it"],
+	Hq.ROCK: ["Solid rock", "Dug out, it has space for a room. The deeper it is, the more the digging costs, and the more a room here costs to keep.", "Dig it out"],
+	Hq.LAND: ["Open ground", "Built on, it has space for a room. This takes little materiel, but every step further out costs more credits.", "Build outwards"],
+	Hq.AIR: ["Open sky", "A new storey has space for a room, and costs nothing extra to keep. The higher it is, the more materiel it takes.", "Build upwards"],
+}
 
 
 func _init(screen: GameScreen) -> void:
@@ -27,17 +37,23 @@ func build(body: VBoxContainer) -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	row.add_child(scroll)
 	var view := HqView.new(state.order.hq, state.sector.get_world(state.order.home_world), state.order.colour, selected)
 	view.slot_picked.connect(_pick)
 	scroll.add_child(view)
-	var place := _scroll
-	# It has no height until it is laid out.
+	# It has no size until it is laid out.
 	(func():
-		if is_instance_valid(scroll):
-			scroll.scroll_vertical = place
-			scroll.get_v_scroll_bar().value_changed.connect(func(v): _scroll = int(v))).call_deferred()
+		if not is_instance_valid(scroll) or not scroll.is_inside_tree():
+			return
+		var from := view.hall_centre()
+		if _scroll == Vector2.INF:
+			# At first the ground lies a little below the middle.
+			_scroll = -scroll.size * Vector2(0.5, 0.0 if state.order.hq.is_fleet else 0.45)
+		scroll.scroll_horizontal = int(from.x + _scroll.x)
+		scroll.scroll_vertical = int(from.y + _scroll.y)
+		var keep := func(_v): _scroll = Vector2(scroll.scroll_horizontal, scroll.scroll_vertical) - view.hall_centre()
+		scroll.get_v_scroll_bar().value_changed.connect(keep)
+		scroll.get_h_scroll_bar().value_changed.connect(keep)).call_deferred()
 
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(DETAILS_WIDTH, 0)
@@ -77,7 +93,7 @@ func _build_overview(side: VBoxContainer) -> void:
 
 	col.add_child(UiKit.section("Work crews", "%d of %d free" % [hq.free_crews(), hq.output(Hq.HALL)]))
 	col.add_child(UiKit.label("Click an empty space to build a room, or %s." % (
-		"a wrecked one beside it to clear it" if hq.is_fleet else "the rock beside it to dig further"), "Dim", true))
+		"a wrecked one beside it to clear it" if hq.is_fleet else "a dashed one to build up, out or down. Drag with the right mouse button to look around"), "Dim", true))
 
 	col.add_child(UiKit.section("Every month"))
 	var net := state.monthly_income()
@@ -143,7 +159,7 @@ func first_steps() -> Array:
 		["Bond your first candidates (Recruitment)", not o.novices.is_empty() or o.total_warriors() > 60],
 		["Build a Vael vault, best beside the Bonding chamber", hq.has_room(Hq.VAULT)],
 		["Build a Shipyard", hq.has_room(Hq.SHIPYARD)],
-		["Dig out more Quarters and raise a second cohort" if not hq.is_fleet else "Make space for more Quarters and raise a second cohort", o.cohorts.size() > 1],
+		["Make space for more Quarters and raise a second cohort", o.cohorts.size() > 1],
 	]
 	return [] if steps.all(func(s): return s[1]) else steps
 
@@ -170,18 +186,17 @@ func _ask_dock() -> void:
 func _build_solid(side: VBoxContainer, slot: Dictionary) -> void:
 	var hq := state.order.hq
 	var col := game._scroller(side)
-	col.add_child(UiKit.section("Wreckage" if hq.is_fleet else "Solid rock"))
+	var words: Array = CLEARING[hq.place(selected.z)]
+	col.add_child(UiKit.section(words[0]))
 	if slot["work"] != "":
-		col.add_child(UiKit.entry("Clear in", "%d mo" % slot["months"], "next"))
+		col.add_child(UiKit.entry("Ready in", "%d mo" % slot["months"], "next"))
 		return
-	col.add_child(UiKit.label("This part of the ship is wrecked. Cleared, it has space for a room." if hq.is_fleet \
-		else "Dug out, it has space for a room. The deeper it is, the more the digging costs, and the more a room here costs to keep.", "Dim", true))
+	col.add_child(UiKit.label(words[1], "Dim", true))
 	var problem := state.hq_clear_problem(selected.x, selected.y, selected.z)
 	if problem != "":
 		side.add_child(_wrapped(UiKit.tinted(problem, UiKit.WARN, "", true)))
-	side.add_child(UiKit.label(game._cost_text(hq.clear_cost(selected.z)), "Dim"))
-	side.add_child(game._primary("Clear it" if hq.is_fleet else "Dig it out",
-		func(): state.hq_clear(selected.x, selected.y, selected.z), problem != "", problem))
+	side.add_child(UiKit.label(game._cost_text(hq.clear_cost(selected.y, selected.z)), "Dim"))
+	side.add_child(game._primary(words[2], func(): state.hq_clear(selected.x, selected.y, selected.z), problem != "", problem))
 
 
 func _build_open(side: VBoxContainer, slot: Dictionary) -> void:

@@ -1009,7 +1009,7 @@ func _tell_opening() -> void:
 		"Lord-Commander. By vote of the Assembly, %s is chartered as of this day. The orders that stand have been thinning for a century, and the Reach is not getting safer. We need a new one." % o.name_in_text(),
 		"You have %d warriors, a quarter of them veterans lent by orders that could hardly spare them, and one frigate, the %s. %s" % [o.total_warriors(), o.ships[0].name,
 			"The hearthship %s has drifted over %s since before the gate died. Most of her is wrecked. She is yours." % [o.hq.sections[0]["name"], home] if o.hq.is_fleet \
-			else "On %s there is a hall cut into the rock, and quarters for one cohort. The rest you will have to dig." % home],
+			else "On %s a hall stands ready, and quarters for one cohort. Everything else is yours to build." % home],
 		"What the order becomes is up to you. Do keep the Charter in mind while you decide.",
 	]:
 		var line := UiKit.label(text, "", true)

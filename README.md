@@ -72,8 +72,14 @@ Font License.
 A cutaway of slots, each with space for one room. Click a slot to see what it does
 or what can be built there.
 
-- **On a world** you dig: every slot next to an open one can be dug out, with no
-  limit to the depth. Deeper slots cost more to dig, and their rooms more to keep.
+- **On a world** it starts at ground level and grows any way you like, with no limit.
+  Drag with the right mouse button to look around.
+  - **Up:** a slot needs something under it. Every storey takes more materiel.
+  - **Out:** cheap, but every step further from the start costs more credits, and a
+    low city has fewer rooms next to each other.
+  - **Down:** takes no materiel, but deeper slots cost more credits to dig, and their
+    rooms more to keep.
+
   A home world also gives 10 materiel a month and twice the recruits.
 - **In space** the order lives aboard a hearthship with ten slots, most of them
   wrecked. When it is full, dock more hulls beside it: an old freighter (cheap,

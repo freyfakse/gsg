@@ -792,13 +792,13 @@ func _pay(cost: Dictionary) -> void:
 ## Why a slot of the headquarters can't be cleared, or "" if it can.
 func hq_clear_problem(section: int, col: int, row: int) -> String:
 	var problem := order.hq.clear_problem(section, col, row)
-	return problem if problem != "" else _hq_money_problem(order.hq.clear_cost(row))
+	return problem if problem != "" else _hq_money_problem(order.hq.clear_cost(col, row))
 
 
 func hq_clear(section: int, col: int, row: int) -> bool:
 	if hq_clear_problem(section, col, row) != "":
 		return false
-	var cost := order.hq.clear_cost(row)
+	var cost := order.hq.clear_cost(col, row)
 	_pay(cost)
 	order.hq.start_work(section, col, row, Hq.SOLID, cost["months"])
 	changed.emit()

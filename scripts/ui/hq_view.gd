@@ -1,14 +1,14 @@
 class_name HqView
 extends Control
-## The headquarters seen from the side with its front cut away: rock under a
-## world's surface, or the hulls of a hearthship in space. Click a slot to
+## The headquarters seen from the side with its front cut away: a world's
+## buildings and what is dug below them, or the hulls of a hearthship in space. Click a slot to
 ## select it.
 
 signal slot_picked(at: Vector3i)  # section, column, row; x is -1 for nothing
 
 const CELL := Vector2(118, 82)
 const GAP := 7.0
-const SURFACE := 104.0
+const SKY := 70.0  # above the topmost row
 const SIDE := 74.0  # room for a hull's bow and engines
 const HULL_SPACE := 66.0
 const NOWHERE := Vector3i(-1, 0, 0)
@@ -44,7 +44,7 @@ func _init(show_hq: Hq, over: World, order_colour: Color, at: Vector3i) -> void:
 func _wanted_size() -> Vector2:
 	var step := CELL + Vector2(GAP, GAP)
 	if not hq.is_fleet:
-		return Vector2(hq.sections[0]["cols"] * step.x + GAP, SURFACE + hq.sections[0]["rows"] * step.y + 30)
+		return Vector2(hq.sections[0]["cols"] * step.x + GAP, SKY + hq.sections[0]["rows"] * step.y + 30)
 	var high := HULL_SPACE
 	for s in hq.sections:
 		high += s["rows"] * step.y + HULL_SPACE
@@ -57,7 +57,7 @@ func _corner(section: int) -> Vector2:
 	var wide: float = hq.sections[section]["cols"] * step.x - GAP
 	var x := maxf(GAP, (size.x - wide) / 2.0)
 	if not hq.is_fleet:
-		return Vector2(x, SURFACE)
+		return Vector2(x, SKY)
 	var y := HULL_SPACE
 	for i in section:
 		y += hq.sections[i]["rows"] * step.y + HULL_SPACE
@@ -65,20 +65,30 @@ func _corner(section: int) -> Vector2:
 
 
 func slot_rect(at: Vector3i) -> Rect2:
-	return Rect2(_corner(at.x) + Vector2(at.y, at.z) * (CELL + Vector2(GAP, GAP)), CELL)
+	return Rect2(_corner(at.x) + Vector2(at.y - hq.sections[at.x]["left"], at.z - hq.sections[at.x]["top"]) * (CELL + Vector2(GAP, GAP)), CELL)
+
+
+## Where the first hall stands, whatever has grown around it.
+func hall_centre() -> Vector2:
+	return slot_rect(Vector3i(0, 2, 0)).get_center()
 
 
 func _slot_at(p: Vector2) -> Vector3i:
 	for i in hq.sections.size():
-		for row in hq.sections[i]["rows"]:
-			for col in hq.sections[i]["cols"]:
+		for row in hq.rows(i):
+			for col in hq.columns(i):
 				if slot_rect(Vector3i(i, col, row)).has_point(p):
 					return Vector3i(i, col, row)
 	return NOWHERE
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		var scroll := get_parent() as ScrollContainer
+		if scroll:
+			scroll.scroll_horizontal -= int(event.relative.x)
+			scroll.scroll_vertical -= int(event.relative.y)
+	elif event is InputEventMouseMotion:
 		var at := _slot_at(event.position)
 		if at != _hovered:
 			_hovered = at
@@ -98,9 +108,8 @@ func _draw() -> void:
 	else:
 		_draw_ground()
 	for i in hq.sections.size():
-		var s := hq.sections[i]
-		for row in s["rows"]:
-			for col in s["cols"]:
+		for row in hq.rows(i):
+			for col in hq.columns(i):
 				_draw_slot(Vector3i(i, col, row), hq.slot(i, col, row))
 	for at in [_hovered, selected]:
 		if at != NOWHERE and at.x < hq.sections.size():
@@ -116,22 +125,22 @@ func _dice(seed_value: Variant) -> RandomNumberGenerator:
 func _draw_ground() -> void:
 	var land := PlanetLook.ground_colours(world)
 	var rock := land[0].lerp(Color(0.16, 0.14, 0.13), 0.62)
-	var horizon := SURFACE - 16.0
+	var horizon := slot_rect(Vector3i(0, 0, 0)).end.y + 2.0
 	# The sky, lightest at the horizon.
-	for i in 16:
-		var t := i / 15.0
-		draw_rect(Rect2(0, i * horizon / 16.0, size.x, horizon / 16.0 + 1), Color(0.05, 0.07, 0.12).lerp(land[1].lerp(Color(0.5, 0.5, 0.55), 0.5), t * t * 0.75))
+	for i in 24:
+		var t := i / 23.0
+		draw_rect(Rect2(0, i * horizon / 24.0, size.x, horizon / 24.0 + 1), Color(0.05, 0.07, 0.12).lerp(land[1].lerp(Color(0.5, 0.5, 0.55), 0.5), t * t * 0.6))
 	var dice := _dice(world.id)
-	for i in 40:
-		draw_circle(Vector2(dice.randf() * size.x, dice.randf() * horizon * 0.55), dice.randf_range(0.5, 1.2), Color(1, 1, 1, dice.randf_range(0.2, 0.6)))
-	for layer in 2:
+	for i in roundi(horizon * size.x / 2600.0):
+		draw_circle(Vector2(dice.randf() * size.x, dice.randf() * horizon * 0.7), dice.randf_range(0.5, 1.2), Color(1, 1, 1, dice.randf_range(0.2, 0.6)))
+	for layer in 3:
 		var hills := PackedVector2Array([Vector2(0, horizon + 2)])
-		for i in 13:
-			hills.append(Vector2(size.x * i / 12.0, horizon - dice.randf_range(4, 38 - layer * 18)))
+		var steps := maxi(8, roundi(size.x / 65.0))
+		for i in steps + 1:
+			hills.append(Vector2(size.x * i / steps, horizon - dice.randf_range(6, 92 - layer * 32)))
 		hills.append(Vector2(size.x, horizon + 2))
-		draw_colored_polygon(hills, land[1].darkened(0.55 - layer * 0.15))
+		draw_colored_polygon(hills, land[1].darkened(0.62 - layer * 0.1))
 	draw_rect(Rect2(0, horizon, size.x, size.y - horizon), rock)
-	draw_rect(Rect2(0, horizon, size.x, 5), land[1].darkened(0.15))
 	# Layers of rock, darker with depth.
 	var y := horizon + 24.0
 	while y < size.y:
@@ -144,19 +153,42 @@ func _draw_ground() -> void:
 	for i in 70:
 		var at := Vector2(dice.randf() * size.x, dice.randf_range(horizon + 14, size.y))
 		draw_circle(at, dice.randf_range(1.0, 3.5), rock.lightened(0.12) if i % 2 else rock.darkened(0.25))
-	# The gatehouse, over the lift down to the hall.
-	var gate := slot_rect(Vector3i(0, 2, 0))
-	var mid := gate.get_center().x
+	draw_rect(Rect2(0, horizon, size.x, 5), land[1].darkened(0.15))
+	for col in hq.columns(0):
+		_draw_building(col, horizon)
+
+
+## The walls and roof around what stands on one column of the ground.
+func _draw_building(col: int, horizon: float) -> void:
 	var steel := Color(0.24, 0.26, 0.31)
-	draw_rect(Rect2(mid - 13, horizon, 26, SURFACE - horizon), Color(0.09, 0.1, 0.13))
-	draw_rect(Rect2(mid - 54, horizon - 22, 108, 22), steel.darkened(0.2))
-	draw_rect(Rect2(mid - 26, horizon - 46, 52, 46), steel)
-	draw_rect(Rect2(mid - 30, horizon - 50, 60, 6), steel.lightened(0.15))
-	draw_rect(Rect2(mid - 9, horizon - 20, 18, 20), Color(1.0, 0.8, 0.45))
-	for x in [-44, -36, 36, 44]:
-		draw_rect(Rect2(mid + x - 2, horizon - 14, 4, 6), Color(1.0, 0.8, 0.45, 0.8))
-	draw_line(Vector2(mid, horizon - 50), Vector2(mid, horizon - 84), steel.lightened(0.3), 2.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(mid, horizon - 84), Vector2(mid + 30, horizon - 78), Vector2(mid, horizon - 66)]), colour)
+	var up := func(c: int, row: int) -> bool:
+		var s := hq.slot(0, c, row)
+		return not s.is_empty() and s["state"] != Hq.SOLID
+	var peak := 1  # row of the topmost storey
+	for row in hq.rows(0):
+		if row > 0 or not up.call(col, row):
+			continue
+		peak = mini(peak, row)
+		var r := slot_rect(Vector3i(0, col, row)).grow_individual(4, 4, 4, 4)
+		# Walls meet where the next column stands as high.
+		if up.call(col + 1, row):
+			r.end.x += GAP
+		draw_rect(r, steel)
+		draw_line(r.position, Vector2(r.position.x, r.end.y), steel.lightened(0.15) if not up.call(col - 1, row) else steel.darkened(0.2), 2.0)
+	if peak > 0:
+		return
+	var top := slot_rect(Vector3i(0, col, peak)).grow(4)
+	draw_rect(Rect2(top.position.x - 2, top.position.y - 5, top.size.x + 4, 7), steel.lightened(0.15))
+	for i in 5:
+		draw_rect(Rect2(top.position.x + 2 + i * (top.size.x - 16) / 4.0, top.position.y - 12, 12, 8), steel.lightened(0.08))
+	draw_rect(Rect2(top.position.x - 3, horizon, top.size.x + 6, 7), steel.darkened(0.35))
+	var mid := top.get_center().x
+	if col == 2:
+		draw_line(Vector2(mid, top.position.y - 6), Vector2(mid, top.position.y - 56), steel.lightened(0.35), 2.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(mid, top.position.y - 56), Vector2(mid + 34, top.position.y - 49), Vector2(mid, top.position.y - 34)]), colour)
+	elif col % 3 == 0:
+		draw_line(Vector2(mid, top.position.y - 6), Vector2(mid, top.position.y - 26), steel.lightened(0.25), 2.0)
+		draw_circle(Vector2(mid, top.position.y - 27), 2.0, Color(1.0, 0.45, 0.35))
 
 
 func _draw_space() -> void:
@@ -218,7 +250,7 @@ func _draw_slot(at: Vector3i, s: Dictionary) -> void:
 	else:
 		_draw_room(at, r, s)
 	if s["work"] != "":
-		_draw_work(r, s)
+		_draw_work(r, s, hq.place(at.z))
 
 
 func _draw_solid(at: Vector3i, r: Rect2, here: bool) -> void:
@@ -233,14 +265,14 @@ func _draw_solid(at: Vector3i, r: Rect2, here: bool) -> void:
 		for i in 4:
 			draw_circle(r.position + Vector2(dice.randf(), dice.randf()) * r.size, dice.randf_range(1.0, 2.0), Color(0.9, 0.5, 0.2, 0.5))
 		draw_rect(r, Color(0.3, 0.28, 0.27, 0.5), false, 1.0)
-	if here and hq.neighbours(at.x, at.y, at.z).any(func(n): return n["state"] != Hq.SOLID):
+	if here and hq.within_reach(at.x, at.y, at.z):
 		# It can be opened up from here.
 		var dash := Color(1, 1, 1, 0.28)
 		for edge in [[r.position, Vector2(r.end.x, r.position.y)], [Vector2(r.end.x, r.position.y), r.end],
 				[r.end, Vector2(r.position.x, r.end.y)], [Vector2(r.position.x, r.end.y), r.position]]:
 			draw_dashed_line(edge[0], edge[1], dash, 1.5, 7.0)
 		if at == _hovered:
-			_caption(r, "Clear the wreckage" if hq.is_fleet else "Dig out")
+			_caption(r, {Hq.WRECK: "Clear the wreckage", Hq.ROCK: "Dig out", Hq.LAND: "Build outwards", Hq.AIR: "Build upwards"}[hq.place(at.z)])
 
 
 func _draw_empty(r: Rect2, here: bool) -> void:
@@ -285,7 +317,7 @@ func _caption(r: Rect2, text: String) -> void:
 	draw_string(UiKit.BOLD, Vector2(r.position.x + 3, r.position.y + 21), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 6, 13, UiKit.TEXT)
 
 
-func _draw_work(r: Rect2, s: Dictionary) -> void:
+func _draw_work(r: Rect2, s: Dictionary, place: String) -> void:
 	if s["level"] == 0:
 		# Scaffolding.
 		var c := Color(0.75, 0.6, 0.3, 0.55)
@@ -294,7 +326,7 @@ func _draw_work(r: Rect2, s: Dictionary) -> void:
 			draw_line(Vector2(x, r.position.y + 28), Vector2(x, r.end.y - 9), c, 2.0)
 		for y: float in [30.0, 50.0]:
 			draw_line(r.position + Vector2(12, y), Vector2(r.end.x - 12, r.position.y + y), c, 2.0)
-		_caption(r, ("Clearing" if hq.is_fleet else "Digging") if s["work"] == Hq.SOLID else String(Hq.ROOMS[s["work"]]["name"]))
+		_caption(r, {Hq.WRECK: "Clearing", Hq.ROCK: "Digging", Hq.LAND: "Building", Hq.AIR: "Building"}[place] if s["work"] == Hq.SOLID else String(Hq.ROOMS[s["work"]]["name"]))
 	var bar := Rect2(r.position.x + 8, r.end.y - 21, r.size.x - 16, 15)
 	draw_rect(bar, Color(0.03, 0.04, 0.06, 0.9))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * (1.0 - s["months"] / float(maxi(1, s["whole"]))), bar.size.y)), Color(UiKit.BRASS, 0.7))

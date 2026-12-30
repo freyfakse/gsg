@@ -2,8 +2,9 @@ class_name Hq
 extends RefCounted
 ## The order's headquarters: rooms in the slots of a cutaway view.
 ##
-## A homeworld order has one section, dug ever deeper into the rock. A
-## fleet-based one has a hull per section: its hearthship, and whatever is
+## A homeworld order has one section, which grows in every direction: up into a
+## tower, out into a low city, or down into the rock. Row 0 is the ground
+## floor, rows below it are positive and rows above it negative. A fleet-based one has a hull per section: its hearthship, and whatever is
 ## docked beside it. Rooms only help their neighbours in the same section.
 
 const HALL := "hall"
@@ -68,10 +69,25 @@ const ROOMS := {
 }
 
 const GROUND_COLS := 6
+## Where a slot that isn't open yet lies, which decides how it is opened up.
+const WRECK := "wreck"
+const ROCK := "rock"
+const LAND := "land"
+const AIR := "air"
 ## Digging costs more the deeper it goes, and deep rooms cost more to keep.
 const DIG_CREDITS := 50
 const DIG_CREDITS_PER_LEVEL := 30
 const DEPTH_UPKEEP := 1
+## Building outwards costs more the further it is from the first four slots.
+const LAND_CREDITS := 40
+const LAND_CREDITS_PER_SLOT := 20
+const LAND_MATERIEL := 5
+const FIRST_COLS := Vector2i(1, 4)
+## Every storey takes more materiel than the one below it.
+const AIR_CREDITS := 40
+const AIR_CREDITS_PER_LEVEL := 10
+const AIR_MATERIEL := 15
+const AIR_MATERIEL_PER_LEVEL := 10
 ## Clearing a wrecked slot aboard a ship.
 const CLEAR_COST := {"credits": 60, "materiel": 15, "months": 2}
 const HULL_UPKEEP := 12
@@ -94,8 +110,8 @@ const OPEN := "open"
 const ROOM := "room"
 
 var is_fleet := false
-## [{"name", "cols", "rows", "slots": [slot], "arrives": months}], slots row by
-## row. A slot is {"state", "room", "level", "work", "months", "whole"}:
+## [{"name", "left", "top", "cols", "rows", "slots": [slot], "arrives": months}],
+## slots row by row from the column "left" and the row "top". A slot is {"state", "room", "level", "work", "months", "whole"}:
 ## "work" is a room's id while that room is being built or upgraded, SOLID
 ## while the slot is being cleared, or "". "whole" is how long that takes.
 var sections: Array[Dictionary] = []
@@ -113,6 +129,7 @@ static func founded(fleet: bool, ship_name := "") -> Hq:
 		hq.slot(0, col, 0)["state"] = OPEN
 	hq._put(0, 2, 0, HALL, 1)
 	hq._put(0, 3, 0, QUARTERS, 1)
+	hq._make_way()
 	return hq
 
 
@@ -127,21 +144,39 @@ static func established(fleet: bool, berths_needed: int, ship_name := "") -> Hq:
 	hq._add_section(ship_name if fleet else "", cols, 1 + ceili(rooms.size() / float(cols)))
 	for i in rooms.size():
 		hq._put(0, i % cols, floori(i / float(cols)), rooms[i], 1 if rooms[i] in [VAULT, FORGE] else MAX_LEVEL)
+	hq._make_way()
 	return hq
 
 
 func _add_section(section_name: String, cols: int, rows: int) -> Dictionary:
-	var s := {"name": section_name, "cols": cols, "rows": 0, "slots": [], "arrives": 0}
+	var s := {"name": section_name, "left": 0, "top": 0, "cols": cols, "rows": 0, "slots": [], "arrives": 0}
 	sections.append(s)
 	for i in rows:
 		_add_row(s)
 	return s
 
 
-func _add_row(s: Dictionary) -> void:
+static func _untouched() -> Dictionary:
+	return {"state": SOLID, "room": "", "level": 0, "work": "", "months": 0, "whole": 0}
+
+
+func _add_row(s: Dictionary, above := false) -> void:
 	for i in s["cols"]:
-		s["slots"].append({"state": SOLID, "room": "", "level": 0, "work": "", "months": 0, "whole": 0})
+		if above:
+			s["slots"].push_front(_untouched())
+		else:
+			s["slots"].append(_untouched())
 	s["rows"] += 1
+	if above:
+		s["top"] -= 1
+
+
+func _add_column(s: Dictionary, on_left: bool) -> void:
+	for row in range(s["rows"] - 1, -1, -1):
+		s["slots"].insert(row * s["cols"] + (0 if on_left else s["cols"]), _untouched())
+	s["cols"] += 1
+	if on_left:
+		s["left"] -= 1
 
 
 func _put(section: int, col: int, row: int, room: String, level: int) -> void:
@@ -158,9 +193,35 @@ func slot(section: int, col: int, row: int) -> Dictionary:
 	if section < 0 or section >= sections.size():
 		return {}
 	var s := sections[section]
-	if col < 0 or row < 0 or col >= s["cols"] or row >= s["rows"]:
+	var x: int = col - s["left"]
+	var y: int = row - s["top"]
+	if x < 0 or y < 0 or x >= s["cols"] or y >= s["rows"]:
 		return {}
-	return s["slots"][row * s["cols"] + col]
+	return s["slots"][y * s["cols"] + x]
+
+
+func columns(section: int) -> Array:
+	return range(sections[section]["left"], sections[section]["left"] + sections[section]["cols"])
+
+
+func rows(section: int) -> Array:
+	return range(sections[section]["top"], sections[section]["top"] + sections[section]["rows"])
+
+
+## What has to be done to open up a slot in this row: WRECK, ROCK, LAND or AIR.
+func place(row: int) -> String:
+	if is_fleet:
+		return WRECK
+	return ROCK if row > 0 else (LAND if row == 0 else AIR)
+
+
+## Whether work can get to an untouched slot. What stands above the ground
+## needs something under it; everything else only needs an open neighbour.
+func within_reach(section: int, col: int, row: int) -> bool:
+	if place(row) == AIR:
+		var below := slot(section, col, row + 1)
+		return not below.is_empty() and below["state"] != SOLID
+	return neighbours(section, col, row).any(func(n): return n["state"] != SOLID)
 
 
 func neighbours(section: int, col: int, row: int) -> Array[Dictionary]:
@@ -179,7 +240,7 @@ func _each_room(visit: Callable) -> void:
 			var s: Dictionary = sections[i]["slots"][at]
 			if s["state"] == ROOM and s["level"] > 0:
 				var cols: int = sections[i]["cols"]
-				visit.call(i, at % cols, floori(at / float(cols)), s)
+				visit.call(i, sections[i]["left"] + at % cols, sections[i]["top"] + floori(at / float(cols)), s)
 
 
 ## How many of its neighbours help a room of this kind here.
@@ -203,7 +264,7 @@ func output(room: String) -> int:
 
 
 func room_upkeep(row: int, room: String, level: int) -> int:
-	return ROOMS[room]["upkeep"] * level + (0 if is_fleet or room == HALL else row * DEPTH_UPKEEP)
+	return ROOMS[room]["upkeep"] * level + (0 if is_fleet or room == HALL else maxi(0, row) * DEPTH_UPKEEP)
 
 
 func upkeep() -> int:
@@ -231,9 +292,15 @@ func free_crews() -> int:
 
 # --- What work costs ---------------------------------------------------------
 
-func clear_cost(row: int) -> Dictionary:
-	if is_fleet:
-		return CLEAR_COST
+func clear_cost(col: int, row: int) -> Dictionary:
+	match place(row):
+		WRECK:
+			return CLEAR_COST
+		LAND:
+			var far := maxi(0, maxi(FIRST_COLS.x - col, col - FIRST_COLS.y))
+			return {"credits": LAND_CREDITS + LAND_CREDITS_PER_SLOT * far, "materiel": LAND_MATERIEL, "months": 1}
+		AIR:
+			return {"credits": AIR_CREDITS - AIR_CREDITS_PER_LEVEL * row, "materiel": AIR_MATERIEL - AIR_MATERIEL_PER_LEVEL * row, "months": 1 + floori(-row / 3.0)}
 	return {"credits": DIG_CREDITS + DIG_CREDITS_PER_LEVEL * row, "materiel": 0, "months": 1 + floori(row / 2.0)}
 
 
@@ -259,8 +326,8 @@ func clear_problem(section: int, col: int, row: int) -> String:
 		return "Work is under way."
 	if sections[section]["arrives"] > 0:
 		return "The hull has not arrived yet."
-	if not neighbours(section, col, row).any(func(n): return n["state"] != SOLID):
-		return "Nothing next to it is open yet."
+	if not within_reach(section, col, row):
+		return "There is nothing under it to build on." if place(row) == AIR else "Nothing next to it is open yet."
 	return _crew_problem()
 
 
@@ -331,7 +398,7 @@ func advance() -> Array[String]:
 				continue
 			if s["work"] == SOLID:
 				s["state"] = OPEN
-				done.append("A wrecked part of the %s is fit for use again." % section["name"] if is_fleet else "A new space is dug out at headquarters.")
+				done.append("A wrecked part of the %s is fit for use again." % section["name"] if is_fleet else "A new space is ready for use at headquarters.")
 			else:
 				s["state"] = ROOM
 				s["room"] = s["work"]
@@ -340,17 +407,25 @@ func advance() -> Array[String]:
 				done.append("The %s at headquarters is finished." % room_name.to_lower() if s["level"] == 1 \
 					else "The %s at headquarters is raised to level %d." % [room_name.to_lower(), s["level"]])
 			s["work"] = ""
-	_reach_deeper()
+	_make_way()
 	return done
 
 
-## There is always untouched rock below the deepest space.
-func _reach_deeper() -> void:
+## On a world there is always untouched space around everything that is open.
+func _make_way() -> void:
 	if is_fleet:
 		return
 	var s := sections[0]
-	while s["slots"].slice(-s["cols"]).any(func(x): return x["state"] != SOLID):
+	var used := func(cols: Array, in_rows: Array) -> bool:
+		return cols.any(func(c): return in_rows.any(func(r): return slot(0, c, r)["state"] != SOLID))
+	while used.call(columns(0), [rows(0)[-1]]):
 		_add_row(s)
+	while used.call(columns(0), [rows(0)[0]]):
+		_add_row(s, true)
+	while used.call([columns(0)[0]], rows(0)):
+		_add_column(s, true)
+	while used.call([columns(0)[-1]], rows(0)):
+		_add_column(s, false)
 
 
 # --- Saving ------------------------------------------------------------------
@@ -364,9 +439,11 @@ static func from_dict(d: Dictionary) -> Hq:
 	hq.is_fleet = bool(d["is_fleet"])
 	hq.bonded = int(d["bonded"])
 	for sd: Dictionary in d["sections"]:
-		var s := {"name": sd["name"], "cols": int(sd["cols"]), "rows": int(sd["rows"]), "arrives": int(sd["arrives"]), "slots": []}
+		# At first there was only rock, and the hall lay just under the ground.
+		var s := {"name": sd["name"], "left": int(sd.get("left", 0)), "top": int(sd.get("top", 0 if hq.is_fleet else 1)), "cols": int(sd["cols"]), "rows": int(sd["rows"]), "arrives": int(sd["arrives"]), "slots": []}
 		for x: Dictionary in sd["slots"]:
 			s["slots"].append({"state": x["state"], "room": x["room"], "level": int(x["level"]),
 				"work": x["work"], "months": int(x["months"]), "whole": int(x["whole"])})
 		hq.sections.append(s)
+	hq._make_way()
 	return hq

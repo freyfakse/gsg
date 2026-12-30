@@ -94,14 +94,51 @@ func test_digging_reaches_ever_deeper() -> void:
 	check(not gs.hq_clear(0, 0, 1), "rock away from any open space can't be reached")
 	check(gs.hq_clear(0, 2, 1), "rock below the hall can")
 	months(gs, 1)
-	check(hq.slot(0, 2, 1)["state"] == Hq.OPEN and hq.sections[0]["rows"] == 3, "and more lies below it")
-	var costs := range(4).map(func(row): return hq.clear_cost(row)["credits"])
-	check(costs == [50, 80, 110, 140], "deeper is dearer")
+	check(hq.slot(0, 2, 1)["state"] == Hq.OPEN and hq.rows(0)[-1] == 2, "and more lies below it")
+	var costs := range(1, 5).map(func(row): return hq.clear_cost(2, row)["credits"])
+	check(costs == [80, 110, 140, 170], "deeper is dearer")
 	for row in range(2, 9):
 		check(gs.hq_clear(0, 2, row), "row %d can be dug" % row)
 		months(gs, 5)
-	check(hq.sections[0]["rows"] == 10, "there is always another row")
+	check(hq.rows(0)[-1] == 9, "there is always another row")
 	check(hq.room_upkeep(6, Hq.FORGE, 1) == hq.room_upkeep(0, Hq.FORGE, 1) + 6, "deep rooms cost more to keep")
+
+
+func test_towers_and_cities() -> void:
+	var gs := rich()
+	var hq := gs.order.hq
+	check(gs.hq_clear_problem(0, 2, -2) != "" and gs.hq_clear_problem(0, 0, -1) == "There is nothing under it to build on.", "nothing floats")
+	for storey in range(1, 5):
+		check(gs.hq_clear(0, 2, -storey), "storey %d goes on top of the last" % storey)
+		months(gs, 3)
+	check(hq.rows(0)[0] == -5, "there is always more sky")
+	check(hq.clear_cost(2, -4)["materiel"] == 55 and hq.clear_cost(2, -1)["materiel"] == 25, "higher takes more materiel")
+	check(hq.room_upkeep(-4, Hq.FORGE, 1) == hq.room_upkeep(0, Hq.FORGE, 1), "but no more to keep")
+	for out in range(0, -4, -1):
+		check(gs.hq_clear(0, out, 0) and gs.hq_clear(0, 5 - out, 0), "the city spreads both ways")
+		months(gs, 1)
+	check(hq.columns(0)[0] == -4 and hq.columns(0)[-1] == 9, "with always more ground around it")
+	check(hq.clear_cost(-3, 0)["credits"] == 120 and hq.clear_cost(8, 0)["credits"] == 120, "further out is dearer")
+	check(hq.slot(0, 2, 0)["room"] == Hq.HALL and hq.slot(0, 3, 0)["room"] == Hq.QUARTERS, "rooms stay where they are as it grows")
+	check(gs.hq_build(0, -3, 0, Hq.FORGE) and gs.hq_build(0, 2, -4, Hq.VAULT), "rooms can go anywhere that is open")
+	months(gs, 4)
+	check(hq.has_room(Hq.FORGE) and hq.has_room(Hq.VAULT), "and work there")
+	check(gs.hq_clear(0, -3, 1), "a cellar can go under any part of it")
+	check(copy_of(gs).order.hq.to_dict() == hq.to_dict(), "a save keeps its shape")
+
+
+func test_saves_from_when_there_was_only_rock() -> void:
+	var gs := rich()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(gs.to_dict()))
+	var s: Dictionary = d["order"]["hq"]["sections"][0]
+	# Rows were counted from just under the ground.
+	s["slots"] = s["slots"].slice(6)
+	s["rows"] = 2.0
+	s.erase("left")
+	s.erase("top")
+	var hq := GameState.from_dict(d).order.hq
+	check(hq.slot(0, 2, 1)["room"] == Hq.HALL, "the hall stays under the ground")
+	check(hq.clear_problem(0, 2, 0) == "" and hq.clear_problem(0, 2, 2) == "", "and can be built on or dug under")
 
 
 func test_neighbours_help() -> void:

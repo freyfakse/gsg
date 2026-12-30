@@ -15,7 +15,7 @@ enum Situation { GOOD, RECOVERING, DOUBT }
 enum Base { HOMEWORLD, FLEET }
 
 const BASE_NOTES := [
-	"Dug into the rock of your home world. No limit to its size, but it can't be moved.",
+	"On your home world. Build a tower, spread out, or dig down. It can grow forever, but never move.",
 	"Aboard an old giant of a ship. Space is tight until you dock more hulls beside it.",
 ]
 const FOUNDING_NAMES := ["Generous", "Modest", "Meagre"]
