@@ -80,6 +80,7 @@ static func raise(on: Battle, type: String, squad_name: String, weapon: String, 
 	# Healing must not raise more figures than there are warriors.
 	u.max_hp = warriors.size() * u.hp_per_model()
 	u.hp = u.max_hp
+	u.veterans = float(warriors.filter(func(w): return w.is_veteran()).size()) / warriors.size()
 	return u
 
 

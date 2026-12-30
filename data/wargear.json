@@ -21,7 +21,7 @@
 		}
 	},
 	"specialists": {
-		"strainkeeper": {"name": "Strainkeeper", "role": "STRAINKEEPER", "about": "The squad can heal itself or a neighbour a little instead of attacking.", "traits": ["heal"], "heal": 5},
+		"strainkeeper": {"name": "Strainkeeper", "role": "STRAINKEEPER", "about": "The squad can heal itself or a neighbour a little instead of attacking.", "traits": ["heal"], "heal": 6},
 		"artificer": {"name": "Artificer", "role": "ARTIFICER", "about": "+2 armour.", "armour_change": 2},
 		"signal_adept": {"name": "Signal-Adept", "role": "SIGNAL_ADEPT", "about": "+2 range on ranged weapons.", "range_change": 2},
 		"warden": {"name": "Warden", "role": "WARDEN", "about": "+25% melee power.", "melee_percent": 25}

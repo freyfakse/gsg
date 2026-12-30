@@ -306,8 +306,14 @@ They are not part of the campaign yet.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells
-  +15% damage. The Levy brings platoons of 25 frail troopers and squadrons of
+  +15% damage. Each warrior has 6 health (scouts 5, the Captain's retinue 12),
+  and Oathbreakers are as hardy as the warriors they once were. The Levy brings platoons of 25 frail troopers and squadrons of
   4 vehicles.
+- **Veterans** (25 years of service or 10 kills) hit harder. A squad of nothing
+  but veterans does 20% more damage, and a mixed one its share of that, set as
+  it takes the field. This counts in sieges and in boardings you fight out. A
+  boarding left to chance only counts squads. The bonus is `veteran_bonus` in
+  `data/combat.json`.
 - **Morale:** raiders at half strength and Vashari down to a third lose their
   nerve. Unless they see a good trade, they run for their own side, top or
   bottom edge under a white flag, and leave the field on the turn after they

@@ -253,6 +253,10 @@ func _build_makeup(col: VBoxContainer, c: Cohort) -> void:
 		var kit := _gear_names(s["weapon"], s["specialist"])
 		if kit != "":
 			line += " · " + kit
+		var old_hands: int = s["warriors"].filter(func(w): return w.is_veteran()).size()
+		if old_hands > 0:
+			line += " · %d veteran%s, +%d%% damage" % [old_hands, "" if old_hands == 1 else "s",
+				roundi(CombatData.load_default().rule("veteran_bonus") * old_hands / s["warriors"].size())]
 		lines.append(line)
 	var field := game._heading("Would take the field today")
 	col.add_child(field)

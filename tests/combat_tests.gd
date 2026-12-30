@@ -141,10 +141,10 @@ func test_squad_strength_scales_damage() -> void:
 	var b := field()
 	var line := b.add_unit("line", Vector2i(0, 0))
 	var raider := b.add_unit("raider", Vector2i(3, 0))
-	check(line.models() == 8 and line.max_hp == 40, "a line squad is 8 figures of 5 health")
+	check(line.models() == 8 and line.max_hp == 48, "a line squad is 8 figures of 6 health")
 	var full := b.damage_estimate(line, raider, "ranged", line.cell, line.strength())
-	line.hp = 28
-	check(line.models() == 6, "a squad at 28 of 40 health has 6 figures left")
+	line.hp = 34
+	check(line.models() == 6, "a squad at 34 of 48 health has 6 figures left")
 	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, line.strength()), full * 0.75),
 		"with 6 of 8 figures left it does 75% damage")
 
@@ -506,7 +506,7 @@ func test_strainkeeper_heals() -> void:
 	b.start()
 	check(not b.can_heal(keeper, tank), "a Strainkeeper cannot heal a tank")
 	check(not b.can_heal(line, line), "a squad without one cannot heal")
-	check(b.heal(keeper, line) and line.hp == 15 and line.models() == 3, "a Strainkeeper puts fallen figures back on their feet")
+	check(b.heal(keeper, line) and line.hp == 16 and line.models() == 3, "a Strainkeeper puts fallen figures back on their feet")
 
 
 func test_ai_closes_in_and_fights() -> void:
@@ -711,6 +711,23 @@ func test_ways_round_do_not_cut_corners() -> void:
 func test_units_have_drawings() -> void:
 	for t in CombatData.load_default().unit_ids():
 		check(Sprites.unit(t, 20, Color.RED) != null, "%s has a drawing" % t)
+
+
+func test_veterans_hit_harder() -> void:
+	var b := field(14, 8)
+	var line := b.add_unit("line", Vector2i(0, 0))
+	var raider := b.add_unit("raider", Vector2i(3, 0))
+	var green := b.damage_estimate(line, raider, "ranged", line.cell, 1.0)
+	var charge := b.damage_estimate(line, raider, "melee", line.cell, 1.0)
+	var taken := b.damage_estimate(raider, line, "ranged", raider.cell, 1.0)
+	line.veterans = 1.0
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), green * 1.2), "a squad of veterans shoots 20% harder")
+	check(is_equal_approx(b.damage_estimate(line, raider, "melee", line.cell, 1.0), charge * 1.2), "and charges 20% harder")
+	check(is_equal_approx(b.damage_estimate(raider, line, "ranged", raider.cell, 1.0), taken), "but is no harder to hurt")
+	line.veterans = 0.5
+	check(is_equal_approx(b.damage_estimate(line, raider, "ranged", line.cell, 1.0), green * 1.1), "half veterans, half the bonus")
+	var copy := Battle.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
+	check(is_equal_approx(copy.unit_at(Vector2i(0, 0)).veterans, 0.5), "a saved battle remembers the veterans")
 
 
 func test_captain_commands_nearby_squads() -> void:
