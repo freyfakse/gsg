@@ -715,6 +715,18 @@ func test_a_beaten_squadron_goes_home_and_is_rebuilt() -> void:
 	check(GameState.from_dict(JSON.parse_string(JSON.stringify(old))).navy.squadrons.size() == 4, "old saves get a Navy")
 
 
+func test_battles_use_the_orders_colours() -> void:
+	var data := CombatData.load_default()
+	var usual := data.colour_of_side("order")
+	CombatData.order_colour = Color.SEA_GREEN
+	check(data.colour_of_side("order") == Color.SEA_GREEN and SpaceData.colour_of_side("order") == Color.SEA_GREEN, "on the ground and in space")
+	check(data.ground_colour_of_side("order") == Color.SEA_GREEN, "with the same under them")
+	CombatData.order_colour = CampaignSettings.new().colour
+	check(data.ground_colour_of_side("order") == CombatData.FRIENDLY, "unless the enemy's is too much like it")
+	CombatData.order_colour = Color.TRANSPARENT
+	check(data.colour_of_side("order") == usual, "and the sandboxes keep theirs")
+
+
 func test_a_siege_can_be_fought_under_an_enemy_fleet() -> void:
 	var gs := siege_state()
 	gs.end_turn()

@@ -86,6 +86,10 @@ static func colour_of_side(side: String) -> Color:
 	return CombatData.load_default().colour_of_side(side)
 
 
+static func ground_colour_of_side(side: String) -> Color:
+	return colour_of_side(side) if load_default().sides.has(side) else CombatData.load_default().ground_colour_of_side(side)
+
+
 static func side_name(side: String) -> String:
 	if load_default().sides.has(side):
 		return load_default().sides[side]["name"]

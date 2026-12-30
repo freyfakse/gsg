@@ -39,6 +39,7 @@ func _start_campaign(settings: CampaignSettings) -> void:
 func _show_game(game_state: GameState) -> void:
 	_clear()
 	state = game_state
+	CombatData.order_colour = state.order.colour
 	_game = GameScreen.new()
 	add_child(_game)
 	_game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -49,6 +50,7 @@ func _clear() -> void:
 	_close_menu()
 	_game = null
 	_sandbox = null
+	CombatData.order_colour = Color.TRANSPARENT
 	for child in get_children():
 		child.queue_free()
 

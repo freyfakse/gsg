@@ -67,6 +67,8 @@ func _initialize() -> void:
 	main._menu.show_load()
 	main._show_game(SaveSystem.load_game(path))
 	await process_frame
+	await process_frame
+	check(CombatData.order_colour == main.state.order.colour, "battles use the order's colours after loading too")
 	DirAccess.remove_absolute(path)
 	print("UI smoke OK: %s, %d warriors, %d chronicle entries" % [
 		main.state.date_string(), main.state.order.total_warriors(), main.state.chronicle.size()])

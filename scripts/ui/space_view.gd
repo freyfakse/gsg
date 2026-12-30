@@ -345,7 +345,7 @@ func _draw_ship(s: SpaceShip, font: Font, cs: float) -> void:
 		# Red under every enemy, whatever colours it flies.
 		var shown := animator.allegiance_of(s)
 		var hostile: bool = shown[1] == Battle.TEAM_ENEMY
-		draw_circle(at, cs * 0.46, Color(SpaceData.colour_of_side("enemy" if hostile else shown[0]), (0.2 if hostile else 0.13) * alpha))
+		draw_circle(at, cs * 0.46, Color(CombatData.load_default().colour_of_side("enemy") if hostile else SpaceData.ground_colour_of_side(shown[0]), (0.2 if hostile else 0.13) * alpha))
 	_draw_hull(s, at, place["angle"], alpha, cs, Color(0.5, 0.5, 0.55) if done else Color.WHITE)
 	if hull <= s.max_hull() * battle.data.rule("crippled_at"):
 		for i in 5:
