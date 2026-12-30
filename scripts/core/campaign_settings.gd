@@ -1,16 +1,36 @@
 class_name CampaignSettings
 extends RefCounted
-## Choices made when starting a campaign. The three start settings double as
-## the difficulty: players pick a preset or set each one separately.
+## Choices made when starting a campaign. The order is newly founded; how well
+## it is provided for and how dangerous the Reach is make the difficulty.
+##
+## A preset starts an order that has stood for long instead. The setup screen
+## doesn't offer that: tests use it, and so can a later challenge mode.
+
+enum Founding { GENEROUS, MODEST, MEAGRE }
+enum Danger { QUIET, TROUBLED, OVERRUN }
 
 enum Strength { FULL, HALF, SURVIVORS }
 enum Strain { HEALTHY, WEAK, BARREN }
 enum Situation { GOOD, RECOVERING, DOUBT }
 enum Base { HOMEWORLD, FLEET }
 
-const STRENGTH_NAMES := ["Full", "About half", "Survivors"]
+const BASE_NOTES := [
+	"Dug into the rock of your home world. No limit to its size, but it can't be moved.",
+	"Aboard an old giant of a ship. Space is tight until you dock more hulls beside it.",
+]
+const FOUNDING_NAMES := ["Generous", "Modest", "Meagre"]
+const FOUNDING_NOTES := [
+	"50 warriors, 2500 credits and the Assembly's goodwill.",
+	"40 warriors and 1500 credits.",
+	"30 warriors, 900 credits, and an Assembly with doubts.",
+]
+const DANGER_NAMES := ["Quiet", "Troubled", "Overrun"]
+const DANGER_NOTES := [
+	"Threats are rarer, and grow slowly.",
+	"A new threat about every seven months.",
+	"Threats are frequent, and grow fast.",
+]
 const STRAIN_NAMES := ["Healthy", "Weak", "Barren"]
-const SITUATION_NAMES := ["Good standing", "Recovering", "Charter in doubt"]
 const BASE_NAMES := ["Homeworld", "Fleet-based"]
 
 ## name -> [Strength, Strain, Situation]
@@ -25,6 +45,10 @@ var order_name: String = "Order of the Ashen Writ"
 var colour: Color = Color(0.78, 0.22, 0.2)
 var base: Base = Base.HOMEWORLD
 var home_world: String = "halveth"
+var founding: Founding = Founding.MODEST
+var danger: Danger = Danger.TROUBLED
+## Set by apply_preset. The three below only matter then.
+var established: bool = false
 var strength: Strength = Strength.HALF
 var strain: Strain = Strain.HEALTHY
 var situation: Situation = Situation.RECOVERING
@@ -34,6 +58,7 @@ var rng_seed: int = 0
 
 func apply_preset(preset_name: String) -> void:
 	var p: Array = PRESETS[preset_name]
+	established = true
 	strength = p[0]
 	strain = p[1]
 	situation = p[2]

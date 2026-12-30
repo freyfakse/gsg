@@ -24,6 +24,7 @@ var candidates: Array[Warrior] = []
 ## Bonded and in the novitiate: [{"warrior": Warrior, "months_left": int}]
 var novices: Array[Dictionary] = []
 
+var hq: Hq
 var vael_cultures: int = 0
 ## Fraction of the next culture grown so far.
 var vael_progress: float = 0.0
@@ -44,10 +45,23 @@ var opinions: Dictionary:
 		return out
 
 
+## Its name in the middle of a sentence.
+func name_in_text() -> String:
+	return "the " + name if name.begins_with("Order ") else name
+
+
 func total_warriors() -> int:
 	var n := 0
 	for c in cohorts:
 		n += c.strength()
+	return n
+
+
+## Berths its cohorts take up in quarters, full or not.
+func berths_needed() -> int:
+	var n := 0
+	for c in cohorts:
+		n += c.capacity
 	return n
 
 
@@ -134,7 +148,7 @@ func to_dict() -> Dictionary:
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
 		"credits": credits, "materiel": materiel, "renown": renown,
 		"charter_standing": charter_standing, "oathbreaker": oathbreaker,
-		"opinions": opinions, "cast": cast.to_dict(),
+		"hq": hq.to_dict(), "opinions": opinions, "cast": cast.to_dict(),
 	}
 
 
@@ -168,6 +182,11 @@ static func from_dict(d: Dictionary) -> Order:
 	o.renown = int(d["renown"])
 	o.charter_standing = float(d["charter_standing"])
 	o.oathbreaker = bool(d["oathbreaker"])
+	if d.has("hq"):
+		o.hq = Hq.from_dict(d["hq"])
+	else:
+		# Saves from before headquarters had rooms.
+		o.hq = Hq.established(o.base == CampaignSettings.Base.FLEET, o.berths_needed(), "Hearthship")
 	if d.has("cast"):
 		o.cast = Cast.from_dict(d["cast"])
 	else:

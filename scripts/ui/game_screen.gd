@@ -50,6 +50,7 @@ var _toast_tween: Tween
 var _selected_cohort: int = 1
 var _selected_ship: int = 0
 var _bond_count: int = 5
+var _hq_page: HqPage
 var _army_page: ArmyPage
 var _diplomacy_page: DiplomacyPage
 ## Ships named in a question about a battle; the rest are only counted.
@@ -80,13 +81,18 @@ var _after_auto: Callable
 
 func setup(game_state: GameState) -> void:
 	state = game_state
+	_hq_page = HqPage.new(self)
 	_army_page = ArmyPage.new(self)
+	_selected_cohort = state.order.cohorts[0].number if not state.order.cohorts.is_empty() else 1
 	_diplomacy_page = DiplomacyPage.new(self)
 	_build()
 	state.changed.connect(_refresh)
 	_map.selected_world = state.order.home_world
 	_refresh()
-	_prompt_battles()
+	if state.opening:
+		_tell_opening()
+	else:
+		_prompt_battles()
 
 
 func _process(_delta: float) -> void:
@@ -400,7 +406,7 @@ func _refresh_banner() -> void:
 	var tips := {
 		"warriors": "%d novices, %d candidates waiting" % [o.novices.size(), o.candidates.size()],
 		"vael": "Vael cultures (%s strain), about %.1f grown per year" % [o.strain_name(), state.vael_per_year()],
-		"credits": "Tithe %d, upkeep %d per month" % [state.monthly_tithe(), state.monthly_upkeep()],
+		"credits": "Tithe %d, warriors %d and headquarters %d a month" % [state.monthly_tithe(), -state.monthly_upkeep(), order_seat_income()],
 		"materiel": "Spent on weapons and ships",
 		"renown": "Won by breaking threats. Spent on praising people and taking sides.",
 		"standing": "Charter standing. Sets the Assembly's tithe; at 0 the order becomes Oathbreaker.",
@@ -412,7 +418,7 @@ func _refresh_banner() -> void:
 	for key in STATS:
 		_stats[key].text = str(amounts[key])
 		_stats[key].get_parent().get_parent().tooltip_text = tips[key]
-	var net := state.monthly_tithe() - state.monthly_upkeep()
+	var net := state.monthly_income()
 	_stat_notes["credits"].text = "Credits %+d" % net
 	_stat_notes["materiel"].text = "Materiel %+d" % state.monthly_materiel()
 	_stat_notes["credits"].add_theme_color_override("font_color", UiKit.BAD if net < 0 else UiKit.TEXT_DIM)
@@ -424,8 +430,17 @@ func _refresh_banner() -> void:
 	_page_buttons["Diplomacy"].text = "Diplomacy (%d)" % letters if letters > 0 else "Diplomacy"
 
 
+## What headquarters brings in a month, less what it costs.
+func order_seat_income() -> int:
+	return state.order.hq.output(Hq.COUNTING) - state.order.hq.upkeep()
+
+
 func _refresh_page() -> void:
 	_page_panel.visible = open_page != ""
+	# The headquarters needs the width of the map.
+	var wide := open_page == "HQ"
+	_page_panel.anchor_right = 1.0 if wide else 0.0
+	_page_panel.offset_right = -CARD_WIDTH - 24.0 if wide else 552.0
 	for child in _page_body.get_children():
 		_page_body.remove_child(child)
 		child.queue_free()
@@ -434,56 +449,13 @@ func _refresh_page() -> void:
 	_page_title.text = PAGE_TITLES[open_page]
 	_page_icon.texture = Sprites.icon(PAGE_ICONS[open_page], 28, UiKit.BRASS)
 	match open_page:
-		"HQ": _page_hq()
+		"HQ": _hq_page.build(_page_body)
 		"Army": _army_page.build(_page_body)
 		"Fleet": _page_fleet()
 		"Recruitment": _page_recruitment()
 		"Diplomacy": _diplomacy_page.build(_page_body)
 		"Charter": _page_charter()
 		"Chronicle": _page_chronicle()
-
-
-func _page_hq() -> void:
-	var o := state.order
-	var home := state.sector.get_world(o.home_world).name
-	var col := _scroller(_page_body)
-	if o.base == CampaignSettings.Base.FLEET:
-		col.add_child(UiKit.label("Fleet-based. The fortress-ship lies at anchor over %s. Every cohort has its own ship." % home, "Dim", true))
-	else:
-		col.add_child(UiKit.label("Homeworld: %s. Its forges add %d materiel a month and it sends twice the recruits." % [
-			home, GameState.HOME_WORLD_MATERIEL], "Dim", true))
-
-	col.add_child(UiKit.section("Monthly ledger"))
-	var net := state.monthly_tithe() - state.monthly_upkeep()
-	col.add_child(UiKit.entry("Assembly tithe", "+%d" % state.monthly_tithe(), "credits"))
-	col.add_child(UiKit.entry("Upkeep", "-%d" % state.monthly_upkeep(), "warriors"))
-	col.add_child(UiKit.entry("Net credits", "%+d" % net, "next", UiKit.GOOD if net >= 0 else UiKit.BAD))
-	col.add_child(UiKit.entry("Materiel", "%+d" % state.monthly_materiel(), "materiel"))
-
-	col.add_child(UiKit.section("Holdings"))
-	col.add_child(UiKit.entry("Ships", "%d, and %d in the yard" % [o.ships.size(), o.shipyard.size()] if not o.shipyard.is_empty() else str(o.ships.size()), "fleet"))
-	col.add_child(UiKit.entry("Vael cultures, %s strain" % o.strain_name().to_lower(), str(o.vael_cultures), "vael"))
-	col.add_child(UiKit.entry("Grown a year by %d Strainkeepers" % o.count_role(Warrior.Role.STRAINKEEPER), "%.1f" % state.vael_per_year(), "vael"))
-	col.add_child(UiKit.entry("Novices and candidates", "%d · %d" % [o.novices.size(), o.candidates.size()], "recruitment"))
-
-	col.add_child(UiKit.section("Strength", "%d warriors in %d cohorts" % [o.total_warriors(), o.cohorts.size()]))
-	for c in o.cohorts:
-		var row := HBoxContainer.new()
-		var name := UiKit.label(c.display_name())
-		name.custom_minimum_size = Vector2(96, 0)
-		row.add_child(name)
-		row.add_child(UiKit.meter(c.strength(), c.capacity, UiKit.BRASS if c.number == 1 else o.colour, 10))
-		var count := UiKit.label("%d/%d" % [c.strength(), c.capacity], "Dim")
-		count.custom_minimum_size = Vector2(62, 0)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(count)
-		col.add_child(row)
-	var raise_text := "Raise a new cohort (%d credits)" % state.raise_cohort_cost()
-	if o.base == CampaignSettings.Base.FLEET:
-		raise_text = "Raise a new cohort and its ship (%d credits)" % state.raise_cohort_cost()
-	_page_body.add_child(_primary(raise_text,
-		func(): state.raise_cohort(), o.credits < state.raise_cohort_cost(),
-		"The Charter allows %d cohorts. More is possible, but costs standing every month." % GameState.SIZE_CAP_COHORTS))
 
 
 func _page_recruitment() -> void:
@@ -497,7 +469,8 @@ func _page_recruitment() -> void:
 	col.add_child(UiKit.entry("Cultures in store", str(o.vael_cultures), "vael"))
 	col.add_child(UiKit.section("Recruits"))
 	col.add_child(UiKit.entry("Candidates waiting", str(o.candidates.size()), "recruitment"))
-	col.add_child(UiKit.entry("Novices in training", str(o.novices.size()), "warriors"))
+	col.add_child(UiKit.entry("Novices in training", "%d of %d places" % [o.novices.size(), o.hq.output(Hq.TRAINING)], "warriors"))
+	col.add_child(UiKit.entry("Bondings left this month", str(maxi(0, o.hq.output(Hq.BONDING) - o.hq.bonded)), "vael"))
 	if not o.novices.is_empty():
 		var soonest := 999
 		for n in o.novices:
@@ -525,6 +498,9 @@ func _page_recruitment() -> void:
 	trials.item_selected.connect(func(i): state.set_trials(i as Order.Trials))
 	trials_row.add_child(trials)
 
+	var problem := state.bond_problem()
+	if problem != "" and not barren:
+		_page_body.add_child(UiKit.tinted(problem, UiKit.WARN, "", true))
 	var bond_row := HBoxContainer.new()
 	_page_body.add_child(bond_row)
 	var count := SpinBox.new()
@@ -534,8 +510,7 @@ func _page_recruitment() -> void:
 	count.value_changed.connect(func(v): _bond_count = int(v))
 	bond_row.add_child(count)
 	var bond := _primary("Bond candidates", func(): state.bond_candidates(_bond_count),
-		barren or o.candidates.is_empty() or o.vael_cultures == 0,
-		"Each bonding uses one Vael culture. Some candidates do not survive.")
+		problem != "", problem if problem != "" else "Each bonding uses one Vael culture. Some candidates do not survive.")
 	bond.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bond_row.add_child(bond)
 
@@ -1022,6 +997,32 @@ func close_prompt() -> bool:
 	if _auto == null:  # a battle under way has to end first
 		_prompt.dismiss()
 	return true
+
+
+## How the campaign begins: the Assembly's charter, and what to do with it.
+func _tell_opening() -> void:
+	var o := state.order
+	var speaker := o.cast.leader(Factions.ASSEMBLY)
+	var home := state.sector.get_world(o.home_world).name
+	var p := Prompt.new("A new Charter", "charter")
+	for text in [
+		"Lord-Commander. By vote of the Assembly, %s is chartered as of this day. The orders that stand have been thinning for a century, and the Reach is not getting safer. We need a new one." % o.name_in_text(),
+		"You have %d warriors, a quarter of them veterans lent by orders that could hardly spare them, and one frigate, the %s. %s" % [o.total_warriors(), o.ships[0].name,
+			"The hearthship %s has drifted over %s since before the gate died. Most of her is wrecked. She is yours." % [o.hq.sections[0]["name"], home] if o.hq.is_fleet \
+			else "On %s there is a hall cut into the rock, and quarters for one cohort. The rest you will have to dig." % home],
+		"What the order becomes is up to you. Do keep the Charter in mind while you decide.",
+	]:
+		var line := UiKit.label(text, "", true)
+		line.custom_minimum_size = Vector2(520, 0)
+		p.add_line(line)
+	if speaker:
+		var sign := UiKit.label("%s, Speaker of the Assembly" % speaker.name, "Dim")
+		sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		p.add_line(sign)
+	p.add_choice("See to the headquarters", func():
+		state.opening = false
+		_open("HQ"), true)
+	ask(p)
 
 
 ## Asks what to do about the next enemy fleet or siege the order has just met.

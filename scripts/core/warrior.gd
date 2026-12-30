@@ -17,6 +17,8 @@ const ROLE_NAMES := {
 
 ## Months of service after which a warrior counts as a veteran.
 const VETERAN_MONTHS := 300
+## Kills that make a veteran of anyone, however young.
+const VETERAN_KILLS := 10
 
 var id: int = 0
 var name: String = ""
@@ -40,7 +42,7 @@ func role_name() -> String:
 
 
 func is_veteran() -> bool:
-	return months_service >= VETERAN_MONTHS
+	return months_service >= VETERAN_MONTHS or kills >= VETERAN_KILLS
 
 
 func is_fit() -> bool:
