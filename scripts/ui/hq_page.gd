@@ -4,7 +4,7 @@ extends RefCounted
 ## slot, or how the order as a whole is doing. The page is rebuilt on every
 ## change, so this object remembers what was selected.
 
-const DETAILS_WIDTH := 330
+const DETAILS_WIDTH := 316
 
 var game: GameScreen
 var state: GameState
