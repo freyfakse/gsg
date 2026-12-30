@@ -332,7 +332,8 @@ They are not part of the campaign yet.
 - **Boarders** are the squads of the cohorts aboard, with their planned makeup and
   weapons. Any of them can be picked, but no more at a time than the ship has boats
   or pods for. A ship with nobody aboard can't board, and is easier to take.
-  Captured ships are broken up for materiel.
+  Captured ships go to the Navy after the battle, for a bounty in credits set by
+  their size and by whose ships they are (`bounties` in `data/space.json`).
 - **Losses:** when a ship is lost, about half the warriors aboard reach the world
   below. Squads holding a captured ship are safe on it.
 - **The Levy's guns:** worlds of 800, 1500 and 2500 million people have one, two and

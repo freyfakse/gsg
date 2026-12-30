@@ -79,6 +79,10 @@
 		"levy_battery": {"name": "Levy battery", "side": "levy", "race": "Human", "length": 1.0, "hull": 1, "shield": 0, "recharge": 0, "armour": 0, "evasion": 0, "move": 0, "turn": 1, "crew": 0, "interior": "", "weapons": [
 			{"name": "Orbital gun", "arc": "all", "power": 14, "range": 13, "effect": "shells"}]}
 	},
+	"bounties": {
+		"size": {"Frigate": 100, "Cruiser": 250, "Battleship": 600, "Dreadnought": 1200},
+		"interest": {"enemy": 1.0, "gatewrights": 1.5, "order": 2.0, "navy": 2.0}
+	},
 	"threat_levels": [0, 40, 60, 80],
 	"threat_fleets": {
 		"raiders": [

@@ -1317,11 +1317,11 @@ func test_boarders_are_real_warriors() -> void:
 	for foe in o.foes:
 		if foe.team == Battle.TEAM_ENEMY:
 			b._lose(foe)
-	var materiel := gs.order.materiel
+	var credits := gs.order.credits
 	var r := gs.resolve_orbit(o)
 	check(r["dead"] + r["wounded"] == boarding.members[dead].fallen.size() and r["dead"] + r["wounded"] > 0, "the fallen are dead or wounded")
 	check(c.strength() == before - r["dead"], "and the dead leave the rolls")
-	check(r["prizes"] == 1 and gs.order.materiel == materiel + r["materiel"] and r["materiel"] > 0, "the prize is broken up")
+	check(r["prizes"] == 1 and r["bounty"] == SpaceData.load_default().bounty(hulk.type_id) and gs.order.credits == credits + 250, "the Navy pays for the prize")
 
 
 func test_boarders_on_a_prize_outlive_their_ship() -> void:

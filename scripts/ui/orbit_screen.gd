@@ -68,6 +68,12 @@ func _leave(s: SpaceShip) -> void:
 		_select(null)
 
 
+func _notes_on(s: SpaceShip) -> String:
+	if s.team == Battle.TEAM_ENEMY and s.can_be_boarded() and s.can_be_taken():
+		return "Bounty if captured: %d credits\n" % battle.data.bounty(s.type_id)
+	return ""
+
+
 # --- Aftermath ---------------------------------------------------------------
 
 func _refresh() -> void:
@@ -104,5 +110,5 @@ static func result_lines(world: World, r: Dictionary) -> Array[String]:
 	if r["dead"] + r["wounded"] > 0:
 		out.append("Boarders: %d dead, %d wounded, %d Vael cultures recovered." % [r["dead"], r["wounded"], r["recovered"]])
 	if r["prizes"] > 0:
-		out.append("%d captured %s broken up for %d materiel." % [r["prizes"], "ship" if r["prizes"] == 1 else "ships", r["materiel"]])
+		out.append("%s handed over to the Navy for a bounty of %d credits." % ["1 captured ship is" if r["prizes"] == 1 else "%d captured ships are" % r["prizes"], r["bounty"]])
 	return out

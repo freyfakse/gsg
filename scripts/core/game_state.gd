@@ -74,8 +74,6 @@ const CAN_BLOCKADE := [World.THREAT_RAIDERS, World.THREAT_BLOOM]
 const REPAIR_SHARE := 0.5
 ## Chance for a warrior aboard a lost ship to reach the world below.
 const ESCAPE_CHANCE := 0.5
-## Materiel for each point of hull left on a captured ship, broken up.
-const MATERIEL_PER_PRIZE_HULL := 0.2
 
 var rng := RandomNumberGenerator.new()
 var sector: Sector
@@ -1195,13 +1193,14 @@ func _settle_enemy_fleet(orbit: OrbitBattle) -> void:
 ## the orbit, the order's ships fall back. Returns {"victory", "dead" and
 ## "wounded" among the boarders, "recovered", "lost": names of lost ships,
 ## "perished" and "landed": those aboard them who died or came down on the
-## world, "prizes", "materiel" they yield, "refuge": where the ships fall back,
+## world, "prizes": captured ships, handed to the Navy, "bounty" it pays for
+## them in credits, "refuge": where the ships fall back,
 ## "navy_lost": names of ships the Navy lost beside them}.
 func resolve_orbit(orbit: OrbitBattle) -> Dictionary:
 	var world := orbit.world
 	var b := orbit.battle
 	var r := {"victory": orbit.is_won(), "dead": 0, "wounded": 0, "recovered": 0, "lost": [], "perished": 0,
-		"landed": 0, "prizes": 0, "materiel": 0, "refuge": "", "navy_lost": []}
+		"landed": 0, "prizes": 0, "bounty": 0, "refuge": "", "navy_lost": []}
 	world.last_orbit_month = month_index
 	dismiss_orbit(world.id)
 	order.cast.fought_at(self, world)
@@ -1219,8 +1218,8 @@ func resolve_orbit(orbit: OrbitBattle) -> Dictionary:
 
 	for s in orbit.prizes():
 		r["prizes"] += 1
-		r["materiel"] += roundi(s.hull * MATERIEL_PER_PRIZE_HULL)
-	order.materiel += r["materiel"]
+		r["bounty"] += b.data.bounty(s.type_id)
+	order.credits += r["bounty"]
 
 	for s: SpaceShip in orbit.ours:
 		var ship: Ship = orbit.ours[s]
@@ -1262,7 +1261,7 @@ func _orbit_toll(r: Dictionary) -> String:
 	if r["dead"] + r["wounded"] > 0:
 		text += " Of the boarders, %d fall and %d are wounded." % [r["dead"], r["wounded"]]
 	if r["prizes"] > 0:
-		text += " %d captured %s broken up for %d materiel." % [r["prizes"], "ship is" if r["prizes"] == 1 else "ships are", r["materiel"]]
+		text += " The Navy pays %d credits for %s." % [r["bounty"], "a captured ship" if r["prizes"] == 1 else "%d captured ships" % r["prizes"]]
 	return text
 
 
