@@ -48,7 +48,6 @@ static func create(over: World, ships: Array[Ship], order: Order, map_seed: int,
 		for entry in squadron.ships:
 			var s := b.add_ship(entry["type"], o._post(OUR_COLUMNS), 0, entry["name"], [] as Array[String], Battle.TEAM_PLAYER)
 			s.hull = clampi(int(entry["hull"]), 1, s.max_hull())
-			s.ally = true
 			o.navy[s] = {"squadron": squadron, "entry": entry}
 	var big_first := over.fleet.duplicate()
 	big_first.sort_custom(func(x, y): return b.data.ships[x["type"]]["hull"] > b.data.ships[y["type"]]["hull"])
@@ -95,6 +94,7 @@ func is_won() -> bool:
 	return battle.winner() == Battle.TEAM_PLAYER
 
 
-## Enemy ships the order took and still has. The Navy keeps its own prizes.
+## Enemy ships taken and still in the player's hands. The Navy has no boarders,
+## so they are all the order's.
 func prizes() -> Array[SpaceShip]:
-	return (battle.team_ships(Battle.TEAM_PLAYER) + battle.escaped).filter(func(s): return not ours.has(s) and not s.ally)
+	return (battle.team_ships(Battle.TEAM_PLAYER) + battle.escaped).filter(func(s): return not ours.has(s) and not navy.has(s))

@@ -115,7 +115,7 @@ func _initialize() -> void:
 		game._close_siege()
 	game.close_prompt()
 
-	# Beside a squadron of the Navy, which acts once the player ends their turn.
+	# Beside a squadron of the Navy, which the player commands too.
 	var squadron: Squadron = gs.navy.squadrons[0]
 	squadron.location = "kessaly"
 	squadron.next_stop = ""
@@ -128,11 +128,19 @@ func _initialize() -> void:
 	screen = game._orbit_screen
 	var ally: SpaceShip = screen.orbit.navy.keys()[0]
 	screen._select(ally)
-	check(screen._view.moves.is_empty(), "the Navy's ships can't be ordered about")
-	screen._ai_timer.wait_time = 0.005
+	check(not screen._view.moves.is_empty(), "the Navy's ships take orders")
 	BattleAnimator.enabled = false
+	var to: Vector2i = screen._view.move_cells.keys().filter(func(at): return at != ally.cell)[0]
+	screen._view.planned_facing = screen._view.move_cells[to][0]
+	screen._play_click(to, MOUSE_BUTTON_RIGHT)
+	check(ally.cell == to and ally.has_moved, "and go where they are sent")
+	var frigate: SpaceShip = screen.orbit.navy.keys()[2]
+	frigate.cell = Vector2i(0, 15)
+	screen._select(frigate)
+	check(screen._board_box.get_child_count() == 1, "they can leave the battle")
+	screen._ai_timer.wait_time = 0.005
 	screen._end_turn()
-	check(screen._ai_running() and screen.battle.turn_team == Battle.TEAM_PLAYER, "they act when the player is done")
+	check(screen.battle.turn_team == Battle.TEAM_ENEMY, "ending the turn leaves them as they are")
 	for i in 2000:
 		if screen.battle.round_number > 1 or screen._resolved:
 			break

@@ -670,7 +670,6 @@ func test_the_order_fights_beside_the_navy() -> void:
 	gs.order.ships[0].location = "kessaly"
 	var orbit := gs.prepare_orbit("kessaly")
 	check(orbit.navy.size() == 3 and orbit.battle.team_ships(Battle.TEAM_PLAYER).size() == 4, "the squadron joins the battle")
-	check(orbit.navy.keys().all(func(x): return x.ally), "under its own command")
 	gs.order.opinions[Factions.NAVY] = 30.0
 	check(gs.prepare_orbit("kessaly").navy.is_empty(), "unless it thinks too little of the order")
 	gs.order.opinions[Factions.NAVY] = 50.0

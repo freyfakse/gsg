@@ -621,7 +621,6 @@ func settle_boarding(s: SpaceShip, target: SpaceShip, won: bool, left: float, se
 		event.emit("[b]%s is taken![/b] The boarders stay on as its crew." % _named(target))
 		s.kills += 1
 		target.captor = s.flag()
-		target.ally = s.ally
 		target.team = s.team
 		target.crew = remain
 		target.troops = 0

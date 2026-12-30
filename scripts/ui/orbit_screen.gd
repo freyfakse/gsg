@@ -26,7 +26,7 @@ func _ready() -> void:
 	if not battle.batteries.is_empty():
 		_log.append_text("[i]The Levy's guns on %s fire at the end of each of your turns.[/i]\n" % orbit.world.name)
 	for squadron in orbit.squadrons:
-		_log.append_text("[i]The %s fights beside you. Its ships act when you end your turn.[/i]\n" % squadron.name)
+		_log.append_text("[i]The %s fights beside you, under your command.[/i]\n" % squadron.name)
 	battle.start()
 
 
@@ -57,7 +57,7 @@ func _build_left() -> Control:
 func _show_boarding() -> void:
 	super()
 	var s := _view.selected
-	if s and battle.can_leave(s) and _is_commanded(s):
+	if s and battle.can_leave(s) and not _ai_controls(s.team):
 		var b := _button("Leave the battle", _leave.bind(s))
 		b.tooltip_text = "The ship is safe, but can't come back. If the enemy keeps the orbit, it falls back to another world."
 		_board_box.add_child(b)

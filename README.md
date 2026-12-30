@@ -330,8 +330,8 @@ They are not part of the campaign yet.
   but can't land. Populous worlds on the gates come first. A squadron attacks the
   month after it arrives, and only a fleet it can beat; against bigger ones, two go
   together. Damaged ones go home for repairs, and lost ships take months to replace.
-- **Side by side:** if you meet at a world, the Navy fights beside you. The AI flies
-  its ships once you end your turn. Under 40 opinion it won't.
+- **Side by side:** if you meet at a world, the Navy fights beside you, and you
+  command its ships too. They carry no boarders. Under 40 opinion it won't.
 - **Calling:** at 50 opinion or more, "Call the Navy" on a world's card brings the
   nearest free squadron, and a second if one isn't enough, for 4 opinion.
 - **New threats** appear about every seven months.
