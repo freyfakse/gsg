@@ -606,15 +606,16 @@ func navy_state(world_id: String, kind: String, threat: float) -> GameState:
 	w.threat_kind = kind
 	w.threat = threat
 	gs._gather_fleet(w)
+	gs.navy = Navy.create(gs)
 	return gs
 
 
 func test_the_navy_clears_orbits_on_its_own() -> void:
 	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 20.0)
 	var w := gs.sector.get_world("kessaly")
-	gs.end_turn()
 	var s: Squadron = gs.navy.squadrons[0]
-	check(s.is_travelling() and s.next_stop == "kessaly", "the squadron at Halveth sets out")
+	check(s.is_travelling() and s.next_stop == "kessaly", "the squadron at Halveth is on its way from the start")
+	check(gs.navy.bound_for("kessaly") == [s] and gs.navy.months_to(gs, s, "kessaly") == 1, "a month away")
 	check(gs.navy.squadrons.filter(func(o): return o.goal == "kessaly").size() == 1, "and only that one")
 	gs.end_turn()
 	check(s.is_at("kessaly") and w.is_contested() and gs.news.size() == 1, "it arrives a month before it attacks, and says so")
@@ -642,6 +643,9 @@ func test_the_navy_leaves_what_is_too_strong_for_it() -> void:
 
 func test_the_navy_comes_when_called() -> void:
 	var gs := navy_state("wendel", World.THREAT_BLOOM, 20.0)
+	for s in gs.navy.squadrons:  # none has set out yet
+		s.goal = ""
+		s.next_stop = ""
 	gs.order.opinions[Factions.NAVY] = 45.0
 	check(gs.navy.call_problem(gs, "wendel") != "", "not for an order it thinks little of")
 	gs.order.opinions[Factions.NAVY] = 60.0
@@ -667,6 +671,7 @@ func test_the_order_fights_beside_the_navy() -> void:
 	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 45.0)
 	var s: Squadron = gs.navy.squadrons[0]
 	s.location = "kessaly"
+	s.next_stop = ""
 	gs.order.ships[0].location = "kessaly"
 	var orbit := gs.prepare_orbit("kessaly")
 	check(orbit.navy.size() == 3 and orbit.battle.team_ships(Battle.TEAM_PLAYER).size() == 4, "the squadron joins the battle")
@@ -685,6 +690,7 @@ func test_a_beaten_squadron_goes_home_and_is_rebuilt() -> void:
 	var gs := navy_state("kessaly", World.THREAT_RAIDERS, 45.0)
 	var s: Squadron = gs.navy.squadrons[0]
 	s.location = "kessaly"
+	s.next_stop = ""
 	var orbit := gs.orbit_battle_of("kessaly", [] as Array[Ship], [s] as Array[Squadron])
 	orbit.battle.start()
 	var ships := orbit.navy.keys()

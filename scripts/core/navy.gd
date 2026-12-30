@@ -47,6 +47,10 @@ static func create(gs: GameState) -> Navy:
 		n.squadrons.append(s)
 		for type in s.establishment:
 			n._commission(s, type, dice)
+	# They are already under way when the campaign begins.
+	n._assign(gs, n.squadrons.duplicate())
+	for s in n.squadrons:
+		n._set_out(gs, s)
 	return n
 
 
@@ -80,8 +84,9 @@ func holding(world_id: String) -> Array[Squadron]:
 	return squadrons.filter(func(s): return s.holds(world_id))
 
 
+## Squadrons on their way to a world.
 func bound_for(world_id: String) -> Array[Squadron]:
-	return squadrons.filter(func(s): return s.goal == world_id and s.is_travelling() and not s.refitting)
+	return squadrons.filter(func(s): return s.goal == world_id and not s.is_at(world_id) and not s.refitting)
 
 
 ## Rough strength of a list of ships, from what is left of them.
@@ -110,14 +115,8 @@ func describe(gs: GameState, s: Squadron) -> String:
 	var here := gs.sector.get_world(s.location)
 	if s.ships.is_empty():
 		return "Destroyed, and being built anew at %s" % gs.sector.get_world(s.base).name
-	if s.is_travelling():
-		var next := gs.sector.get_world(s.next_stop).name
-		var why := ""
-		if s.refitting:
-			why = ", for repairs"
-		elif s.goal != "" and s.goal != s.next_stop:
-			why = ", bound for %s" % gs.sector.get_world(s.goal).name
-		return "Reaches %s in %d mo%s" % [next, s.months_left, why]
+	if s.goal != "" and not s.is_at(s.goal):
+		return "%s %s, %d mo away" % ["Returning for repairs to" if s.refitting else "Bound for", gs.sector.get_world(s.goal).name, months_to(gs, s, s.goal)]
 	if s.refitting:
 		return "Under repair at %s" % here.name
 	if here.is_contested():
@@ -135,7 +134,7 @@ func _free_for(gs: GameState, world: World) -> Array[Squadron]:
 		return not s.refitting and not s.called and not s.ships.is_empty() and world.threat >= s.from_threat)
 	var months := {}
 	for s in out:
-		months[s] = _months_to(gs, s, world.id)
+		months[s] = months_to(gs, s, world.id)
 	out.sort_custom(func(a, b): return months[a] < months[b])
 	return out
 
@@ -168,7 +167,9 @@ func answer_call(gs: GameState, world_id: String) -> Array[Squadron]:
 			break
 	gs.order.change_opinion(Factions.NAVY, -CALL_COST)
 	for s in coming:
-		var months := _months_to(gs, s, world_id)
+		var months := months_to(gs, s, world_id)
+		if not s.is_travelling():
+			_set_out(gs, s)
 		gs.log_event("The %s answers the call to %s, %d months away." % [s.name, world.name, months])
 	return coming
 
@@ -197,7 +198,15 @@ func advance(gs: GameState) -> void:
 		elif not _tend(gs, s) and not _has_orders(gs, s):
 			s.goal = ""  # so that it doesn't count among those on their way
 			free.append(s)
-	# Whoever is best placed for something gets it.
+	_assign(gs, free)
+	for s in squadrons:
+		if not s.is_travelling() and not (s.refitting and s.is_at(_home(gs, s))):
+			_set_out(gs, s)
+
+
+## Gives squadrons with no orders something to do: whoever is best placed for a
+## thing gets it.
+func _assign(gs: GameState, free: Array[Squadron]) -> void:
 	while not free.is_empty():
 		var first: Squadron = null
 		var best := {}
@@ -208,9 +217,6 @@ func advance(gs: GameState) -> void:
 				best = wish
 		first.goal = best["world"]
 		free.erase(first)
-	for s in squadrons:
-		if not s.is_travelling() and not (s.refitting and s.is_at(_home(gs, s))):
-			_set_out(gs, s)
 
 
 func _arrive(gs: GameState, s: Squadron) -> void:
@@ -301,7 +307,7 @@ func _score(gs: GameState, s: Squadron, world: World) -> float:
 		weight *= HOLD_WEIGHT
 	if _has_gate(gs, world):
 		weight *= GATE_WEIGHT
-	return weight * sqrt(world.population) * (0.5 + world.threat / 100.0) / (2.0 + _months_to(gs, s, world.id))
+	return weight * sqrt(world.population) * (0.5 + world.threat / 100.0) / (2.0 + months_to(gs, s, world.id))
 
 
 func _is_idle(gs: GameState, s: Squadron) -> bool:
@@ -314,7 +320,8 @@ func _has_gate(gs: GameState, world: World) -> bool:
 	return gs.sector.lanes.any(func(l): return l["kind"] == Sector.GATE and world.id in [l["a"], l["b"]])
 
 
-func _months_to(gs: GameState, s: Squadron, world_id: String) -> int:
+## Months until a squadron can be at a world.
+func months_to(gs: GameState, s: Squadron, world_id: String) -> int:
 	if s.is_travelling():
 		return s.months_left + maxi(0, gs.sector.travel_months(s.next_stop, world_id))
 	return maxi(0, gs.sector.travel_months(s.location, world_id))

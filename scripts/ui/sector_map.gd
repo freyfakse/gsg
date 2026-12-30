@@ -38,6 +38,8 @@ const THREAT_COLOURS := {
 	"vashari": Color(0.6, 0.45, 0.9),
 	"raiders": Color(0.95, 0.55, 0.2),
 }
+## The Navy's routes and labels.
+const NAVY := Color(0.62, 0.74, 1.0)
 const TEXT := Color(0.9, 0.92, 0.95)
 const TEXT_DIM := Color(0.6, 0.65, 0.72)
 
@@ -124,6 +126,9 @@ func _draw() -> void:
 		_draw_dead_gate(font)
 	for lane in sector.lanes:
 		_draw_lane(lane, font)
+
+	for s in state.navy.squadrons:
+		_draw_squadron_route(s)
 
 	for world in sector.all_worlds():
 		_draw_world(world, font)
@@ -323,10 +328,13 @@ func _draw_world(world: World, font: Font) -> void:
 	var sub := world.threat_label()
 	if world.recruiting and not world.in_bloom:
 		sub += " · recruits"
+	var navy := _navy_note(world)
 	var sub_colour := TEXT_DIM
 	if world.in_bloom or world.has_threat():
 		sub_colour = THREAT_COLOURS[World.THREAT_BLOOM if world.in_bloom else world.threat_kind].lightened(0.25)
 	_label(font, p + Vector2(0, rad + 49 if below else -rad - 39), sub, 11, sub_colour)
+	if navy != "":
+		_label(font, p + Vector2(0, rad + 63 if below else -rad - 53), navy, 11, NAVY)
 
 	# Ships in orbit, spread evenly about the right side of the planet.
 	var orbit := state.ships_at(world.id)
@@ -432,6 +440,60 @@ func _draw_travelling_ship(ship: Ship, font: Font) -> void:
 	_label(font, at + Vector2(0, -SHIP_LENGTH * Ship.HULLS[ship.hull]["length"] / 2.0 - 14), "%s · %d mo" % [ship.name, ship.months_to_arrive], 11, TEXT)
 
 
+## When the Navy comes to a threatened world, or what it does there, or "".
+func _navy_note(world: World) -> String:
+	if not world.is_besieged():
+		return ""
+	var here := state.navy.holding(world.id)
+	if not here.is_empty():
+		if not world.is_contested():
+			return "Navy holds the orbit"
+		return "Navy attacks this month" if state.navy.dares(here, world) else "Navy waits for support"
+	var soonest := -1
+	for s in state.navy.bound_for(world.id):
+		var months := state.navy.months_to(state, s, world.id)
+		if soonest < 0 or months < soonest:
+			soonest = months
+	return "Navy in %d mo" % soonest if soonest >= 0 else ""
+
+
+## The side of a line that faces up the screen, away from the cohorts' banners.
+func _upper_side(along: Vector2) -> Vector2:
+	var side := along.normalized().orthogonal()
+	return side if side.y <= 0.0 else -side
+
+
+## Where on the screen a squadron under way is, beside its lane.
+func _squadron_place(s: Squadron) -> Vector2:
+	var from := _to_screen(state.sector.get_world(s.location).position)
+	var to := _to_screen(state.sector.get_world(s.next_stop).position)
+	# Never right on a world, nor on top of the lane's travel time.
+	var done := lerpf(0.4, 0.78, float(s.lane_months - s.months_left) / s.lane_months)
+	return from.lerp(to, done) + _upper_side(to - from) * 13.0
+
+
+## The way a squadron is going, with an arrow at the world it means to reach.
+## Fainter if that is only its base.
+func _draw_squadron_route(s: Squadron) -> void:
+	if not s.is_travelling() or s.goal == "" or s.ships.is_empty():
+		return
+	var goal := state.sector.get_world(s.goal)
+	var colour := Color(NAVY, 0.9 if goal.is_besieged() and not s.refitting else 0.4)
+	var points := PackedVector2Array([_squadron_place(s)])
+	for id in state.sector.route(s.next_stop, s.goal):
+		points.append(_to_screen(state.sector.get_world(id).position))
+	# Keep off the lanes' own lines, and stop short of the world.
+	for i in range(1, points.size()):
+		points[i] += _upper_side(points[i] - points[i - 1]) * 7.0
+	var last := points.size() - 1
+	var along := (points[last] - points[last - 1]).normalized()
+	points[last] -= along * minf(_planet_radius(goal) + 26, points[last].distance_to(points[last - 1]) - 1.0)
+	for i in last:
+		draw_dashed_line(points[i], points[i + 1], colour, 2.0, 7.0)
+	var tip := points[last] + along * 8.0
+	draw_colored_polygon(PackedVector2Array([tip, tip - along * 11.0 + along.orthogonal() * 5.5, tip - along * 11.0 - along.orthogonal() * 5.5]), colour)
+
+
 ## A Navy squadron in formation: its biggest ship ahead, the others behind it to
 ## either side.
 func _draw_squadron(s: Squadron, centre: Vector2, facing: Vector2) -> void:
@@ -451,13 +513,9 @@ func _draw_squadron(s: Squadron, centre: Vector2, facing: Vector2) -> void:
 
 
 func _draw_travelling_squadron(s: Squadron, font: Font) -> void:
-	var from := _to_screen(state.sector.get_world(s.location).position)
-	var to := _to_screen(state.sector.get_world(s.next_stop).position)
-	# Never right on a world, nor on top of the lane's travel time.
-	var done := lerpf(0.3, 0.75, float(s.lane_months - s.months_left) / s.lane_months)
-	var at := from.lerp(to, done) + (to - from).normalized().orthogonal() * 13.0
-	_draw_squadron(s, at, to - from)
-	_label(font, at + Vector2(0, 24), s.name, 10, SpaceData.colour_of_side("navy").lightened(0.45))
+	var at := _squadron_place(s)
+	_draw_squadron(s, at, _to_screen(state.sector.get_world(s.next_stop).position) - _to_screen(state.sector.get_world(s.location).position))
+	_label(font, at + Vector2(0, -16), s.name, 10, NAVY)
 
 
 func _gui_input(event: InputEvent) -> void:

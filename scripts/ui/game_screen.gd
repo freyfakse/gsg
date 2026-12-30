@@ -941,6 +941,7 @@ func _navy_here(w: World) -> void:
 		_world_actions.add_child(UiKit.label(s.name))
 		_world_actions.add_child(UiKit.label(state.navy.describe(state, s), "Dim", true))
 	if w.is_besieged() and here.is_empty() and coming.is_empty():
+		_world_actions.add_child(UiKit.label("No squadron is on its way yet. They go where they are needed most, without being called.", "Dim", true))
 		var problem := state.navy.call_problem(state, w.id)
 		_world_actions.add_child(_button("Call the Navy (%d opinion)" % Navy.CALL_COST, _call_navy.bind(w.id), problem != "", problem))
 

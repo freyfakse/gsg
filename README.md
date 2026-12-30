@@ -324,8 +324,8 @@ They are not part of the campaign yet.
 
 - **Squadrons:** three squadrons of a cruiser and two frigates are based at Halveth,
   Brasshollow and Dunmarrow, and a battleship group at Sorrowgate only leaves for
-  threats of 70 or more. They are on the map, and under Concord Navy on the Fleet
-  page.
+  threats of 70 or more. The map shows where each is going and when it
+  arrives. The Fleet page lists them under Concord Navy.
 - **What they do:** they travel to threatened worlds, clear the orbit and hold it,
   but can't land. Populous worlds on the gates come first. A squadron attacks the
   month after it arrives, and only a fleet it can beat; against bigger ones, two go

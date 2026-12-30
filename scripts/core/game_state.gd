@@ -1420,7 +1420,6 @@ func end_turn() -> void:
 	news.clear()
 	navy.fight(self)
 	_advance_travel()
-	navy.advance(self)
 	_advance_shipyard()
 	_age_and_heal()
 	_grow_vael()
@@ -1429,6 +1428,7 @@ func end_turn() -> void:
 	_advance_novitiate()
 	_retrain_cohorts()
 	_update_threats()
+	navy.advance(self)
 	_apply_charter()
 	month_index += 1
 	changed.emit()

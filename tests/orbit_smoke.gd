@@ -17,6 +17,7 @@ func _initialize() -> void:
 	main._start_campaign(settings)
 	await process_frame
 	var gs: GameState = main.state
+	gs.navy.squadrons.clear()  # the order is on its own at first
 	var game: GameScreen = main._game
 	var world := gs.sector.get_world("kessaly")
 	world.threat_kind = World.THREAT_RAIDERS
@@ -48,6 +49,8 @@ func _initialize() -> void:
 	check(not game.is_in_battle() and not game.is_asking(), "and the campaign goes on")
 
 	# Back again, played by the AI on the battle screen.
+	game._end_month()
+	check(ship.location == "halveth", "it reaches the world it came from")
 	gs.move_ship(ship, "kessaly")
 	for i in 3:
 		game._end_month()
@@ -116,6 +119,7 @@ func _initialize() -> void:
 	game.close_prompt()
 
 	# Beside a squadron of the Navy, which the player commands too.
+	gs.navy = Navy.create(gs)
 	var squadron: Squadron = gs.navy.squadrons[0]
 	squadron.location = "kessaly"
 	squadron.next_stop = ""
