@@ -35,6 +35,7 @@ func _initialize() -> void:
 	await process_frame
 	var screen: OrbitScreen = game._orbit_screen
 	check(screen != null and screen.battle.started, "the battle opens")
+	check(screen._notes_on(screen.orbit.foes.keys()[0]).contains("100 credits"), "a raider cutter has a bounty on it")
 	game._end_month()
 	check(gs.month_index == 1, "months don't pass during it")
 	var s: SpaceShip = screen.orbit.ours.keys()[0]

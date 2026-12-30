@@ -15,6 +15,9 @@ var batteries: Dictionary = {}
 ## and the threat at which each level begins.
 var threat_fleets: Dictionary = {}
 var threat_levels: Array = []
+## What the Navy pays for a captured ship: credits by size, times how much it
+## wants a ship of that side.
+var bounties: Dictionary = {}
 var rules: Dictionary = {}
 ## Who defends a ship against boarders, by side or, for the enemy, race: the
 ## unit types, and how many units there are to each point of crew.
@@ -36,6 +39,7 @@ static func load_default() -> SpaceData:
 		_cache.batteries = d["batteries"]
 		_cache.threat_fleets = d["threat_fleets"]
 		_cache.threat_levels = d["threat_levels"]
+		_cache.bounties = d["bounties"]
 		_cache.rules = d["rules"]
 		_cache.garrisons = d["garrisons"]
 		_cache.garrison_size = d["garrison_size"]
@@ -53,6 +57,11 @@ func ship_ids_for_side(side: String) -> Array[String]:
 
 func rule(key: String) -> float:
 	return float(rules[key])
+
+
+## Credits the Navy pays for a captured ship, whatever state it is in.
+func bounty(type: String) -> int:
+	return roundi(bounties["size"].get(ships[type].get("class", ""), 0) * bounties["interest"].get(ships[type]["side"], 1.0))
 
 
 ## The level a threat has grown to, from 1.

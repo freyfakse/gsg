@@ -93,6 +93,11 @@ func _refresh() -> void:
 	_refresh_play()
 
 
+## More to say about a ship in the panel on the right, as whole lines.
+func _notes_on(_s: SpaceShip) -> String:
+	return ""
+
+
 # --- Layout ------------------------------------------------------------------
 
 func _panel(width: float) -> PanelContainer:
@@ -378,6 +383,7 @@ func _show_info() -> void:
 		if s.can_be_boarded():
 			t += "Crew: as strong as %d %s" % [s.crew + s.troops, "squad" if s.crew + s.troops == 1 else "squads"]
 			t += ", %d of them ready to board\n" % s.troops if s.troops > 0 else "\n"
+		t += _notes_on(s)
 		if s.troops > 0 and s.pods() > 0:
 			t += "Drop pods: %d squads a boarding, through shields from %d cells\n" % [s.pods(), battle.data.rule("pod_range")]
 		if s.troops > 0 and s.craft_mount() >= 0:
