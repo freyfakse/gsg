@@ -28,6 +28,8 @@ var passenger: BattleUnit = null
 ## Special weapons and attached specialist, "" for none. See fit_out().
 var weapon_id: String = ""
 var specialist_id: String = ""
+## Share of the squad who are veterans, 0 to 1. They hit harder.
+var veterans: float = 0.0
 
 var _type: Dictionary = {}
 # What the AI asks for all the time, kept out of the dictionary. See _note().
@@ -153,6 +155,11 @@ func strength() -> float:
 	return float(models()) / max_models()
 
 
+## Percent more damage the squad does for the veterans in it.
+func veteran_bonus(data: CombatData) -> float:
+	return veterans * data.rule("veteran_bonus")
+
+
 ## Whether losses have broken the squad's nerve. Mindless and fanatical units
 ## have no breaking point.
 func is_shaken() -> bool:
@@ -251,7 +258,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "type": type_id, "name": name, "x": cell.x, "y": cell.y,
 		"hp": hp, "moved": has_moved, "acted": has_acted, "move_spent": move_spent, "kills": kills,
-		"weapon": weapon_id, "specialist": specialist_id,
+		"weapon": weapon_id, "specialist": specialist_id, "veterans": veterans,
 	}
 
 
@@ -265,4 +272,5 @@ static func from_dict(data: CombatData, d: Dictionary) -> BattleUnit:
 	u.has_acted = d.get("acted", false)
 	u.move_spent = int(d.get("move_spent", 0))
 	u.kills = int(d.get("kills", 0))
+	u.veterans = float(d.get("veterans", 0.0))
 	return u

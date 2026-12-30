@@ -14,13 +14,20 @@ signal changed
 const SIZE_CAP_COHORTS := 10
 ## Below this many warriors the order looks harmless and gains standing.
 const HARMLESS_BELOW := 300
-const TITHE_AT_FULL_STANDING := 900
+## The Assembly pays for the swords it can call on, up to the size cap.
+const TITHE_BASE := 300
+const TITHE_PER_WARRIOR := 1.0
+const TITHE_WARRIORS_CAP := 660
 const UPKEEP_PER_WARRIOR := 1.0
 const UPKEEP_PER_NOVICE := 0.5
-const RAISE_COHORT_COST := 400
+const RAISE_COHORT_COST := 250
+## Veterans it takes to found the First Cohort, and what that costs.
+const FIRST_COHORT_VETERANS := 20
+const FIRST_COHORT_COST := 600
 ## Share of a ship's or a weapon's materiel won back when it is broken up.
 const SALVAGE_SHARE := 0.5
-const MATERIEL_FROM_FORGES := 10
+## Materiel that comes in without a forge.
+const MATERIEL_BASE := 8
 ## Placeholder benefits of a home world, until planets get proper holdings.
 const HOME_WORLD_MATERIEL := 10
 const HOME_WORLD_RECRUIT_MULT := 2.0
@@ -33,8 +40,8 @@ const RETRAIN_PER_MONTH := 4
 const VAEL_PER_KEEPER_PER_YEAR := 1.5
 const STRAIN_YIELD := [1.0, 0.5, 0.0]
 const BONDING_REJECTION := [0.10, 0.35, 1.0]
-const NOVITIATE_MIN_MONTHS := 24
-const NOVITIATE_EXTRA_MONTHS := 24
+const NOVITIATE_MIN_MONTHS := 12
+const NOVITIATE_EXTRA_MONTHS := 12
 const CANDIDATE_POOL_CAP := 60
 const TRIAL_YIELD := [1.5, 1.0, 0.5]
 
@@ -75,6 +82,20 @@ const REPAIR_SHARE := 0.5
 ## Chance for a warrior aboard a lost ship to reach the world below.
 const ESCAPE_CHANCE := 0.5
 
+## What a new order is given, by CampaignSettings.Founding.
+const FOUNDINGS := [
+	{"warriors": 50, "credits": 2500, "materiel": 300, "cultures": 30, "renown": 20, "standing": 70.0},
+	{"warriors": 40, "credits": 1500, "materiel": 200, "cultures": 20, "renown": 10, "standing": 60.0},
+	{"warriors": 30, "credits": 900, "materiel": 130, "cultures": 14, "renown": 0, "standing": 50.0},
+]
+## Share of the founders who are veterans lent by other orders.
+const FOUNDING_VETERANS := 0.25
+## How often threats appear, how fast they grow and how big the first ones
+## are, by CampaignSettings.Danger.
+const DANGER_CHANCE := [0.7, 1.0, 1.35]
+const DANGER_GROWTH := [0.8, 1.0, 1.2]
+const DANGER_AT_START := [0.6, 1.0, 1.4]
+
 var rng := RandomNumberGenerator.new()
 var sector: Sector
 var order: Order
@@ -82,6 +103,9 @@ var navy: Navy
 ## What the Navy did this month, for the player to see at once.
 var news: Array[String] = []
 var start_year: int = 312
+var danger: CampaignSettings.Danger = CampaignSettings.Danger.TROUBLED
+## Whether the player still has to be shown how it all begins.
+var opening: bool = false
 ## Months since the campaign began.
 var month_index: int = 0
 ## Newest entries last.
@@ -121,33 +145,88 @@ static func new_campaign(settings: CampaignSettings, sector_path := "res://data/
 	# The home world always grants recruits to its order.
 	gs.sector.get_world(o.home_world).recruiting = true
 
+	if settings.established:
+		gs._set_up_established(settings)
+	else:
+		gs._found_order(settings)
+	for w in gs.sector.all_worlds():
+		gs._gather_fleet(w)
+	gs.navy = Navy.create(gs)
+
+	if settings.established:
+		gs.log_event("%s takes up its Writ in the year %d. %d warriors answer the muster." % [o.name, gs.start_year, o.total_warriors()])
+	else:
+		gs.log_event("The Assembly charters %s in the year %d. %d warriors swear to it at %s." % [o.name_in_text(), gs.start_year, o.total_warriors(), gs.sector.get_world(o.home_world).name])
+	if settings.strain == CampaignSettings.Strain.BARREN:
+		gs.log_event("The Strainkeepers report the Vael line is barren. No new warrior can ever be bonded.")
+	return gs
+
+
+## A new order: one cohort, one frigate, and a headquarters with everything
+## still to be built.
+func _found_order(settings: CampaignSettings) -> void:
+	var given: Dictionary = FOUNDINGS[settings.founding]
+	order.credits = given["credits"]
+	order.materiel = given["materiel"]
+	order.renown = given["renown"]
+	order.charter_standing = given["standing"]
+	order.vael_cultures = given["cultures"]
+	order.strain = CampaignSettings.Strain.HEALTHY
+	danger = settings.danger
+	opening = true
+	for w in sector.all_worlds():
+		w.threat *= DANGER_AT_START[danger]
+		if w.id == order.home_world:
+			w.clear_threat()  # nobody founds an order under siege
+	# There is no First Cohort until the order has earned one.
+	var c := Cohort.create(2, order.home_world)
+	order.cohorts.append(c)
+	_populate_cohort(c, given["warriors"])
+	for i in c.warriors.size():
+		var w := c.warriors[i]
+		var years := rng.randi_range(25, 60) if i < roundi(c.warriors.size() * FOUNDING_VETERANS) else rng.randi_range(1, 8)
+		w.months_service = years * 12
+		w.age_months = (20 + years) * 12
+	var fleet := settings.base == CampaignSettings.Base.FLEET
+	order.hq = Hq.founded(fleet, _spare_ship_name(Ship.CAPITAL))
+	var ship := _design_ship(order.home_world, Ship.FRIGATE)
+	order.ships.append(ship)
+	if fleet:
+		c.ship_id = ship.id
+
+
+## A name no ship of the order has, for a hull of its headquarters.
+func _spare_ship_name(hull: String) -> String:
+	var dice := RandomNumberGenerator.new()
+	var taken: Array = (order.ships + order.shipyard).map(func(s): return s.name)
+	if order.hq:
+		taken += order.hq.sections.map(func(s): return s["name"])
+	dice.seed = hash([rng.seed, "hearthship", taken.size()])
+	return ShipNames.pick(hull, taken, dice)
+
+
+## An order that has stood for long, at the strength of a preset.
+func _set_up_established(settings: CampaignSettings) -> void:
 	match settings.situation:
 		CampaignSettings.Situation.GOOD:
-			o.credits = 3000; o.materiel = 400; o.renown = 50; o.charter_standing = 75.0
+			order.credits = 3000; order.materiel = 400; order.renown = 50; order.charter_standing = 75.0
 		CampaignSettings.Situation.RECOVERING:
-			o.credits = 1500; o.materiel = 250; o.renown = 25; o.charter_standing = 55.0
+			order.credits = 1500; order.materiel = 250; order.renown = 25; order.charter_standing = 55.0
 		CampaignSettings.Situation.DOUBT:
-			o.credits = 600; o.materiel = 120; o.renown = 10; o.charter_standing = 35.0
-	o.vael_cultures = [20, 8, 0][settings.strain]
+			order.credits = 600; order.materiel = 120; order.renown = 10; order.charter_standing = 35.0
+	order.vael_cultures = [20, 8, 0][settings.strain]
 
 	for n in range(1, SIZE_CAP_COHORTS + 1):
-		var c := Cohort.create(n, o.home_world)
-		o.cohorts.append(c)
+		var c := Cohort.create(n, order.home_world)
+		order.cohorts.append(c)
 		var fill := 0.0
 		match settings.strength:
 			CampaignSettings.Strength.FULL: fill = 0.9
 			CampaignSettings.Strength.HALF: fill = 0.5
 			CampaignSettings.Strength.SURVIVORS: fill = 0.45 if n <= 2 else 0.0
-		gs._populate_cohort(c, roundi(c.capacity * fill))
-	gs._create_starting_fleet(settings.strength)
-	for w in gs.sector.all_worlds():
-		gs._gather_fleet(w)
-	gs.navy = Navy.create(gs)
-
-	gs.log_event("%s takes up its Writ in the year %d. %d warriors answer the muster." % [o.name, gs.start_year, o.total_warriors()])
-	if settings.strain == CampaignSettings.Strain.BARREN:
-		gs.log_event("The Strainkeepers report the Vael line is barren. No new warrior can ever be bonded.")
-	return gs
+		_populate_cohort(c, roundi(c.capacity * fill))
+	_create_starting_fleet(settings.strength)
+	order.hq = Hq.established(settings.base == CampaignSettings.Base.FLEET, order.berths_needed(), _spare_ship_name(Ship.CAPITAL))
 
 
 ## Planet-based orders start with 1 to 3 ships depending on strength, docked at
@@ -243,6 +322,8 @@ func to_dict() -> Dictionary:
 		"version": SAVE_VERSION,
 		"sector_path": sector_path,
 		"start_year": start_year,
+		"danger": danger,
+		"opening": opening,
 		"month_index": month_index,
 		"next_id": _next_id,
 		"next_ship_id": _next_ship_id,
@@ -267,6 +348,8 @@ static func from_dict(d: Dictionary) -> GameState:
 		if w:
 			w.load_state(d["worlds"][id])
 	gs.start_year = int(d["start_year"])
+	gs.danger = int(d.get("danger", CampaignSettings.Danger.TROUBLED)) as CampaignSettings.Danger
+	gs.opening = bool(d.get("opening", false))
 	gs.month_index = int(d["month_index"])
 	gs._next_id = int(d["next_id"])
 	gs.rng.seed = String(d["rng_seed"]).to_int()
@@ -569,6 +652,15 @@ func _yard_problem(hull: String, fittings: Array[String], cost: Dictionary) -> S
 		return "Not enough credits."
 	if order.materiel < cost["materiel"]:
 		return "Not enough materiel."
+	return dock_space_problem()
+
+
+## Why the shipyards can't take in another ship, or "" if they can.
+func dock_space_problem() -> String:
+	if not order.hq.has_room(Hq.SHIPYARD):
+		return "It takes a shipyard at headquarters."
+	if order.shipyard.size() >= order.hq.output(Hq.SHIPYARD):
+		return "Every shipyard is busy."
 	return ""
 
 
@@ -682,8 +774,196 @@ func decommission_ship(ship: Ship) -> bool:
 	return true
 
 
+# --- Headquarters ------------------------------------------------------------
+
+func _hq_money_problem(cost: Dictionary) -> String:
+	if order.credits < cost["credits"]:
+		return "Not enough credits."
+	if order.materiel < cost["materiel"]:
+		return "Not enough materiel."
+	return ""
+
+
+func _pay(cost: Dictionary) -> void:
+	order.credits -= cost["credits"]
+	order.materiel -= cost["materiel"]
+
+
+## Why a slot of the headquarters can't be cleared, or "" if it can.
+func hq_clear_problem(section: int, col: int, row: int) -> String:
+	var problem := order.hq.clear_problem(section, col, row)
+	return problem if problem != "" else _hq_money_problem(order.hq.clear_cost(col, row))
+
+
+func hq_clear(section: int, col: int, row: int) -> bool:
+	if hq_clear_problem(section, col, row) != "":
+		return false
+	var cost := order.hq.clear_cost(col, row)
+	_pay(cost)
+	order.hq.start_work(section, col, row, Hq.SOLID, cost["months"])
+	changed.emit()
+	return true
+
+
+## Why a room can't be built in a slot, or "" if it can.
+func hq_build_problem(section: int, col: int, row: int, room: String) -> String:
+	var problem := order.hq.build_problem(section, col, row, room)
+	return problem if problem != "" else _hq_money_problem(Hq.room_cost(room))
+
+
+func hq_build(section: int, col: int, row: int, room: String) -> bool:
+	if hq_build_problem(section, col, row, room) != "":
+		return false
+	var cost := Hq.room_cost(room)
+	_pay(cost)
+	order.hq.start_work(section, col, row, room, cost["months"])
+	changed.emit()
+	return true
+
+
+func hq_upgrade_cost(section: int, col: int, row: int) -> Dictionary:
+	var s := order.hq.slot(section, col, row)
+	return Hq.room_cost(s["room"], s["level"] + 1)
+
+
+func hq_upgrade_problem(section: int, col: int, row: int) -> String:
+	var problem := order.hq.upgrade_problem(section, col, row)
+	return problem if problem != "" else _hq_money_problem(hq_upgrade_cost(section, col, row))
+
+
+## The room keeps working at its old level meanwhile.
+func hq_upgrade(section: int, col: int, row: int) -> bool:
+	if hq_upgrade_problem(section, col, row) != "":
+		return false
+	var cost := hq_upgrade_cost(section, col, row)
+	_pay(cost)
+	order.hq.start_work(section, col, row, order.hq.slot(section, col, row)["room"], cost["months"])
+	changed.emit()
+	return true
+
+
+## Why a room can't be torn out, or "" if it can.
+func hq_remove_problem(section: int, col: int, row: int) -> String:
+	var s := order.hq.slot(section, col, row)
+	if s.is_empty() or s["state"] != Hq.ROOM:
+		return "There is no room here."
+	if s["work"] != "":
+		return "Work is under way."
+	if s["room"] == Hq.HALL:
+		return "The order needs its Great hall."
+	var gone := order.hq.room_output(section, col, row, s["room"], s["level"])
+	if s["room"] == Hq.QUARTERS and order.hq.output(Hq.QUARTERS) - gone < order.berths_needed():
+		return "Cohorts are quartered here."
+	if s["room"] == Hq.SHIPYARD and order.hq.output(Hq.SHIPYARD) - gone < order.shipyard.size():
+		return "There is a ship in the yard."
+	return ""
+
+
+func hq_remove(section: int, col: int, row: int) -> bool:
+	if hq_remove_problem(section, col, row) != "":
+		return false
+	order.hq.remove_room(section, col, row)
+	changed.emit()
+	return true
+
+
+## Why another hull can't be docked, or "" if it can.
+func hq_dock_problem(kind: String) -> String:
+	if not order.hq.is_fleet:
+		return "Only a fleet-based order can dock hulls."
+	if order.hq.free_crews() == 0:
+		return "Every work crew is busy."
+	return _hq_money_problem(order.hq.hull_cost(kind))
+
+
+func hq_dock(kind: String) -> bool:
+	if hq_dock_problem(kind) != "":
+		return false
+	_pay(order.hq.hull_cost(kind))
+	order.hq.dock_hull(kind, _spare_ship_name(Ship.CRUISER))
+	changed.emit()
+	return true
+
+
+func free_training_places() -> int:
+	return maxi(0, order.hq.output(Hq.TRAINING) - order.novices.size())
+
+
+## Why nobody can be bonded right now, or "" if somebody can.
+func bond_problem() -> String:
+	if order.strain == CampaignSettings.Strain.BARREN:
+		return "The Vael line is barren."
+	if not order.hq.has_room(Hq.BONDING):
+		return "It takes a bonding chamber at headquarters."
+	if not order.hq.has_room(Hq.TRAINING):
+		return "It takes a training ground at headquarters."
+	if order.candidates.is_empty():
+		return "Nobody is waiting to be bonded."
+	if order.vael_cultures == 0:
+		return "There are no Vael cultures in store."
+	if order.hq.bonded >= order.hq.output(Hq.BONDING):
+		return "The bonding chambers are done for this month."
+	if free_training_places() == 0:
+		return "The training grounds are full."
+	return ""
+
+
+## Most candidates that can be bonded right now.
+func bonding_room() -> int:
+	if bond_problem() != "":
+		return 0
+	return mini(mini(order.hq.output(Hq.BONDING) - order.hq.bonded, free_training_places()),
+		mini(order.candidates.size(), order.vael_cultures))
+
+
+## Why a new cohort can't be raised, or "" if it can.
+func raise_problem() -> String:
+	if order.berths_needed() + Cohort.REGULAR_CAPACITY > order.hq.output(Hq.QUARTERS):
+		return "It needs %d free berths in quarters at headquarters." % Cohort.REGULAR_CAPACITY
+	if order.credits < raise_cohort_cost():
+		return "Not enough credits."
+	return dock_space_problem() if order.base == CampaignSettings.Base.FLEET else ""
+
+
+## Fit veterans on the ground at home, who could found the First Cohort.
+func _veterans_at_home() -> Array[Warrior]:
+	var out: Array[Warrior] = []
+	for c in order.cohorts:
+		if cohort_world(c) == order.home_world:
+			out.append_array(c.warriors.filter(func(w): return w.is_veteran() and w.is_fit() and w.role != Warrior.Role.STRAINKEEPER))
+	return out
+
+
+## Why the First Cohort can't be founded, or "" if it can.
+func first_cohort_problem() -> String:
+	if order.cohort(1):
+		return "The First Cohort stands."
+	var have := _veterans_at_home().size()
+	if have < FIRST_COHORT_VETERANS:
+		return "It takes %d fit veterans at home. There are %d." % [FIRST_COHORT_VETERANS, have]
+	if order.berths_needed() + Cohort.FIRST_CAPACITY > order.hq.output(Hq.QUARTERS):
+		return "It needs %d free berths in quarters at headquarters." % Cohort.FIRST_CAPACITY
+	return "Not enough credits." if order.credits < FIRST_COHORT_COST else ""
+
+
+## Gathers the veterans at home into a First Cohort.
+func found_first_cohort() -> bool:
+	if first_cohort_problem() != "":
+		return false
+	order.credits -= FIRST_COHORT_COST
+	var first := Cohort.create(1, order.home_world)
+	for w in _veterans_at_home().slice(0, first.capacity):
+		for c in order.cohorts:
+			c.warriors.erase(w)
+		first.warriors.append(w)
+	order.cohorts.push_front(first)
+	log_event("The First Cohort is founded. %d veterans take their places in it." % first.strength())
+	changed.emit()
+	return true
+
+
 func raise_cohort_cost() -> int:
-	return RAISE_COHORT_COST + (int(Ship.HULLS[Ship.CRUISER]["credits"]) if order.base == CampaignSettings.Base.FLEET else 0)
+	return RAISE_COHORT_COST + (int(Ship.HULLS[Ship.FRIGATE]["credits"]) if order.base == CampaignSettings.Base.FLEET else 0)
 
 
 ## Bond up to `count` candidates with Vael cultures. Returns how many survived.
@@ -694,7 +974,8 @@ func bond_candidates(count: int) -> int:
 		return 0
 	var survived := 0
 	var died := 0
-	count = mini(count, mini(order.candidates.size(), order.vael_cultures))
+	count = mini(count, bonding_room())
+	order.hq.bonded += count
 	for i in count:
 		var w: Warrior = order.candidates.pop_front()
 		order.vael_cultures -= 1
@@ -723,11 +1004,11 @@ func bond_candidates(count: int) -> int:
 ## Raise a new, empty cohort at home. Fleet-based orders start on its ship
 ## too; the cohort waits at home until the ship is built.
 func raise_cohort() -> Cohort:
-	if order.credits < raise_cohort_cost():
+	if raise_problem() != "":
 		return null
 	order.credits -= RAISE_COHORT_COST
-	# A dissolved cohort leaves its number free.
-	var number := 1
+	# A dissolved cohort leaves its number free. The First is founded, not raised.
+	var number := 2
 	while order.cohort(number):
 		number += 1
 	var c := Cohort.create(number, order.home_world)
@@ -735,8 +1016,8 @@ func raise_cohort() -> Cohort:
 	order.cohorts.sort_custom(func(a, b): return a.number < b.number)
 	var text := "The %s is raised." % c.display_name()
 	if order.base == CampaignSettings.Base.FLEET:
-		order.credits -= int(Ship.HULLS[Ship.CRUISER]["credits"])
-		var ship := _lay_down([])
+		order.credits -= int(Ship.HULLS[Ship.FRIGATE]["credits"])
+		var ship := _lay_down([], Ship.FRIGATE)
 		text += " Work begins on the %s to carry it (%d months)." % [ship.name, ship.yard_months]
 	if order.cohorts.size() > SIZE_CAP_COHORTS:
 		text += " The Assembly notes that the order now exceeds its Charter."
@@ -844,6 +1125,8 @@ func dissolution_plan(c: Cohort) -> Dictionary:
 func dissolve_problem(c: Cohort) -> String:
 	if c.number == 1:
 		return "The First Cohort can't be dissolved."
+	if order.cohorts.size() == 1:
+		return "It is the only cohort there is."
 	var placed := 0
 	var plan := dissolution_plan(c)
 	for number in plan:
@@ -1429,6 +1712,8 @@ func end_turn() -> void:
 	navy.fight(self)
 	_advance_travel()
 	_advance_shipyard()
+	for text in order.hq.advance():
+		log_event(text)
 	_age_and_heal()
 	_grow_vael()
 	_economy()
@@ -1475,10 +1760,23 @@ func _age_and_heal() -> void:
 		w.months_service += 1
 		if w.wounded_months > 0:
 			w.wounded_months -= 1
+	_nurse_wounded()
 	for n in order.novices:
 		n["warrior"].age_months += 1
 	for w in order.candidates:
 		w.age_months += 1
+
+
+## Those with a bed in an infirmary recover a month ahead of the rest.
+func _nurse_wounded() -> void:
+	var beds := order.hq.output(Hq.INFIRMARY)
+	for c in order.cohorts:
+		if cohort_world(c) != order.home_world:
+			continue
+		for w in c.warriors:
+			if beds > 0 and w.wounded_months > 0:
+				w.wounded_months -= 1
+				beds -= 1
 
 
 func _grow_vael() -> void:
@@ -1489,7 +1787,13 @@ func _grow_vael() -> void:
 
 
 func monthly_tithe() -> int:
-	return roundi(TITHE_AT_FULL_STANDING * order.charter_standing / 100.0)
+	var full := TITHE_BASE + TITHE_PER_WARRIOR * mini(order.total_warriors(), TITHE_WARRIORS_CAP)
+	return roundi(full * order.charter_standing / 100.0)
+
+
+## Credits a month, all in all.
+func monthly_income() -> int:
+	return monthly_tithe() + order.hq.output(Hq.COUNTING) - monthly_upkeep() - order.hq.upkeep()
 
 
 func monthly_upkeep() -> int:
@@ -1498,7 +1802,7 @@ func monthly_upkeep() -> int:
 
 func monthly_materiel() -> int:
 	var home_bonus := HOME_WORLD_MATERIEL if _has_home_world() else 0
-	return MATERIEL_FROM_FORGES + home_bonus - ceili(order.total_warriors() / 60.0)
+	return MATERIEL_BASE + order.hq.output(Hq.FORGE) + home_bonus - ceili(order.total_warriors() / 60.0)
 
 
 ## A planet-based order whose home has not fallen to the Bloom.
@@ -1508,11 +1812,11 @@ func _has_home_world() -> bool:
 
 ## Vael cultures the Strainkeepers grow per year at the current strength.
 func vael_per_year() -> float:
-	return order.count_role(Warrior.Role.STRAINKEEPER) * VAEL_PER_KEEPER_PER_YEAR * STRAIN_YIELD[order.strain]
+	return (order.count_role(Warrior.Role.STRAINKEEPER) * VAEL_PER_KEEPER_PER_YEAR + order.hq.output(Hq.VAULT)) * STRAIN_YIELD[order.strain]
 
 
 func _economy() -> void:
-	order.credits += monthly_tithe() - monthly_upkeep()
+	order.credits += monthly_income()
 	order.materiel += monthly_materiel()
 	order.materiel = maxi(order.materiel, 0)
 	if order.credits < 0:
@@ -1610,7 +1914,7 @@ func _update_threats() -> void:
 			continue
 		_fire_batteries(world)
 		var mopping_up := levy_mops_up(world)
-		var growth: float = 0.0 if mopping_up or is_blockaded(world) else THREAT_GROWTH[world.threat_kind]
+		var growth: float = 0.0 if mopping_up or is_blockaded(world) else THREAT_GROWTH[world.threat_kind] * DANGER_GROWTH[danger]
 		var suppression := LEVY_SUPPRESSION if mopping_up else 0.0
 		if not mopping_up:
 			world.levy_strength = maxf(0.0, world.levy_strength - LEVY_WEAR_AT_FULL_THREAT * world.threat / 100.0)
@@ -1650,7 +1954,7 @@ func _update_threats() -> void:
 			world.loyalty = maxf(0.0, world.loyalty - 1.0)
 			order.charter_standing -= 0.2
 		_gather_fleet(world)
-	if rng.randf() < NEW_THREAT_CHANCE:
+	if rng.randf() < NEW_THREAT_CHANCE * DANGER_CHANCE[danger]:
 		_spawn_threat()
 
 

@@ -771,6 +771,25 @@ func test_every_fit_warrior_musters_once() -> void:
 	check(s.squads[0].type_id == "captain", "a cohort brings its Captain")
 
 
+func test_veterans_are_counted_when_mustering() -> void:
+	var gs := siege_state()
+	gs.end_turn()
+	var c := gs.order.cohort(2)
+	for i in c.warriors.size():
+		c.warriors[i].kills = 0
+		c.warriors[i].months_service = Warrior.VETERAN_MONTHS if i % 3 == 0 else 12
+	var s := gs.prepare_siege("kessaly")
+	var some := false
+	for u in s.squads:
+		var old: int = s.members[u.id].filter(func(w): return w.is_veteran()).size()
+		some = some or old > 0
+		check(is_equal_approx(u.veterans, float(old) / s.members[u.id].size()), "%s knows its share of veterans" % u.name)
+	check(some, "the cohort's veterans take the field")
+	for u in s.battle.units:
+		if u.side == "levy":
+			check(u.veterans == 0.0, "the Levy has no veterans of the Order")
+
+
 func test_levy_cannot_be_deployed_by_the_player() -> void:
 	var gs := siege_state()
 	gs.end_turn()

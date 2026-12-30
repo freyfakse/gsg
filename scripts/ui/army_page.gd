@@ -89,8 +89,8 @@ func _build_cohorts(body: VBoxContainer) -> void:
 		actions.add_child(game._button("Select its ship", func(): game._select_ship(c.ship_id)))
 		actions.add_child(game._button("Unload", func(): state.unload_cohort(c), state.cohort_in_transit(c)))
 	actions.add_child(game._button("Transfer warriors", _open_tab.bind(1), c.strength() == 0))
-	actions.add_child(game._button("Promote veterans", func(): state.promote_veterans(c), c.number == 1,
-		"Move this cohort's veterans into the First Cohort (both on the ground at the same world)."))
+	actions.add_child(game._button("Promote veterans", func(): state.promote_veterans(c), c.number == 1 or state.order.cohort(1) == null,
+		"There is no First Cohort yet. It is founded on the HQ page." if state.order.cohort(1) == null else "Move this cohort's veterans into the First Cohort (both on the ground at the same world)."))
 	var problem := state.dissolve_problem(c)
 	actions.add_child(game._button("Dissolve…", _ask_dissolve.bind(c), problem != "", problem))
 
@@ -113,7 +113,7 @@ func _ask_dissolve(c: Cohort) -> void:
 			else "Its weapons go to the cohort that takes the most warriors.", "Dim", true))
 	p.add_line(UiKit.label("Raising a new cohort later costs %d credits." % state.raise_cohort_cost(), "Dim", true))
 	p.add_choice("Dissolve it", func():
-		game._selected_cohort = 1
+		game._selected_cohort = state.order.cohorts.filter(func(other): return other != c)[0].number
 		state.dissolve_cohort(c))
 	p.add_choice("Keep the cohort", func(): pass)
 	game.ask(p)
@@ -253,6 +253,10 @@ func _build_makeup(col: VBoxContainer, c: Cohort) -> void:
 		var kit := _gear_names(s["weapon"], s["specialist"])
 		if kit != "":
 			line += " · " + kit
+		var old_hands: int = s["warriors"].filter(func(w): return w.is_veteran()).size()
+		if old_hands > 0:
+			line += " · %d veteran%s, +%d%% damage" % [old_hands, "" if old_hands == 1 else "s",
+				roundi(CombatData.load_default().rule("veteran_bonus") * old_hands / s["warriors"].size())]
 		lines.append(line)
 	var field := game._heading("Would take the field today")
 	col.add_child(field)

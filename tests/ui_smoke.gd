@@ -9,6 +9,7 @@ func _initialize() -> void:
 	root.add_child(main)
 	await process_frame
 	var settings := CampaignSettings.new()
+	settings.apply_preset("Rebuilding (normal)")
 	settings.rng_seed = 7
 	main._start_campaign(settings)
 	await process_frame

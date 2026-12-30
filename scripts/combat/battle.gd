@@ -530,6 +530,7 @@ func damage_estimate(attacker: BattleUnit, target: BattleUnit, mode: String, fro
 	var dmg := float(weapon["power"]) * strength
 	if is_commanded(attacker, from):
 		dmg *= 1.0 + data.rule("command_bonus") / 100.0
+	dmg *= 1.0 + attacker.veteran_bonus(data) / 100.0
 	if target.is_flyer():
 		# Hard to hit from the ground.
 		if mode == "ranged" and not attacker.is_flyer():

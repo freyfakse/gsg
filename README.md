@@ -21,13 +21,13 @@ Font License.
 
 ## Playing the skeleton
 
-- **Planet or fleet:** a planet-based order starts with 1 to 3 ships (by
-  starting strength) and its home world adds materiel and doubles its
-  recruits (a placeholder benefit). A fleet-based order has a ship for every
-  cohort, and its cohorts start embarked.
-- **Setup:** name the order, pick its colours, home world, and a preset or the
-  three start settings (Strength, Vael strain, Situation). You can also load a
-  saved campaign from here.
+- **Setup:** name the order, pick its colours, whether its headquarters lies on a
+  world or in space, and where. How generous the founding is and how dangerous
+  the Reach is set the difficulty. You can also load a saved campaign from here.
+- **The start:** you found a new order: one cohort of about 40 warriors, one
+  frigate, and a headquarters with everything still to be built. The First Cohort
+  is founded later, once 20 fit veterans are at home. A veteran has served 25
+  years or made 10 kills.
 - **Map:** left-click a world to inspect it; its details show on the right.
   Cohorts only travel by ship: board them onto a ship in orbit (world card or
   Fleet page), left-click the ship (or a cohort aboard it), then right-click a
@@ -52,7 +52,8 @@ Font License.
   `shaders/starfield.gdshader`.
 - **Top banner:** the order's resources at a glance (hover for details) and
   buttons that open management pages:
-  - **HQ:** monthly ledger, Vael, strength of every cohort, raising new cohorts.
+  - **HQ:** the headquarters and its rooms (see below), the monthly ledger,
+    raising new cohorts.
   - **Army:** every cohort, where it is, its makeup and its warriors; promote
     veterans into the First Cohort; design squads (see below).
   - **Fleet:** every ship, its cargo, boarding and unloading, and the shipyard.
@@ -65,6 +66,45 @@ Font License.
 - **End month** (or Space) advances time.
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
+
+### Headquarters
+
+A cutaway of slots, each with space for one room. Click a slot to see what it does
+or what can be built there.
+
+- **On a world** it starts at ground level and grows any way you like, with no limit.
+  Drag with the right mouse button to look around.
+  - **Up:** a slot needs something under it. Every storey takes more materiel.
+  - **Out:** cheap, but every step further from the start costs more credits, and a
+    low city has fewer rooms next to each other.
+  - **Down:** takes no materiel, but deeper slots cost more credits to dig, and their
+    rooms more to keep.
+
+  A home world also gives 10 materiel a month and twice the recruits.
+- **In space** the order lives aboard a hearthship with ten slots, most of them
+  wrecked. When it is full, dock more hulls beside it: an old freighter (cheap,
+  mostly wrecked) or a new hull. Each costs upkeep and makes the next one dearer.
+- **Rooms** cost credits, materiel and months to build, and credits to keep. Each can
+  be raised to level 3, and does as much more with every level. Some do better next
+  to certain others in the same hull, shown by a green light between them.
+
+  | Room | Gives for each level | Better beside |
+  | --- | --- | --- |
+  | Great hall | 2 work crews, for one job each | |
+  | Quarters | Berths for 60; a cohort can't be raised without them | |
+  | Bonding chamber | 3 bondings a month | Infirmary |
+  | Vael vault | 6 cultures a year | Bonding chamber |
+  | Training ground | 12 novices at a time | Quarters |
+  | Forge | 8 materiel a month | Forge, Shipyard |
+  | Shipyard | Space to build, refit or repair 1 ship | |
+  | Infirmary | 8 wounded at home heal twice as fast | Quarters |
+  | Counting house | 35 credits a month | Great hall |
+
+- **Not yet:** nobody attacks the headquarters, a hearthship can't move or cut hulls
+  loose, and captured ships can't be docked.
+- **Older saves** get a finished headquarters that fits their cohorts.
+- **Tuning:** rooms and hulls are at the top of `scripts/core/hq.gd`, the foundings at the
+  top of `scripts/core/game_state.gd`. Tests: `tests/hq_tests.gd`.
 
 ### People and factions
 
@@ -116,7 +156,7 @@ rivals, and what they remember about you.
 
 ### The shipyard
 
-On the Fleet page. **Ships** lists the fleet, where a selected ship can be refitted
+On the Fleet page. It takes a Shipyard at headquarters. **Ships** lists the fleet, where a selected ship can be refitted
 or decommissioned; **Order a new ship** designs one from scratch. A new ship joins the
 fleet at home when it is done.
 
@@ -129,7 +169,7 @@ fleet at home when it is done.
   | Commandery | 240 | 5 | 1400 credits, 260 materiel, 12 months | 3 months |
 
   Gates take every ship through in a month. With a ship selected, the map shows
-  how long each lane takes it. Orders start with cruisers.
+  how long each lane takes it.
 - **Fittings:** each type has its number of slots, and the same fitting can be taken more
   than once. Each adds to the price and 2 months to the work. Extra stowage
   carries one more regular cohort (60 warriors). Drop pods land 3 squads per
@@ -143,7 +183,7 @@ fleet at home when it is done.
   home with nobody aboard, for up to half its bare hull's materiel and months.
 - **Decommissioning** a ship at home with nobody aboard gives back half its
   materiel.
-- Fleet-based orders wait for a new cohort's ship to be built like any other.
+- A new cohort of a fleet-based order comes with a frigate, built like any other ship.
 - **Names** are picked at random, and no two ships of the fleet share one:
   frigates are named after small lights and quiet things, cruisers after vows and
   virtues, Commanderies after strongholds and the worlds they guard. Other factions
@@ -266,8 +306,14 @@ They are not part of the campaign yet.
 - **Cohort:** the Order fights in squads of 8 figures; a full 60-strong
   cohort is 7 squads plus the Captain and their retinue of 4 (Bloom purge and
   Vashari strike field one). A Captain gives their own squads within 2 cells
-  +15% damage. The Levy brings platoons of 25 frail troopers and squadrons of
+  +15% damage. Each warrior has 6 health (scouts 5, the Captain's retinue 12),
+  and Oathbreakers are as hardy as the warriors they once were. The Levy brings platoons of 25 frail troopers and squadrons of
   4 vehicles.
+- **Veterans** (25 years of service or 10 kills) hit harder. A squad of nothing
+  but veterans does 20% more damage, and a mixed one its share of that, set as
+  it takes the field. This counts in sieges and in boardings you fight out. A
+  boarding left to chance only counts squads. The bonus is `veteran_bonus` in
+  `data/combat.json`.
 - **Morale:** raiders at half strength and Vashari down to a third lose their
   nerve. Unless they see a good trade, they run for their own side, top or
   bottom edge under a white flag, and leave the field on the turn after they
@@ -360,7 +406,7 @@ They are not part of the campaign yet.
   command its ships too. They carry no boarders. Under 40 opinion it won't.
 - **Calling:** at 50 opinion or more, "Call the Navy" on a world's card brings the
   nearest free squadron, and a second if one isn't enough, for 4 opinion.
-- **New threats** appear about every seven months.
+- **New threats** appear about every seven months in a Troubled Reach.
 - **Tuning:** squadrons are in `data/navy.json`, their behaviour at the top of
   `scripts/core/navy.gd`.
 
@@ -407,6 +453,7 @@ They are not part of the campaign yet.
 godot --headless --path . --import            # first time only, registers classes
 godot --headless --path . -s tests/run_tests.gd
 godot --headless --path . -s tests/ui_smoke.gd
+godot --headless --path . -s tests/hq_tests.gd
 godot --headless --path . -s tests/combat_tests.gd
 godot --headless --path . -s tests/sandbox_smoke.gd
 godot --headless --path . -s tests/siege_smoke.gd

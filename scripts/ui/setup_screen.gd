@@ -1,6 +1,6 @@
 class_name SetupScreen
 extends PanelContainer
-## Campaign setup: customise the order and pick the starting situation. The
+## Campaign setup: customise the new order and pick how hard its start is. The
 ## crest and the world on the left follow what is chosen on the right.
 
 signal start_requested(settings: CampaignSettings)
@@ -15,11 +15,11 @@ var _name_edit: LineEdit
 var _colour: ColorPickerButton
 var _base: OptionButton
 var _home: OptionButton
-var _preset: OptionButton
-var _strength: OptionButton
-var _strain: OptionButton
-var _situation: OptionButton
-var _syncing := false
+var _base_note: Label
+var _founding: OptionButton
+var _founding_note: Label
+var _danger: OptionButton
+var _danger_note: Label
 var _sector: Sector
 var _crest: TextureRect
 var _planet: ColorRect
@@ -69,7 +69,9 @@ func _ready() -> void:
 	_add_row(grid, "Colours", _colour)
 
 	_base = _option(CampaignSettings.BASE_NAMES, settings.base)
-	_add_row(grid, "Base", _base)
+	_base.item_selected.connect(func(_i): _show_choices())
+	_add_row(grid, "Headquarters", _base)
+	_base_note = _add_note(grid)
 
 	_home = OptionButton.new()
 	for w in _sector.all_worlds():
@@ -85,25 +87,17 @@ func _ready() -> void:
 	box.add_child(UiKit.section("How it begins"))
 	grid = _grid(box)
 
-	_preset = OptionButton.new()
-	for p in CampaignSettings.PRESETS:
-		_preset.add_item(p)
-	_preset.add_item("Custom")
-	_preset.item_selected.connect(_on_preset_selected)
-	_add_row(grid, "Preset", _preset)
-
-	_strength = _option(CampaignSettings.STRENGTH_NAMES, settings.strength)
-	_strain = _option(CampaignSettings.STRAIN_NAMES, settings.strain)
-	_situation = _option(CampaignSettings.SITUATION_NAMES, settings.situation)
-	for ob in [_strength, _strain, _situation]:
-		ob.item_selected.connect(_on_setting_changed)
-	_add_row(grid, "Strength", _strength)
-	_add_row(grid, "Vael strain", _strain)
-	_add_row(grid, "Situation", _situation)
-	_sync_preset()
+	_founding = _option(CampaignSettings.FOUNDING_NAMES, settings.founding)
+	_add_row(grid, "The founding", _founding)
+	_founding_note = _add_note(grid)
+	_danger = _option(CampaignSettings.DANGER_NAMES, settings.danger)
+	_add_row(grid, "The Reach", _danger)
+	_danger_note = _add_note(grid)
+	for ob in [_founding, _danger]:
+		ob.item_selected.connect(func(_i): _show_choices())
 
 	var start := Button.new()
-	start.text = "Take up the Writ"
+	start.text = "Found the order"
 	start.theme_type_variation = "PrimaryButton"
 	start.pressed.connect(_on_start)
 	box.add_child(start)
@@ -147,7 +141,7 @@ func _build_scene() -> void:
 	stage.add_child(_crest)
 	var title := UiKit.label("Writ and Blood", "Title")
 	title.add_theme_font_size_override("font_size", 84)
-	var tagline := UiKit.label("Found your Chartered Order and choose how it begins.", "Dim")
+	var tagline := UiKit.label("Found a new Chartered Order, and build it up from one cohort.", "Dim")
 	tagline.add_theme_font_size_override("font_size", 19)
 	_planet_name = UiKit.label("", "Heading")
 	_planet_name.add_theme_font_size_override("font_size", 26)
@@ -181,6 +175,9 @@ func _show_choices() -> void:
 	_crest.texture = Sprites.icon("crest", 160, _colour.color)
 	var w := _sector.get_world(_world_ids[_home.selected])
 	_planet.material = PlanetLook.make_material(w)
+	_base_note.text = CampaignSettings.BASE_NOTES[_base.selected]
+	_founding_note.text = CampaignSettings.FOUNDING_NOTES[_founding.selected]
+	_danger_note.text = CampaignSettings.DANGER_NOTES[_danger.selected]
 	_planet_name.text = w.name
 	_planet_note.text = "%s · %d million people" % [GameScreen.CULTURE_NAMES[w.culture], w.population]
 
@@ -211,37 +208,20 @@ func _add_row(grid: GridContainer, label_text: String, control: Control) -> void
 	grid.add_child(control)
 
 
-func _on_preset_selected(index: int) -> void:
-	var preset := _preset.get_item_text(index)
-	if not CampaignSettings.PRESETS.has(preset):
-		return
-	settings.apply_preset(preset)
-	_syncing = true
-	_strength.selected = settings.strength
-	_strain.selected = settings.strain
-	_situation.selected = settings.situation
-	_syncing = false
-
-
-func _on_setting_changed(_index: int) -> void:
-	if _syncing:
-		return
-	settings.strength = _strength.selected as CampaignSettings.Strength
-	settings.strain = _strain.selected as CampaignSettings.Strain
-	settings.situation = _situation.selected as CampaignSettings.Situation
-	_sync_preset()
-
-
-func _sync_preset() -> void:
-	var preset := settings.preset_name()
-	for i in _preset.item_count:
-		if _preset.get_item_text(i) == preset:
-			_preset.selected = i
+## A line under a choice that says what it means.
+func _add_note(grid: GridContainer) -> Label:
+	grid.add_child(Control.new())
+	var note := UiKit.label("", "Dim", true)
+	note.custom_minimum_size = Vector2(290, 42)
+	grid.add_child(note)
+	return note
 
 
 func _on_start() -> void:
 	settings.order_name = _name_edit.text.strip_edges() if _name_edit.text.strip_edges() != "" else "Nameless Order"
 	settings.colour = _colour.color
 	settings.base = _base.selected as CampaignSettings.Base
+	settings.founding = _founding.selected as CampaignSettings.Founding
+	settings.danger = _danger.selected as CampaignSettings.Danger
 	settings.home_world = _world_ids[_home.selected]
 	start_requested.emit(settings)
