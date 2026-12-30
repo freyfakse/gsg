@@ -77,8 +77,30 @@ func team_of_side(side: String) -> String:
 	return sides[side]["team"]
 
 
+const FRIENDLY := Color(0.35, 0.65, 1.0)
+## How far apart two colours must be, as red, green and blue from 0 to 1.
+const TOO_ALIKE := 0.35
+
+## The colours of the player's order while a campaign is open. Clear outside one,
+## where the order's side has the colour from the data.
+static var order_colour := Color.TRANSPARENT
+
+
 func colour_of_side(side: String) -> Color:
+	if side == "order" and order_colour != Color.TRANSPARENT:
+		return order_colour
 	return Color.html(sides[side]["colour"])
+
+
+## The colour under a side's units and ships that tells friend from foe. The same
+## as theirs, except for an order whose colours are too like the enemy's.
+func ground_colour_of_side(side: String) -> Color:
+	var own := colour_of_side(side)
+	if side != "order":
+		return own
+	var foe := colour_of_side("enemy")
+	var apart := Vector3(own.r - foe.r, own.g - foe.g, own.b - foe.b).length()
+	return FRIENDLY if apart < TOO_ALIKE else own
 
 
 func terrain_colour(id: String) -> Color:

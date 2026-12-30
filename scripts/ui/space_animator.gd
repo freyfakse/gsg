@@ -33,11 +33,13 @@ func watch(battle: SpaceBattle) -> void:
 		_battle.moved.disconnect(_on_moved)
 		_battle.fired.disconnect(_on_fired)
 		_battle.boarded.disconnect(_on_boarded)
+		_battle.withdrew.disconnect(_on_withdrew)
 	finish()
 	_battle = battle
 	_battle.moved.connect(_on_moved)
 	_battle.fired.connect(_on_fired)
 	_battle.boarded.connect(_on_boarded)
+	_battle.withdrew.connect(_on_withdrew)
 
 
 func is_playing() -> bool:
@@ -58,6 +60,8 @@ func advance(delta: float) -> void:
 			continue
 		if step["kind"] != Kind.FIRE:
 			_at[step["ship"]] = step["path"][-1]
+			if step.get("leaves", false):
+				ghosts.erase(step["ship"])
 			continue
 		_hull[step["target"]] = step["hit"]["hull_left"]
 		_shield[step["target"]] = step["hit"]["shield_left"]
@@ -126,6 +130,17 @@ func _on_moved(s: SpaceShip, path: Array[Vector3i], jumped: bool) -> void:
 		_at[s] = path[0]
 	steps.append({"kind": Kind.JUMP if jumped else Kind.MOVE, "ship": s, "path": path,
 		"seconds": JUMP_SECONDS if jumped else SECONDS_PER_STEP * (path.size() - 1)})
+
+
+## Flies off the left edge.
+func _on_withdrew(s: SpaceShip) -> void:
+	if not BattleAnimator.enabled:
+		return
+	ghosts.append(s)
+	var path: Array[Vector3i] = [Vector3i(s.cell.x, s.cell.y, s.facing)]
+	for i in 3:
+		path.append(Vector3i(s.cell.x - 1 - i, s.cell.y, 4))
+	steps.append({"kind": Kind.MOVE, "ship": s, "path": path, "leaves": true, "seconds": SECONDS_PER_STEP * 3})
 
 
 func _on_fired(s: SpaceShip, weapon: Dictionary, target: SpaceShip, hit: Dictionary) -> void:

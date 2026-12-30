@@ -56,6 +56,10 @@ var turn_team: String = TEAM_PLAYER
 var round_number: int = 0
 var log_lines: Array[String] = []
 var _next_id: int = 1
+## See begin_scan().
+var _scanning := false
+var _friends: Dictionary = {}
+var _opaque: Dictionary = {}
 ## Health of every unit when the battle started, by id, for the report.
 var _start_models: Dictionary = {}
 
@@ -188,7 +192,7 @@ func team_of(u: BattleUnit) -> String:
 
 
 func are_enemies(a: BattleUnit, b: BattleUnit) -> bool:
-	return team_of(a) != team_of(b)
+	return a.side != b.side and team_of(a) != team_of(b)
 
 
 func team_units(team: String) -> Array[BattleUnit]:
@@ -211,9 +215,9 @@ func _step_cost(u: BattleUnit, anchor: Vector2i) -> int:
 
 
 ## Enemies bar the way, except that flyers and ground units pass each other by.
-func _enemy_blocks(u: BattleUnit, anchor: Vector2i) -> bool:
+func _enemy_blocks(u: BattleUnit, anchor: Vector2i, taken: Dictionary) -> bool:
 	for c in u.cells_at(anchor):
-		var other := unit_at(c)
+		var other: BattleUnit = taken.get(c)
 		if other and other != u and are_enemies(u, other) and other.is_flyer() == u.is_flyer():
 			return true
 	return false
@@ -223,6 +227,7 @@ func _enemy_blocks(u: BattleUnit, anchor: Vector2i) -> bool:
 ## Units may pass through allies but not enemies, and cannot stop on anyone.
 ## `came_from`, if given, is filled with the cell before each cell on the way.
 func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
+	var taken := _occupied()
 	var costs := {u.cell: 0}
 	var frontier: Array[Vector2i] = [u.cell]
 	while not frontier.is_empty():
@@ -240,7 +245,7 @@ func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 			# No cutting corners past walls or water.
 			if d.x != 0 and d.y != 0 and (not fits(u, cur + Vector2i(d.x, 0)) or not fits(u, cur + Vector2i(0, d.y))):
 				continue
-			if _enemy_blocks(u, nxt):
+			if _enemy_blocks(u, nxt, taken):
 				continue
 			var cost: int = costs[cur] + _step_cost(u, nxt)
 			if cost > u.move_left():
@@ -251,8 +256,18 @@ func reachable(u: BattleUnit, came_from: Dictionary = {}) -> Dictionary:
 				frontier.append(nxt)
 	var out := {}
 	for c in costs:
-		if is_free_for(u, c):
+		if fits(u, c) and u.cells_at(c).all(func(part): return taken.get(part, u) == u):
 			out[c] = costs[c]
+	return out
+
+
+## Cell -> the unit there, as unit_at() would find it.
+func _occupied() -> Dictionary:
+	var out := {}
+	for u in units:
+		for c in u.cells():
+			if not out.has(c):
+				out[c] = u
 	return out
 
 
@@ -354,19 +369,22 @@ static func is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 
 ## Shortest distance between any cell of `a` standing at `a_anchor` and any cell of `b`.
 func unit_distance(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> float:
-	var best := INF
-	for ca in a.cells_at(a_anchor):
-		for cb in b.cells():
-			best = minf(best, distance(ca, cb))
-	return best
+	return Vector2(_gap(a, a_anchor, b)).length()
+
+
+## Steps between the nearest edges of two units each way, 0 where they overlap.
+func _gap(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> Vector2i:
+	var reach_a := a.size() - 1
+	var reach_b := b.size() - 1
+	return Vector2i(maxi(0, maxi(b.cell.x - a_anchor.x - reach_a, a_anchor.x - b.cell.x - reach_b)),
+		maxi(0, maxi(b.cell.y - a_anchor.y - reach_a, a_anchor.y - b.cell.y - reach_b)))
 
 
 func units_adjacent(a: BattleUnit, a_anchor: Vector2i, b: BattleUnit) -> bool:
-	for ca in a.cells_at(a_anchor):
-		for cb in b.cells():
-			if is_adjacent(ca, cb):
-				return true
-	return false
+	var gap := _gap(a, a_anchor, b)
+	if gap == Vector2i.ZERO:
+		return a.size() > 1 or b.size() > 1
+	return gap.x <= 1 and gap.y <= 1
 
 
 ## True when no sight-blocking cell, nor any cell in `also_blocked`, lies
@@ -384,19 +402,40 @@ func line_of_sight(from: Vector2i, to: Vector2i, also_blocked: Dictionary = {}) 
 		if is_zero_approx(p.x - roundf(p.x)) and is_zero_approx(p.y - roundf(p.y)):
 			continue
 		var c := Vector2i(floori(p.x), floori(p.y))
-		if c != from and c != to and (blocks_sight(c) or also_blocked.has(c)):
+		if c != from and c != to and (also_blocked.has(c) or (_opaque.has(c) if _scanning else blocks_sight(c))):
 			return false
 	return true
 
 
 ## Cells held by the rest of the unit's team. It can't fire through them.
 func friends_in_the_way(u: BattleUnit) -> Dictionary:
+	if _scanning and _friends.has(u):
+		return _friends[u]
 	var out := {}
 	for other in units:
 		if other != u and not are_enemies(u, other) and not other.is_flyer():
 			for c in other.cells():
 				out[c] = true
+	if _scanning:
+		_friends[u] = out
 	return out
+
+
+## While the AI compares places a unit could go, nobody else moves, so who
+## stands in whose way is only worked out once. Must be ended before anything
+## happens on the field.
+func begin_scan() -> void:
+	_opaque.clear()
+	for y in height:
+		for x in width:
+			if blocks_sight(Vector2i(x, y)):
+				_opaque[Vector2i(x, y)] = true
+	_scanning = true
+
+
+func end_scan() -> void:
+	_scanning = false
+	_friends.clear()
 
 
 ## Whether `a` has a clear line of fire to `b`: past walls and its own side,
@@ -427,8 +466,8 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> S
 	var melee := attacker.has_melee() and attacker.on_level_with(target) and units_adjacent(attacker, from, target)
 	if melee and target.has_melee():
 		return "melee"
-	if can_shoot_here(attacker) and not is_pinned(attacker, from):
-		if attacker.reaches(unit_distance(attacker, from, target)):
+	if can_shoot_here(attacker) and attacker.reaches(unit_distance(attacker, from, target)):
+		if not is_pinned(attacker, from):
 			if attacker.is_indirect() or has_clear_shot(attacker, from, target):
 				# Next to somebody who can't fight back hand to hand: the better weapon.
 				if not melee or damage_estimate(attacker, target, "ranged", from, 1.0) > damage_estimate(attacker, target, "melee", from, 1.0):
@@ -442,7 +481,7 @@ func attack_mode(attacker: BattleUnit, target: BattleUnit, from := NOWHERE) -> S
 func is_pinned(u: BattleUnit, anchor: Vector2i) -> bool:
 	if not u.has_melee():
 		return false
-	return units.any(func(t): return t.has_melee() and are_enemies(u, t) and t.on_level_with(u) and units_adjacent(u, anchor, t))
+	return units.any(func(t): return units_adjacent(u, anchor, t) and t.has_melee() and are_enemies(u, t) and t.on_level_with(u))
 
 
 ## Whether the unit has a ranged weapon that works on this field.

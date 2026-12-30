@@ -306,8 +306,9 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 
 	# The unit's ground, so sides can be told apart at a glance.
 	var plate := r.grow(-2)
-	draw_rect(plate, Color(col * shade, 0.24))
-	draw_rect(plate, Color(col * shade, 0.75), false, 1.0)
+	var ground := battle.data.ground_colour_of_side(u.side)
+	draw_rect(plate, Color(ground * shade, 0.24))
+	draw_rect(plate, Color(ground * shade, 0.75), false, 1.0)
 
 	var badge_font := maxi(8, int(cs * 0.23))
 	var badge_height := badge_font + 2.0
@@ -363,7 +364,7 @@ func _draw_unit(u: BattleUnit, font: Font, cs: float) -> void:
 
 	if u.fleeing:
 		_draw_white_flag(plate, cs)
-	_draw_badge(u, hp, plate, font, badge_font, badge_height, col * shade, strip_colour(u))
+	_draw_badge(u, hp, plate, font, badge_font, badge_height, ground * shade, strip_colour(u))
 
 
 func _draw_figure(u: BattleUnit, index: int, feet: Vector2, height: float, col: Color, facing_left: bool, shade: Color, fall := 0.0) -> void:

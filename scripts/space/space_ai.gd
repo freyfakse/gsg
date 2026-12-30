@@ -15,10 +15,16 @@ const BOARD_AT := 0.5
 const BOARD_FIRST_AT := 0.7
 ## What a ship taken is worth, per point of its hull left.
 const PRIZE := 0.7
+## Share of its hull below which a ship may leave a battle that is lost, and
+## how strong its side then is at most, next to the enemy.
+const HURT := 0.7
+const ROUTED := 0.35
 
 
 static func act(b: SpaceBattle, s: SpaceShip) -> void:
 	if not b.is_active(s) or b.enemies_of(s).is_empty():
+		return
+	if _wants_out(b, s) and _run(b, s):
 		return
 	if b.can_move(s):
 		var here := Vector3i(s.cell.x, s.cell.y, s.facing)
@@ -38,6 +44,42 @@ static func act(b: SpaceBattle, s: SpaceShip) -> void:
 	_board(b, s, BOARD_FIRST_AT)
 	_fire_all(b, s)
 	_board(b, s, BOARD_AT)
+
+
+## Whether a ship should save itself: it is crippled and its side is losing, or
+## it is hurt and its side is losing badly.
+static func _wants_out(b: SpaceBattle, s: SpaceShip) -> bool:
+	if not b.can_retreat or s.team != Battle.TEAM_PLAYER or s.hull > s.max_hull() * HURT:
+		return false
+	var share := _might(b.team_ships(s.team)) / _might(b.enemies_of(s))
+	return share < (1.0 if b.is_crippled(s) else ROUTED)
+
+
+static func _might(fleet: Array[SpaceShip]) -> float:
+	var total := 0.0
+	for s in fleet:
+		total += s.hull + s.shield
+	return total
+
+
+## Makes for the way out by the shortest route. Gives whether it got away; if
+## not, it can still fire.
+static func _run(b: SpaceBattle, s: SpaceShip) -> bool:
+	if b.can_move(s) and not b.can_leave(s):
+		var best := Vector3i(s.cell.x, s.cell.y, s.facing)
+		var best_cost := INF
+		var options := b.reachable(s)
+		for end: Vector3i in options:
+			# Once at the edge it no longer matters where it points.
+			var cost := 0.0
+			if end.x > 0:
+				cost = end.x + s.turn_cost() * maxf(0.0, absf(SpaceShip.bearing(Vector2i.ZERO, end.z, Vector2i.LEFT)) - 45.0) / 45.0
+			cost += options[end]["cost"] * 0.01
+			if cost < best_cost:
+				best_cost = cost
+				best = end
+		b.move_ship(s, best)
+	return b.leave(s)
 
 
 static func _board(b: SpaceBattle, s: SpaceShip, least_odds: float) -> void:
