@@ -16,6 +16,22 @@ func _initialize() -> void:
 	for page in GameScreen.PAGES:
 		game._open(page)
 		await process_frame
+	var cast: Cast = main.state.order.cast
+	for c in cast.people:
+		c.debts = 1
+		game._diplomacy_page.open_person(c.id)
+	await process_frame
+	game._diplomacy_page.open_person(0)
+	for kind in ["shun", "materiel", "relieve"]:
+		var letter := cast.make_request(main.state, cast.person(1), kind)
+		game._prompt_battles()
+		check(game.is_asking() and letter["shown"], "a letter is put before the player")
+		await process_frame
+		game._prompt._choices.get_child(0).pressed.emit()
+		check(letter["accepted"], "who can give their word")
+		await process_frame
+	game._diplomacy_page.open_person(1)
+	await process_frame
 	game._open("Fleet")
 	var refit: Ship = main.state.order.ships[-1]
 	main.state.order.credits += 5000

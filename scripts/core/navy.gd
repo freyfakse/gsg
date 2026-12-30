@@ -165,7 +165,7 @@ func answer_call(gs: GameState, world_id: String) -> Array[Squadron]:
 		coming.append(s)
 		if dares(coming, world) or coming.size() == 2:
 			break
-	gs.order.change_opinion(Factions.NAVY, -CALL_COST)
+	gs.order.change_opinion(Factions.NAVY, -CALL_COST, "You called for their ships")
 	for s in coming:
 		var months := months_to(gs, s, world_id)
 		if not s.is_travelling():

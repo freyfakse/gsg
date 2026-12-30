@@ -57,14 +57,39 @@ Font License.
     veterans into the First Cohort; design squads (see below).
   - **Fleet:** every ship, its cargo, boarding and unloading, and the shipyard.
   - **Recruitment:** trials, bonding candidates with Vael cultures, the novitiate.
-  - **Diplomacy:** how the Assembly, Levy, Navy, Gatewrights, Techguilds, sister
-    orders and Vashari feel about the order, and what each wants.
+  - **Diplomacy:** the people of the Assembly, Levy, Navy, Gatewrights, Techguilds,
+    sister orders and Vashari, and your dealings with them (see below).
   - **Charter:** standing, each clause of the Charter of Arms, and what keeping
     or breaking it does.
   - **Chronicle:** everything that has happened.
 - **End month** (or Space) advances time.
 - **Esc** closes the open page, or opens the menu: resume, save, load, new
   campaign, exit. Saves are stored in Godot's user folder under `saves/`.
+
+### People and factions
+
+Each faction is three people, and its opinion of the order is theirs, weighted by
+influence. Click one on the Diplomacy page to see their traits, their friends and
+rivals, and what they remember about you.
+
+- **Audiences:** two a month. Send a gift (100 credits), praise someone in public
+  (5 renown), call in a debt, or take a side in a leadership contest (15 renown).
+  Pleasing someone pleases their friends a little and annoys their rivals.
+- **Letters:** people ask you to break a threat, garrison a world, send materiel,
+  credits or Vael cultures, shun a rival, or leave a world to the Vashari. Keep
+  your word and they owe you a debt. Breaking it costs far more than refusing.
+- **Debts** buy what only that faction can give: Charter standing, fresh Levy
+  regiments, a Navy sweep against raiders, faster travel, materiel, Vael cultures,
+  or a secret truce with the Vashari, which the Charter forbids.
+- **Their own lives:** rivals feud, ambitious people challenge their leaders, and
+  everyone dies in the end. Successors are new people with traits of their own.
+- **Consequences:** the Assembly's people move your Charter standing every month when
+  they are friendly (over 60) or hostile (under 40). The Navy comes when
+  called from an opinion of 50, and won't fight beside you under 40. The other
+  factions don't act on their opinions yet.
+- **Tuning:** the opening cast, their ties and their letters are in
+  `data/characters.json`, the rules in `scripts/core/cast.gd`. Faces are drawn by
+  `scripts/ui/portrait.gd`. Tests: `tests/cast_tests.gd`.
 
 ### Custom squads and cohorts
 

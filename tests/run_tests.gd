@@ -551,15 +551,16 @@ func test_the_navy_watches_the_orders_fleet() -> void:
 	var gs := make_state("Full Charter (easy)")
 	gs.order.ships[0].hull = Ship.CAPITAL
 	gs._apply_charter()
-	check(gs.order.opinions[Factions.NAVY] == 50.0, "the Navy accepts one Commandery")
+	check(is_equal_approx(gs.order.opinions[Factions.NAVY], 50.0), "the Navy accepts one Commandery")
 	gs.order.ships[1].hull = Ship.CAPITAL
 	gs._apply_charter()
-	check(gs.order.opinions[Factions.NAVY] == 49.5, "a second one worries it")
+	check(is_equal_approx(gs.order.opinions[Factions.NAVY], 49.5), "a second one worries it")
 	gs._opinions_after_victory(World.THREAT_RAIDERS)
-	check(gs.order.opinions[Factions.NAVY] == 52.5, "but it is glad to see raiders beaten")
+	check(is_equal_approx(gs.order.opinions[Factions.NAVY], 52.5), "but it is glad to see raiders beaten")
 	var saved := gs.to_dict()
 	saved["order"]["opinions"].erase(Factions.NAVY)
-	check(GameState.from_dict(JSON.parse_string(JSON.stringify(saved))).order.opinions[Factions.NAVY] == 50.0, "in older saves it starts out neutral")
+	saved["order"].erase("cast")
+	check(is_equal_approx(GameState.from_dict(JSON.parse_string(JSON.stringify(saved))).order.opinions[Factions.NAVY], 50.0), "in older saves it starts out neutral")
 
 
 func test_opinions_survive_saving() -> void:
@@ -646,9 +647,9 @@ func test_the_navy_comes_when_called() -> void:
 	for s in gs.navy.squadrons:  # none has set out yet
 		s.goal = ""
 		s.next_stop = ""
-	gs.order.opinions[Factions.NAVY] = 45.0
+	gs.order.cast.settle(Factions.NAVY, 45.0)
 	check(gs.navy.call_problem(gs, "wendel") != "", "not for an order it thinks little of")
-	gs.order.opinions[Factions.NAVY] = 60.0
+	gs.order.cast.settle(Factions.NAVY, 60.0)
 	check(gs.navy.call_problem(gs, "calder") != "", "nor to a world at peace")
 	var coming := gs.call_navy("wendel")
 	check(coming.size() == 1 and coming[0].called and coming[0].goal == "wendel", "but the nearest squadron comes")
@@ -675,9 +676,9 @@ func test_the_order_fights_beside_the_navy() -> void:
 	gs.order.ships[0].location = "kessaly"
 	var orbit := gs.prepare_orbit("kessaly")
 	check(orbit.navy.size() == 3 and orbit.battle.team_ships(Battle.TEAM_PLAYER).size() == 4, "the squadron joins the battle")
-	gs.order.opinions[Factions.NAVY] = 30.0
+	gs.order.cast.settle(Factions.NAVY, 30.0)
 	check(gs.prepare_orbit("kessaly").navy.is_empty(), "unless it thinks too little of the order")
-	gs.order.opinions[Factions.NAVY] = 50.0
+	gs.order.cast.settle(Factions.NAVY, 50.0)
 	AutoBattle.for_orbit(orbit).run()
 	var hurt: SpaceShip = orbit.navy.keys()[0]
 	hurt.hull = 50

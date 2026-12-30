@@ -1,0 +1,87 @@
+{
+	"traits": {
+		"greedy": {"name": "Greedy", "note": "Gifts count double."},
+		"principled": {"name": "Principled", "note": "Takes a gift as an insult."},
+		"proud": {"name": "Proud", "note": "Being refused or let down hurts twice as much."},
+		"loyal": {"name": "Loyal", "note": "A promise kept counts half as much again."},
+		"grudging": {"name": "Grudging", "note": "Bad feelings never fade by themselves."},
+		"forgiving": {"name": "Forgiving", "note": "Bad feelings fade three times as fast."},
+		"hawkish": {"name": "Hawkish", "note": "Warms to you whenever you break a threat."},
+		"ambitious": {"name": "Ambitious", "note": "Gains influence over time and may challenge the leader."},
+		"lawful": {"name": "Lawful", "note": "Cools every month you field more cohorts than the Charter allows."}
+	},
+	"factions": {
+		"assembly": {"leader_post": "Speaker of the Assembly", "contested": true, "wants": ["relieve", "garrison", "credits", "shun"]},
+		"levy": {"leader_post": "Marshal of the Levy", "contested": true, "wants": ["relieve", "garrison", "materiel", "shun"]},
+		"navy": {"leader_post": "Admiral of the Reach", "contested": true, "wants": ["relieve", "materiel", "shun"]},
+		"gatewrights": {"leader_post": "Tollmaster", "contested": true, "wants": ["garrison", "credits", "relieve", "shun"]},
+		"techguilds": {"leader_post": "Guildhead", "contested": true, "wants": ["credits", "relieve", "shun"]},
+		"sisters": {"leader_post": "", "contested": false, "wants": ["cultures", "relieve", "materiel", "shun"]},
+		"vashari": {"leader_post": "Voice of the Enclaves", "contested": false, "wants": ["leave", "leave", "shun"]}
+	},
+	"people": [
+		{"id": 1, "faction": "assembly", "name": "Ilse Varn", "leader": true, "age": 61, "influence": 8, "lean": 0, "traits": ["proud", "lawful"]},
+		{"id": 2, "faction": "assembly", "name": "Teodric Maunsell", "post": "Delegate for Brasshollow", "age": 47, "influence": 6, "lean": -8, "traits": ["greedy", "ambitious"], "beard": true},
+		{"id": 3, "faction": "assembly", "name": "Hanne Okoro", "post": "Delegate for Kessaly", "age": 39, "influence": 4, "lean": 10, "traits": ["principled", "loyal"]},
+		{"id": 4, "faction": "levy", "name": "Oda Brannick", "leader": true, "age": 58, "influence": 8, "lean": 6, "traits": ["loyal", "hawkish"]},
+		{"id": 5, "faction": "levy", "name": "Piers Calloway", "post": "Quartermaster-General", "age": 53, "influence": 6, "lean": -4, "traits": ["greedy", "forgiving"], "beard": true},
+		{"id": 6, "faction": "levy", "name": "Sunna Reik", "post": "Colonel of the Durn Regiments", "age": 34, "influence": 5, "lean": -10, "traits": ["proud", "ambitious"]},
+		{"id": 7, "faction": "navy", "name": "Wenna Holt", "leader": true, "age": 64, "influence": 8, "lean": -4, "traits": ["proud", "lawful"]},
+		{"id": 8, "faction": "navy", "name": "Corin Aldous", "post": "Commodore at Halveth", "age": 44, "influence": 6, "lean": 8, "traits": ["ambitious", "hawkish"]},
+		{"id": 9, "faction": "navy", "name": "Juno Strake", "post": "Master of the Yards", "age": 50, "influence": 4, "lean": 2, "traits": ["greedy", "forgiving"]},
+		{"id": 10, "faction": "gatewrights", "name": "Perrin Ashe", "leader": true, "age": 56, "influence": 8, "lean": -2, "traits": ["greedy", "grudging"]},
+		{"id": 11, "faction": "gatewrights", "name": "Lisbet Orme", "post": "Gate-Warden of Sorrowgate", "age": 67, "influence": 5, "lean": 8, "traits": ["principled", "loyal"]},
+		{"id": 12, "faction": "gatewrights", "name": "Cade Ferrant", "post": "Master Pathfinder", "age": 36, "influence": 5, "lean": 0, "traits": ["ambitious", "forgiving"], "beard": true},
+		{"id": 13, "faction": "techguilds", "name": "Sunniva Kray", "leader": true, "age": 71, "influence": 8, "lean": -6, "traits": ["grudging", "proud"]},
+		{"id": 14, "faction": "techguilds", "name": "Emil Drost", "post": "Master of House Drost", "age": 45, "influence": 7, "lean": 4, "traits": ["greedy", "ambitious"]},
+		{"id": 15, "faction": "techguilds", "name": "Anneke Lindqvist", "post": "Examiner of Works", "age": 42, "influence": 4, "lean": 5, "traits": ["lawful", "principled"]},
+		{"id": 16, "faction": "sisters", "name": "Maud Sorrel", "post": "Lord-Commander, Order of the Quiet Bell", "age": 143, "influence": 6, "lean": 10, "traits": ["principled", "loyal"]},
+		{"id": 17, "faction": "sisters", "name": "Bastian Roake", "post": "Lord-Commander, Order of the Salt Road", "age": 96, "influence": 6, "lean": 0, "traits": ["greedy", "hawkish"], "beard": true},
+		{"id": 18, "faction": "sisters", "name": "Ingram Thessaly", "post": "Lord-Commander, Order of the Broken Lintel", "age": 171, "influence": 6, "lean": -10, "traits": ["proud", "grudging"], "beard": true},
+		{"id": 19, "faction": "vashari", "name": "Sael Itharen", "leader": true, "age": 260, "influence": 7, "lean": 6, "traits": ["proud", "forgiving"]},
+		{"id": 20, "faction": "vashari", "name": "Ithiel Soun", "post": "Hand of the War-Fleet", "age": 190, "influence": 7, "lean": -10, "traits": ["proud", "grudging"]},
+		{"id": 21, "faction": "vashari", "name": "Cerai Lume", "post": "Keeper of the Old Gates", "age": 345, "influence": 5, "lean": 6, "traits": ["principled", "loyal"]}
+	],
+	"friends": [[2, 14], [2, 5], [3, 4], [4, 7], [6, 8], [9, 5], [11, 21], [12, 14], [15, 1], [16, 3], [17, 8], [18, 13]],
+	"rivals": [[1, 2], [5, 6], [7, 8], [10, 13], [10, 12], [13, 14], [17, 18], [13, 19], [7, 20], [16, 20], [6, 17], [9, 15]],
+	"names": {
+		"human": {
+			"first": ["Adela", "Benno", "Clea", "Darrow", "Elspeth", "Faro", "Greta", "Henrik", "Isaura", "Jonah", "Katrin", "Leopold", "Mirela", "Nestor", "Odile", "Pavel", "Rosamund", "Silas", "Tamar", "Ulla", "Viktor", "Willa", "Yusuf", "Zenna"],
+			"last": ["Abbas", "Birch", "Castellan", "Dray", "Engström", "Farrow", "Gild", "Hawke", "Imanov", "Jessup", "Kestrel", "Lomax", "Marchetti", "Nakata", "Osei", "Pryce", "Quist", "Rusk", "Szabo", "Tarrant", "Umber", "Wren"]
+		},
+		"vashari": {
+			"first": ["Aelis", "Cyrene", "Esh", "Hael", "Iriel", "Laeth", "Miriel", "Nael", "Oreth", "Saeve", "Thiel", "Vaelin"],
+			"last": ["Amaren", "Cael", "Dureth", "Esarin", "Ilume", "Nareth", "Orisel", "Soriel", "Talien", "Ysar"]
+		}
+	},
+	"letters": {
+		"relieve": [
+			"{world} is under siege and I am out of people to send. Break it within {months} months and I will not forget who came.",
+			"Every week I read the lists from {world}. Your order could end this. I am asking you to, in writing, so that you can hold me to it."
+		],
+		"garrison": [
+			"The people of {world} sleep badly. Keep a cohort on the ground there for {held} months, thirty warriors or more, and let it be seen.",
+			"I need {world} held, not saved. Thirty of yours on the ground for {held} months would do more than any speech of mine."
+		],
+		"materiel": [
+			"I am short {amount} materiel and too proud to say so in public. You have forges. I have a long memory.",
+			"{amount} materiel, delivered quietly. In return, one day, you will need something quietly too."
+		],
+		"credits": [
+			"A matter has come up that my own ledger should not mention. {amount} credits would settle it, and leave me obliged to you.",
+			"Lend me {amount} credits. I do not say when you will have it back, only that you will be glad you did."
+		],
+		"cultures": [
+			"Our Vael line is failing. Spare us cultures ({amount}), and there will still be a sister order standing beside yours in fifty years.",
+			"I would not ask this of anyone who has not seen a bonding fail. We need cultures ({amount}). You know what it costs. So do we."
+		],
+		"shun": [
+			"{target} has had too many friends lately. Have nothing to do with {target} for {months} months. That is all I ask.",
+			"Choose your company, Lord-Commander. For {months} months, let {target} write to you and get no answer."
+		],
+		"leave": [
+			"What we do at {world} does not concern you. Stay your hand there for {months} months. We notice manners, so rarely shown by your kind.",
+			"There is something of ours beneath {world}. Let us take it back in peace, {months} months, and count yourself better than your neighbours."
+		]
+	}
+}

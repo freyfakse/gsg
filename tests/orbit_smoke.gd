@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await process_frame
 	var gs: GameState = main.state
 	gs.navy.squadrons.clear()  # the order is on its own at first
+	gs.order.cast.people.clear()  # and nobody sends letters
 	var game: GameScreen = main._game
 	var world := gs.sector.get_world("kessaly")
 	world.threat_kind = World.THREAT_RAIDERS

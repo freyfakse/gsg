@@ -1,8 +1,9 @@
 class_name Factions
 extends RefCounted
-## The powers of the Reach the order deals with, and how they feel about it.
-## The Assembly is not listed here: its opinion is the order's Charter standing.
+## The powers of the Reach the order deals with. What they think of it is up to
+## their people: see Cast.
 
+const ASSEMBLY := "assembly"
 const LEVY := "levy"
 const NAVY := "navy"
 const GATEWRIGHTS := "gatewrights"
@@ -10,6 +11,8 @@ const TECHGUILDS := "techguilds"
 const SISTERS := "sisters"
 const VASHARI := "vashari"
 
+## All but the Assembly, which judges the order by its Charter standing. Its
+## people have opinions too, and move that standing over time.
 const ORDER := [LEVY, NAVY, GATEWRIGHTS, TECHGUILDS, SISTERS, VASHARI]
 
 const INFO := {
@@ -50,13 +53,6 @@ const INFO := {
 		"start": 30.0,
 	},
 }
-
-
-static func default_opinions() -> Dictionary:
-	var out := {}
-	for id in ORDER:
-		out[id] = INFO[id]["start"]
-	return out
 
 
 static func attitude(opinion: float) -> String:

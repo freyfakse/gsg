@@ -32,8 +32,16 @@ var materiel: int = 0
 var renown: int = 0
 var charter_standing: float = 50.0
 var oathbreaker: bool = false
-## Faction id -> opinion of the order, 0 to 100. See Factions.
-var opinions: Dictionary = Factions.default_opinions()
+## The people of the other factions, and all dealings with them.
+var cast: Cast = Cast.opening(0)
+## Faction id -> opinion of the order, 0 to 100. Worked out from what the
+## faction's people think, so change it with change_opinion.
+var opinions: Dictionary:
+	get:
+		var out := {}
+		for id in Factions.ORDER:
+			out[id] = cast.standing(id)
+		return out
 
 
 func total_warriors() -> int:
@@ -93,8 +101,10 @@ func design(design_id: int) -> SquadDesign:
 	return null
 
 
-func change_opinion(faction: String, amount: float) -> void:
-	opinions[faction] = clampf(opinions.get(faction, 50.0) + amount, 0.0, 100.0)
+## Everyone in a faction thinks better or worse of the order, and remembers
+## why if a reason is given.
+func change_opinion(faction: String, amount: float, reason := "") -> void:
+	cast.change_faction(faction, amount, reason)
 
 
 func strain_name() -> String:
@@ -124,7 +134,7 @@ func to_dict() -> Dictionary:
 		"novices": novs, "vael_cultures": vael_cultures, "vael_progress": vael_progress,
 		"credits": credits, "materiel": materiel, "renown": renown,
 		"charter_standing": charter_standing, "oathbreaker": oathbreaker,
-		"opinions": opinions,
+		"opinions": opinions, "cast": cast.to_dict(),
 	}
 
 
@@ -158,6 +168,10 @@ static func from_dict(d: Dictionary) -> Order:
 	o.renown = int(d["renown"])
 	o.charter_standing = float(d["charter_standing"])
 	o.oathbreaker = bool(d["oathbreaker"])
-	for id in d.get("opinions", {}):
-		o.opinions[id] = float(d["opinions"][id])
+	if d.has("cast"):
+		o.cast = Cast.from_dict(d["cast"])
+	else:
+		# Saves from before factions had people.
+		for id in d.get("opinions", {}):
+			o.cast.settle(id, float(d["opinions"][id]))
 	return o
